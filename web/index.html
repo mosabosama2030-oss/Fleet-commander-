@@ -1,23 +1,582 @@
 <!doctype html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#F3F6F8"><meta name="description" content="مساحة القيادة الشخصية للكابتن"><title>Fleet Commander | الرئيسية</title><link rel="stylesheet" href="./styles.css"><script src="./app.js" defer></script></head>
-<body><div class="app-shell"><button id="drawer-backdrop" class="drawer-backdrop" type="button" aria-label="إغلاق القائمة" hidden></button>
-<aside class="sidebar" id="sidebar" aria-label="القائمة الرئيسية"><a class="brand" href="./index.html"><b>FC</b><span><strong>Fleet Commander</strong><small>مساحة قيادة الكابتن</small></span></a><p class="nav-caption">مساحة العمل</p><nav aria-label="التنقل الرئيسي">
-<button class="nav-link is-active" data-page-target="home" aria-current="page" type="button"><i>⌂</i>الرئيسية</button><button class="nav-link" data-page-target="shift" type="button"><i>◷</i>الشيفت</button><button class="nav-link" data-page-target="trips" type="button"><i>↗</i>الرحلات</button><button class="nav-link" data-page-target="expenses" type="button"><i>▤</i>المصروفات</button><button class="nav-link" data-page-target="history" type="button"><i>◴</i>السجل</button><button class="nav-link" data-page-target="reports" type="button"><i>▥</i>التقارير</button></nav><p class="nav-caption">المساعد والحساب</p><nav aria-label="المساعد والحساب"><button class="nav-link nav-ai" data-page-target="assistant" type="button"><i>✧</i>المساعد الشخصي <small>غير مفعّل</small></button><button class="nav-link" data-page-target="settings" type="button"><i>⚙</i>الإعدادات والخصوصية</button></nav><div class="sidebar-bottom"><b>● نسخة معاينة</b><small>غير متصلة ببيانات تشغيلية</small></div></aside>
-<div class="workspace"><header class="topbar"><div class="topbar-start"><button class="menu-toggle" id="menu-toggle" type="button" aria-controls="sidebar" aria-expanded="false" aria-label="فتح القائمة">☰</button><div><small>مساحة الكابتن</small><h1 id="page-title">الرئيسية</h1></div></div><div class="topbar-end"><span id="network-state" class="connection-pill" data-state="unknown"><i></i><span id="network-label">حالة اتصال الجهاز</span></span><span class="profile-pill">ك <small>وضع المعاينة</small></span></div></header>
-<main id="main-content" class="main-content" tabindex="-1">
-<section class="page-section is-visible" data-page="home" aria-labelledby="home-title"><div class="welcome"><small>CAPTAIN INTELLIGENCE</small><h2 id="home-title">مساحة قيادة يومك</h2><p>كل تفاصيل عملك في مكان واحد، بوضوح وتحكم كامل.</p></div>
-<div class="hero"><div><small>FLEET COMMANDER · CALM COMMAND</small><h2>ابدأ يومك بصورة أوضح.</h2><p>تابع حالة الشيفت، وسجّل تفاصيل عملك، وراجع نشاطك من مساحة شخصية صُممت حول احتياجاتك.</p><button class="button primary" data-page-target="shift" type="button">استعراض الشيفت ←</button><button class="button ghost" data-page-target="assistant" type="button">المساعد الشخصي ✧</button></div><div class="hero-mark" aria-hidden="true">FC<small>CAPTAIN</small></div></div>
-<div class="notice" role="status"><b>i</b><div><strong>أنت في وضع المعاينة.</strong><p>لم يتم الاتصال بحساب أو خادم. لن تظهر سجلات أو أرقام تشغيلية ولن يتم تأكيد أي إجراء قبل الربط الفعلي.</p></div></div>
-<div class="section-heading"><h2>أقسامك اليومية</h2><small>اختر القسم لاستعراض حالته الحالية.</small></div><div class="dashboard-grid">
-<button class="dashboard-card" data-page-target="shift" type="button"><i>◷</i><strong>الشيفت</strong><span>بداية يوم العمل وحالته وإنهاؤه</span><b>استعراض القسم ←</b></button><button class="dashboard-card" data-page-target="trips" type="button"><i>↗</i><strong>الرحلات</strong><span>تسجيل يدوي ومراجعة الرحلات</span><b>استعراض القسم ←</b></button><button class="dashboard-card" data-page-target="expenses" type="button"><i>▤</i><strong>المصروفات</strong><span>المصروفات والتصنيفات المعتمدة</span><b>استعراض القسم ←</b></button><button class="dashboard-card" data-page-target="history" type="button"><i>◴</i><strong>السجل</strong><span>تسلسل الأنشطة والتصحيحات</span><b>استعراض القسم ←</b></button></div>
-<div class="home-panels"><article class="surface-card"><small>الخطوة التالية</small><h3>حالة مساحة العمل</h3><b class="state-badge">بانتظار الربط</b><p>ستظهر حالة الشيفت والنشاط بعد اتصال آمن بالخادم.</p><button class="text-link" data-page-target="settings" type="button">مراجعة الإعدادات ←</button></article><article class="surface-card ai-card"><small>CAPTAIN ASSISTANT</small><h3>مساعدك الشخصي ✧</h3><p>واجهة المساعد جاهزة للاستكشاف، لكن قدرات الذكاء الاصطناعي غير مفعّلة في هذه النسخة.</p><b class="ai-status">غير مفعّل — بانتظار مراجعة الأمان والخصوصية</b><button class="text-link" data-page-target="assistant" type="button">استعراض مركز المساعد ←</button></article></div></section>
-<section class="page-section" data-page="shift" aria-labelledby="shift-title" hidden><header class="page-intro"><small>إدارة يوم العمل</small><h2 id="shift-title">الشيفت</h2><p>راجع حالة يوم عملك قبل البدء أو الإنهاء.</p></header><div class="state-panel"><b class="state-badge">الحالة غير متاحة</b><h3>لم يتم تحميل حالة الشيفت</h3><p>يلزم تسجيل الدخول وربط واجهة API لعرض الحالة المؤكدة من الخادم. لا تبدأ أو تنهِ شيفتًا من هذه المعاينة.</p></div><div class="two-column"><article class="surface-card"><small>قبل البدء</small><h3>جاهزية الشيفت</h3><p>ستظهر المركبة النشطة وبيانات البداية بعد اعتماد العقد وربط الخدمة.</p><hr><p>بيانات المركبة: غير متاحة</p><p>الاتصال بالخادم: غير متصل</p></article><article class="surface-card"><small>عند الإنهاء</small><h3>المراجعة والتأكيد</h3><p>لا يتم إعلان الإغلاق قبل استجابة مؤكدة، وسيظل التصحيح سجلًا إضافيًا.</p><hr><p>تأكيد الإغلاق: غير متاح</p><p>سجل التدقيق: بانتظار الربط</p></article></div></section>
-<section class="page-section" data-page="trips" aria-labelledby="trips-title" hidden><header class="page-intro"><small>الإدخال اليدوي</small><h2 id="trips-title">الرحلات</h2><p>تسجيل الرحلات يدويًا، رحلةً برحلة، دون استيراد تلقائي من تطبيقات النقل.</p></header><div class="empty-panel"><i>↗</i><b class="state-badge">غير متصل بالخادم</b><h3>سجل الرحلات غير متاح بعد</h3><p>سيظهر السجل ونموذج التسجيل عند ربط الواجهة بعقد API المُراجع. لا توجد سجلات تجريبية في هذه الشاشة.</p></div></section>
-<section class="page-section" data-page="expenses" aria-labelledby="expenses-title" hidden><header class="page-intro"><small>متابعة التكاليف</small><h2 id="expenses-title">المصروفات</h2><p>مساحة واضحة لإدخال المصروفات ومراجعتها بعد اعتماد قواعدها.</p></header><div class="empty-panel"><i>▤</i><b class="state-badge warning">قرار منتج مطلوب</b><h3>المصروفات لم تُفعّل بعد</h3><p>تصنيفات المصروفات والعملة والتقريب تحتاج اعتمادًا. لا توجد حقول توحي بحفظ بيانات قبل جاهزية العقد.</p></div></section>
-<section class="page-section" data-page="history" aria-labelledby="history-title" hidden><header class="page-intro"><small>سجل النشاط</small><h2 id="history-title">السجل</h2><p>تسلسل واضح للأحداث المؤكدة والتصحيحات المرتبطة بسجلاتها الأصلية.</p></header><div class="empty-panel"><i>◴</i><b class="state-badge">بانتظار بيانات موثوقة</b><h3>لا يوجد سجل متاح للعرض</h3><p>لن ننشئ نشاطًا افتراضيًا. عند الربط، سيعرض السجل مصدر الحدث ووقته وحالته، مع إبقاء التصحيحات كسجلات إضافية.</p></div></section>
-<section class="page-section" data-page="reports" aria-labelledby="reports-title" hidden><header class="page-intro"><small>قراءة الأداء</small><h2 id="reports-title">التقارير</h2><p>بيانات موثقة ومفهومة، مع إظهار مصدر كل مقياس وفترته.</p></header><div class="notice warning"><b>!</b><div><strong>المحرك المالي غير متاح.</strong><p>قواعد الحساب وتصنيفات المصروفات والعملة والتقريب لم تُعتمد بالكامل. لا توجد مجاميع دخل أو صافي أو مؤشرات مالية في المعاينة.</p></div></div><div class="empty-panel"><i>▥</i><h3>التقارير بانتظار البيانات</h3><p>ستظهر الفترة الزمنية ومصدر كل قيمة وتعريفها عند توفر بيانات مؤكدة وقواعد حساب معتمدة.</p></div></section>
-<section class="page-section" data-page="assistant" aria-labelledby="assistant-title" hidden><header class="page-intro"><small>CAPTAIN INTELLIGENCE</small><h2 id="assistant-title">المساعد الشخصي</h2><p>مساعد يوضح الخيارات ويستند إلى معلومات يمكن التحقق منها، مع بقاء القرار للكابتن.</p></header><div class="assistant-panel"><i>✧</i><b class="state-badge ai-badge">المساعد غير مفعّل</b><h3>مركز الذكاء الشخصي</h3><p>هذه معاينة للتجربة وليست محادثة ذكاء اصطناعي عاملة. لا يتم إرسال صوت أو نص أو موقع أو بيانات رحلات إلى أي مزود.</p><ul><li>دليل واضح قبل أي اقتراح</li><li>مراجعة وتأكيد الكابتن</li><li>تنفيذ عبر الخادم فقط</li></ul><button class="button" disabled type="button">المحادثة غير متاحة في المعاينة</button></div></section>
-<section class="page-section" data-page="settings" aria-labelledby="settings-title" hidden><header class="page-intro"><small>الحساب والخصوصية</small><h2 id="settings-title">الإعدادات والخصوصية</h2><p>التحكم في الحساب والبيانات والموافقات، بعد تجهيز خدماتها.</p></header><div class="settings-list"><article class="setting-row"><i>◎</i><div><h3>الحساب وتسجيل الدخول</h3><p>خدمة البريد وكلمة المرور غير متصلة في هذه المعاينة.</p></div><b class="state-badge">غير موصل</b></article><article class="setting-row"><i>⌖</i><div><h3>الموقع الجغرافي</h3><p>لم يتم طلب إذن الموقع. لا يعمل تتبع GPS في هذه النسخة.</p></div><b class="state-badge">متوقف</b></article><article class="setting-row"><i>▣</i><div><h3>البيانات والاحتفاظ</h3><p>فترات الاحتفاظ وسلوك سحب الموافقة تحتاج قرارًا موثقًا.</p></div><b class="state-badge warning">قرار مطلوب</b></article><article class="setting-row"><i>✧</i><div><h3>المساعد الذكي</h3><p>بوابة الذكاء الاصطناعي مغلقة افتراضيًا، ولا توجد طلبات لمزود خارجي.</p></div><b class="state-badge ai-badge">غير مفعّل</b></article></div></section>
-</main><footer class="app-footer"><span>Fleet Commander</span><span>معاينة — لا تحفظ أو ترسل بيانات تشغيلية</span></footer></div></div>
-<nav class="mobile-nav" aria-label="التنقل السريع للهاتف"><button class="mobile-nav-item is-active" data-page-target="home" aria-current="page" type="button"><i>⌂</i><small>الرئيسية</small></button><button class="mobile-nav-item" data-page-target="shift" type="button"><i>◷</i><small>الشيفت</small></button><button class="mobile-nav-item" data-page-target="trips" type="button"><i>↗</i><small>الرحلات</small></button><button class="mobile-nav-item" data-page-target="reports" type="button"><i>▥</i><small>التقارير</small></button><button class="mobile-nav-item" id="mobile-more" aria-controls="sidebar" aria-expanded="false" type="button"><i>•••</i><small>المزيد</small></button></nav>
-</body></html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#102c3b">
+  <meta name="description" content="Fleet Commander — مساحة القيادة الشخصية للكابتن">
+  <title>Fleet Commander | مركز القيادة</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f1f5f5;
+      --surface: #ffffff;
+      --surface-2: #f7faf9;
+      --ink: #102c3b;
+      --ink-2: #385362;
+      --muted: #728690;
+      --line: #dfe8e8;
+      --line-2: #cbd9d9;
+      --nav: #102c3b;
+      --nav-2: #173d4a;
+      --primary: #087f79;
+      --primary-dark: #06645f;
+      --primary-soft: #e7f5f2;
+      --aqua: #8bd9cb;
+      --violet: #655ac7;
+      --violet-soft: #f0effc;
+      --orange: #d78b35;
+      --orange-soft: #fff5e8;
+      --red: #c45a63;
+      --green: #247c60;
+      --shadow: 0 18px 48px rgba(16, 44, 59, .075);
+      --radius-lg: 22px;
+      --radius-md: 16px;
+      --radius-sm: 12px;
+      --sidebar-width: 270px;
+      font-family: "IBM Plex Sans Arabic", "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, sans-serif;
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    html { min-width: 320px; min-height: 100%; scroll-behavior: smooth; background: var(--bg); }
+    body { min-width: 320px; min-height: 100vh; margin: 0; color: var(--ink); background: var(--bg); font-size: 14px; line-height: 1.7; }
+    button, a { font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { cursor: not-allowed; }
+    button:focus-visible, a:focus-visible, [tabindex="-1"]:focus-visible { outline: 3px solid rgba(8, 127, 121, .42); outline-offset: 3px; }
+    [hidden] { display: none !important; }
+
+    .app-shell { min-height: 100vh; }
+    .sidebar {
+      position: fixed; z-index: 40; inset-block: 0; inset-inline-start: 0; inset-inline-end: auto;
+      display: flex; flex-direction: column; width: var(--sidebar-width); padding: 22px 17px 17px;
+      color: #e9f4f2; background: radial-gradient(circle at 10% 0%, rgba(66, 167, 151, .17), transparent 30%), linear-gradient(180deg, var(--nav), #0d2531 76%);
+      border-inline-start: 1px solid rgba(255,255,255,.06);
+    }
+    .brand { display: flex; align-items: center; gap: 12px; padding: 4px 8px 25px; color: inherit; text-decoration: none; }
+    .brand-mark { display: grid; place-items: center; flex: 0 0 46px; height: 46px; border: 1px solid rgba(139,217,203,.34); border-radius: 15px; color: #f7fffd; background: linear-gradient(145deg, rgba(139,217,203,.23), rgba(8,127,121,.42)); font-size: 15px; font-weight: 900; letter-spacing: -1px; box-shadow: inset 0 1px rgba(255,255,255,.1); }
+    .brand-copy { display: grid; gap: 0; min-width: 0; }
+    .brand-copy strong { font-size: 13px; letter-spacing: .15px; }
+    .brand-copy small { color: #a8c0c3; font-size: 10px; }
+    .nav-caption { margin: 3px 9px 8px; color: #86a3aa; font-size: 9px; font-weight: 800; letter-spacing: .9px; }
+    .nav-caption.spaced { margin-top: 21px; }
+    .side-nav { display: grid; gap: 5px; }
+    .nav-link { position: relative; display: flex; align-items: center; gap: 11px; width: 100%; min-height: 44px; padding: 0 11px; border: 1px solid transparent; border-radius: 12px; color: #b7c9cb; background: transparent; text-align: right; font-size: 11px; transition: background .18s ease, color .18s ease, border-color .18s ease; }
+    .nav-link:hover { color: #fff; background: rgba(255,255,255,.07); }
+    .nav-link.is-active { color: #fff; border-color: rgba(139,217,203,.12); background: linear-gradient(100deg, rgba(8,127,121,.34), rgba(8,127,121,.13)); box-shadow: inset -3px 0 0 var(--aqua); font-weight: 800; }
+    .nav-icon { display: grid; place-items: center; width: 25px; height: 25px; border-radius: 8px; color: #9db9bb; background: rgba(255,255,255,.055); font-size: 16px; line-height: 1; }
+    .nav-link.is-active .nav-icon { color: #c5f4e9; background: rgba(139,217,203,.13); }
+    .nav-note { margin-inline-start: auto; padding: 2px 6px; border-radius: 20px; color: #c7c0ff; background: rgba(101,90,199,.22); font-size: 8px; }
+    .sidebar-foot { display: grid; gap: 5px; margin-top: auto; padding: 14px 12px; border: 1px solid rgba(255,255,255,.09); border-radius: 14px; background: rgba(255,255,255,.045); }
+    .preview-state { display: flex; align-items: center; gap: 8px; color: #d8e9e6; font-size: 10px; font-weight: 800; }
+    .preview-state i { width: 7px; height: 7px; border-radius: 50%; background: #e6b36d; box-shadow: 0 0 0 4px rgba(230,179,109,.12); }
+    .sidebar-foot small { color: #93aeb2; font-size: 9px; }
+
+    .workspace { display: flex; flex-direction: column; min-height: 100vh; margin-inline-start: var(--sidebar-width); }
+    .topbar { position: sticky; z-index: 25; top: 0; display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 76px; padding: 12px 30px; border-bottom: 1px solid rgba(223,232,232,.9); background: rgba(255,255,255,.9); backdrop-filter: blur(16px); }
+    .topbar-leading, .topbar-trailing { display: flex; align-items: center; gap: 12px; }
+    .page-context { display: grid; gap: 0; }
+    .page-context small { color: var(--muted); font-size: 9px; font-weight: 700; }
+    .page-context h1 { margin: 0; font-size: 18px; line-height: 1.5; }
+    .menu-toggle { display: none; place-items: center; width: 40px; height: 40px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink); background: #fff; font-size: 18px; }
+    .device-pill, .preview-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 11px; border: 1px solid var(--line); border-radius: 50px; color: var(--muted); background: #fff; font-size: 9px; white-space: nowrap; }
+    .device-pill i { width: 7px; height: 7px; border-radius: 50%; background: #a9b8ba; }
+    .device-pill[data-state="online"] i { background: var(--green); }
+    .device-pill[data-state="offline"] i { background: var(--orange); }
+    .preview-pill { color: #80612f; border-color: #f1e4cc; background: #fffaf1; }
+    .preview-pill b { display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; color: #8a6328; background: #f9edda; font-size: 10px; }
+    .main-content { width: min(100%, 1420px); flex: 1; margin: 0 auto; padding: 26px 30px 38px; }
+    .page-section { display: none; animation: enter .22s ease both; }
+    .page-section.is-visible { display: block; }
+    @keyframes enter { from { opacity: .35; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+    .page-heading { display: flex; align-items: end; justify-content: space-between; gap: 16px; margin: 0 0 19px; }
+    .page-heading-copy { min-width: 0; }
+    .eyebrow { color: var(--primary); font-size: 9px; font-weight: 900; letter-spacing: 1.1px; }
+    .page-heading h2 { margin: 3px 0 1px; font-size: 24px; line-height: 1.5; }
+    .page-heading p { max-width: 740px; margin: 0; color: var(--muted); font-size: 11px; }
+    .date-chip { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; padding: 8px 11px; border: 1px solid var(--line); border-radius: 12px; color: var(--ink-2); background: #fff; font-size: 10px; }
+    .date-chip i { color: var(--primary); font-style: normal; }
+
+    .hero { position: relative; display: grid; grid-template-columns: minmax(0,1fr) 190px; align-items: center; gap: 18px; min-height: 206px; overflow: hidden; padding: 26px 29px; border: 1px solid rgba(255,255,255,.08); border-radius: var(--radius-lg); color: #f4fffc; background: radial-gradient(circle at 16% 15%, rgba(139,217,203,.2), transparent 32%), radial-gradient(circle at 78% 110%, rgba(8,127,121,.38), transparent 37%), linear-gradient(115deg, #102c3b, #174b53 67%, #087f79); box-shadow: 0 20px 42px rgba(16,44,59,.12); }
+    .hero::after { content: ""; position: absolute; inset-inline-start: -60px; inset-block-start: -105px; width: 300px; height: 300px; border: 1px solid rgba(255,255,255,.10); border-radius: 50%; box-shadow: 0 0 0 24px rgba(255,255,255,.025), 0 0 0 55px rgba(255,255,255,.02); pointer-events: none; }
+    .hero-copy { position: relative; z-index: 1; max-width: 740px; }
+    .hero-kicker { color: #a8e7dc; font-size: 9px; font-weight: 900; letter-spacing: 1.2px; }
+    .hero h3 { margin: 7px 0 6px; font-size: clamp(22px, 3vw, 31px); line-height: 1.5; }
+    .hero p { max-width: 620px; margin: 0 0 16px; color: #d3e7e4; font-size: 11px; line-height: 1.9; }
+    .hero-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 39px; padding: 0 13px; border: 1px solid transparent; border-radius: 10px; font-size: 10px; font-weight: 800; transition: transform .16s ease, background .16s ease, border-color .16s ease; }
+    .button:not(:disabled):hover { transform: translateY(-1px); }
+    .button-light { color: #11313c; background: #f6fffc; }
+    .button-light:hover { background: #dff7f1; }
+    .button-outline-light { border-color: rgba(255,255,255,.28); color: #f5fffc; background: rgba(255,255,255,.045); }
+    .button-outline-light:hover { background: rgba(255,255,255,.12); }
+    .hero-orbit { position: relative; z-index: 1; display: grid; place-items: center; width: 144px; height: 144px; justify-self: center; border: 1px solid rgba(184,239,228,.32); border-radius: 44px; color: #effffb; background: linear-gradient(145deg, rgba(255,255,255,.12), rgba(255,255,255,.035)); transform: rotate(-7deg); box-shadow: inset 0 1px rgba(255,255,255,.12), 0 0 0 14px rgba(255,255,255,.025), 0 0 0 31px rgba(255,255,255,.018); }
+    .hero-orbit strong { font-size: 31px; font-weight: 900; letter-spacing: -2px; }
+    .hero-orbit small { margin-top: -28px; color: #a7e5da; font-size: 8px; font-weight: 800; letter-spacing: 2px; }
+
+    .notice { display: flex; align-items: flex-start; gap: 11px; margin-top: 15px; padding: 12px 14px; border: 1px solid #d7e8e9; border-radius: 14px; background: #f5fbfa; }
+    .notice-icon { display: grid; place-items: center; flex: 0 0 25px; height: 25px; border-radius: 8px; color: var(--primary-dark); background: #e2f2ee; font-size: 12px; font-weight: 900; }
+    .notice strong { display: block; color: var(--ink); font-size: 10px; }
+    .notice p { margin: 2px 0 0; color: var(--muted); font-size: 10px; line-height: 1.8; }
+    .notice.warning { border-color: #f0dfc5; background: #fffaf2; }
+    .notice.warning .notice-icon { color: #986625; background: #f9edd9; }
+    .section-title { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin: 23px 0 11px; }
+    .section-title h3 { margin: 0; font-size: 14px; }
+    .section-title small { color: var(--muted); font-size: 9px; }
+
+    .metrics-grid { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 11px; margin-top: 15px; }
+    .metric-card { min-height: 105px; padding: 14px 15px; border: 1px solid var(--line); border-radius: 15px; background: var(--surface); box-shadow: 0 5px 16px rgba(16,44,59,.025); }
+    .metric-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; color: var(--muted); font-size: 9px; }
+    .metric-icon { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 9px; color: var(--primary); background: var(--primary-soft); font-size: 14px; }
+    .metric-value { margin-top: 6px; color: var(--ink); font-size: 22px; font-weight: 900; line-height: 1.2; }
+    .metric-foot { margin-top: 4px; color: #94a3a6; font-size: 8px; }
+
+    .command-grid { display: grid; grid-template-columns: minmax(0,1.55fr) minmax(270px,.9fr); gap: 13px; align-items: stretch; }
+    .surface { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--surface); box-shadow: 0 6px 20px rgba(16,44,59,.025); }
+    .surface-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 15px 16px 0; }
+    .surface-head h3 { margin: 0; font-size: 12px; }
+    .surface-head p { margin: 2px 0 0; color: var(--muted); font-size: 9px; }
+    .tiny-label { padding: 4px 8px; border: 1px solid var(--line); border-radius: 30px; color: var(--muted); font-size: 8px; white-space: nowrap; }
+    .map-panel-tall { min-height: 390px; }
+    .map-panel { position: relative; min-height: 300px; margin: 12px; overflow: hidden; border: 1px solid #e2ece9; border-radius: 13px; background: radial-gradient(circle at 48% 45%, rgba(8,127,121,.09), transparent 42%), linear-gradient(145deg, #f3f8f6, #eaf2f0); }
+    .map-panel::before, .map-panel::after { content: ""; position: absolute; border: 1px solid rgba(8,127,121,.10); border-radius: 50%; transform: rotate(-24deg); pointer-events: none; }
+    .map-panel::before { width: 74%; height: 55%; inset: 20% 13%; }
+    .map-panel::after { width: 54%; height: 38%; inset: 29% 23%; }
+    .map-label { position: absolute; z-index: 2; top: 12px; inset-inline-start: 12px; padding: 5px 8px; border: 1px solid rgba(255,255,255,.85); border-radius: 8px; color: #66817e; background: rgba(255,255,255,.76); font-size: 8px; backdrop-filter: blur(8px); }
+    .hex-field { position: absolute; inset: 28px 10% 26px; display: grid; grid-template-columns: repeat(5, 1fr); grid-template-rows: repeat(4, 1fr); align-items: center; justify-items: center; gap: 1px 3px; opacity: .9; }
+    .hex { width: clamp(39px, 5.3vw, 63px); aspect-ratio: 1.12; border: 1px solid rgba(8,127,121,.2); background: rgba(139,217,203,.18); clip-path: polygon(25% 4%,75% 4%,100% 50%,75% 96%,25% 96%,0 50%); }
+    .hex:nth-child(3n) { background: rgba(8,127,121,.12); }
+    .hex:nth-child(4n) { border-color: rgba(101,90,199,.18); background: rgba(101,90,199,.08); }
+    .hex:nth-child(7), .hex:nth-child(14) { border-color: rgba(215,139,53,.24); background: rgba(215,139,53,.12); }
+    .map-center { position: absolute; z-index: 3; top: 50%; left: 50%; display: grid; place-items: center; width: 104px; height: 104px; border: 1px solid rgba(8,127,121,.23); border-radius: 50%; color: #456b68; background: rgba(255,255,255,.82); text-align: center; transform: translate(-50%,-50%); box-shadow: 0 6px 24px rgba(16,44,59,.08), 0 0 0 10px rgba(255,255,255,.25); backdrop-filter: blur(10px); }
+    .map-center b { font-size: 10px; }
+    .map-center small { max-width: 75px; color: #829592; font-size: 7px; line-height: 1.5; }
+    .map-legend { position: absolute; z-index: 3; inset-inline: 12px; bottom: 10px; display: flex; justify-content: space-between; gap: 8px; color: #7b918c; font-size: 8px; }
+    .map-footnote { display: flex; justify-content: space-between; gap: 10px; padding: 0 15px 13px; color: #90a19f; font-size: 8px; }
+    .map-footnote b { color: #718986; }
+
+    .decision-card { display: flex; flex-direction: column; min-height: 100%; padding: 16px; }
+    .decision-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .decision-top h3 { margin: 0; font-size: 12px; }
+    .status-muted { padding: 4px 8px; border-radius: 30px; color: #8b6b39; background: var(--orange-soft); font-size: 8px; white-space: nowrap; }
+    .decision-visual { display: grid; place-items: center; width: 64px; height: 64px; margin: 19px auto 10px; border: 1px solid #e5e9e8; border-radius: 20px; color: #7c9694; background: #f6f9f8; font-size: 26px; }
+    .decision-card h4 { margin: 0; text-align: center; font-size: 14px; }
+    .decision-card > p { max-width: 280px; margin: 5px auto 14px; color: var(--muted); text-align: center; font-size: 9px; line-height: 1.85; }
+    .decision-actions { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; margin-top: auto; }
+    .decision-actions button { min-height: 36px; padding: 4px 2px; border: 1px solid var(--line); border-radius: 9px; color: #94a2a3; background: #f8faf9; font-size: 8px; font-weight: 800; }
+    .decision-source { display: flex; align-items: start; gap: 7px; margin-top: 12px; padding-top: 11px; border-top: 1px solid var(--line); color: #8c9c9f; font-size: 8px; line-height: 1.7; }
+    .decision-source b { color: #60797a; }
+
+    .lower-grid { display: grid; grid-template-columns: minmax(0,1.3fr) minmax(260px,.85fr); gap: 13px; margin-top: 13px; }
+    .empty-stream { display: grid; place-items: center; min-height: 126px; margin: 12px; padding: 16px; border: 1px dashed var(--line-2); border-radius: 12px; color: var(--muted); text-align: center; background: var(--surface-2); }
+    .empty-stream b { margin-top: 4px; color: var(--ink-2); font-size: 10px; }
+    .empty-stream p { max-width: 420px; margin: 3px 0 0; font-size: 9px; }
+    .integrity-list { display: grid; gap: 11px; padding: 15px 16px 17px; }
+    .integrity-row { display: flex; align-items: center; gap: 9px; color: var(--ink-2); font-size: 9px; }
+    .integrity-row i { display: grid; place-items: center; flex: 0 0 24px; height: 24px; border-radius: 8px; color: var(--primary); background: var(--primary-soft); font-size: 11px; font-style: normal; }
+    .integrity-row span { flex: 1; }
+    .integrity-row small { color: #9aa9aa; font-size: 8px; }
+
+    .page-intro { margin: 4px 0 19px; }
+    .page-intro .eyebrow { display: block; }
+    .page-intro h2 { margin: 3px 0 2px; font-size: 23px; }
+    .page-intro p { max-width: 760px; margin: 0; color: var(--muted); font-size: 11px; }
+    .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 250px; padding: 25px; border: 1px dashed var(--line-2); border-radius: var(--radius-lg); background: rgba(255,255,255,.82); text-align: center; }
+    .empty-icon { display: grid; place-items: center; width: 57px; height: 57px; margin-bottom: 10px; border: 1px solid #dcebe8; border-radius: 18px; color: var(--primary); background: var(--primary-soft); font-size: 24px; }
+    .empty-state h3 { margin: 5px 0; font-size: 15px; }
+    .empty-state p { max-width: 640px; margin: 0; color: var(--muted); font-size: 10px; line-height: 1.9; }
+    .state-chip { display: inline-flex; align-items: center; width: max-content; padding: 4px 9px; border-radius: 30px; color: #6a7f86; background: #edf2f2; font-size: 8px; font-weight: 800; }
+    .state-chip.warn { color: #986625; background: var(--orange-soft); }
+    .state-chip.ai { color: var(--violet); background: var(--violet-soft); }
+    .info-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 13px; }
+    .info-card { padding: 17px; }
+    .info-card .mini-kicker { color: var(--muted); font-size: 9px; font-weight: 800; }
+    .info-card h3 { margin: 5px 0; font-size: 12px; }
+    .info-card p { margin: 0; color: var(--muted); font-size: 9px; line-height: 1.9; }
+    .info-card .state-chip { margin-top: 10px; }
+    .steps-list { display: grid; gap: 0; margin-top: 14px; padding: 7px 16px; }
+    .step-row { display: flex; align-items: flex-start; gap: 11px; padding: 13px 0; }
+    .step-row + .step-row { border-top: 1px solid var(--line); }
+    .step-index { display: grid; place-items: center; flex: 0 0 28px; height: 28px; border-radius: 9px; color: var(--primary); background: var(--primary-soft); font-size: 10px; font-weight: 900; }
+    .step-row h4 { margin: 0; font-size: 10px; }
+    .step-row p { margin: 2px 0 0; color: var(--muted); font-size: 9px; }
+    .ledger-shell { overflow: hidden; margin-top: 14px; }
+    .ledger-header { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+    .ledger-header h3 { margin: 0; font-size: 12px; }
+    .ledger-table { width: 100%; border-collapse: collapse; text-align: right; }
+    .ledger-table th { padding: 12px 14px; color: var(--muted); background: #f8faf9; font-size: 9px; font-weight: 800; }
+    .ledger-empty { padding: 28px 16px; color: var(--muted); text-align: center; font-size: 10px; }
+    .report-grid { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 11px; margin-top: 14px; }
+    .report-card { padding: 16px; }
+    .report-governance { margin-top: 13px; }
+    .report-card h3 { margin: 0; font-size: 11px; }
+    .report-card p { margin: 5px 0 0; color: var(--muted); font-size: 9px; }
+    .report-value { margin-top: 8px; color: #98a7a8; font-size: 21px; font-weight: 900; }
+    .assistant-shell { display: grid; grid-template-columns: minmax(0,1fr) 280px; gap: 14px; align-items: stretch; }
+    .assistant-main { display: grid; place-items: center; min-height: 325px; padding: 25px; border: 1px solid #e1e0f4; border-radius: var(--radius-lg); background: radial-gradient(circle at 50% 0%, rgba(101,90,199,.08), transparent 45%), #fbfaff; text-align: center; }
+    .assistant-symbol { display: grid; place-items: center; width: 70px; height: 70px; margin-bottom: 12px; border: 1px solid #e2e0f8; border-radius: 23px; color: var(--violet); background: var(--violet-soft); font-size: 30px; }
+    .assistant-main h3 { margin: 6px 0; font-size: 17px; }
+    .assistant-main p { max-width: 600px; margin: 0; color: var(--muted); font-size: 10px; line-height: 1.9; }
+    .assistant-main .state-chip { margin: 9px 0 12px; }
+    .assistant-guard { padding: 17px; }
+    .assistant-guard h3 { margin: 0 0 10px; font-size: 11px; }
+    .guard-item { display: flex; align-items: start; gap: 8px; padding: 9px 0; border-top: 1px solid var(--line); color: var(--ink-2); font-size: 9px; }
+    .guard-item i { color: var(--green); font-style: normal; }
+    .settings-list { display: grid; gap: 10px; }
+    .settings-notice { margin-top: 14px; }
+    .setting-row { display: flex; align-items: center; gap: 12px; padding: 14px 15px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+    .setting-icon { display: grid; place-items: center; flex: 0 0 39px; height: 39px; border-radius: 12px; color: var(--primary); background: var(--primary-soft); font-size: 18px; }
+    .setting-copy { flex: 1; min-width: 0; }
+    .setting-copy h3 { margin: 0; font-size: 11px; }
+    .setting-copy p { margin: 2px 0 0; color: var(--muted); font-size: 9px; }
+    .setting-row .state-chip { flex: 0 0 auto; }
+    .app-footer { display: flex; justify-content: space-between; gap: 12px; padding: 14px 30px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); color: #89999b; font-size: 8px; }
+    .drawer-backdrop { display: none; }
+    .mobile-nav { display: none; }
+
+    @media (max-width: 1150px) {
+      .metrics-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .command-grid { grid-template-columns: minmax(0,1.2fr) minmax(250px,.9fr); }
+      .hero { grid-template-columns: minmax(0,1fr) 145px; }
+      .hero-orbit { width: 125px; height: 125px; }
+    }
+    @media (max-width: 820px) {
+      :root { --sidebar-width: 0px; }
+      .sidebar { width: min(292px, 86vw); transform: translateX(110%); transition: transform .22s ease; box-shadow: -18px 0 42px rgba(8,29,39,.22); }
+      body.drawer-open .sidebar { transform: translateX(0); }
+      .workspace { margin-inline-start: 0; }
+      .menu-toggle { display: grid; }
+      .topbar { min-height: 67px; padding: 9px 14px; }
+      .topbar-trailing { gap: 6px; }
+      .preview-pill { padding: 0 8px; font-size: 8px; }
+      .device-pill { max-width: 145px; padding: 0 8px; font-size: 8px; }
+      .main-content { padding: 19px 15px 100px; }
+      .hero { min-height: 195px; }
+      .hero-orbit { width: 112px; height: 112px; border-radius: 35px; opacity: .9; }
+      .command-grid { grid-template-columns: minmax(0,1.2fr) minmax(225px,.9fr); }
+      .lower-grid { grid-template-columns: minmax(0,1fr) minmax(230px,.8fr); }
+      .mobile-nav { position: fixed; z-index: 35; inset-inline: 0; inset-block-end: 0; display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 3px; padding: 7px 8px calc(7px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: rgba(255,255,255,.96); backdrop-filter: blur(16px); }
+      .mobile-nav button { display: grid; place-items: center; align-content: center; gap: 1px; min-height: 47px; border: 0; border-radius: 11px; color: #829294; background: transparent; }
+      .mobile-nav button i { font-size: 17px; font-style: normal; line-height: 1.3; }
+      .mobile-nav button small { font-size: 8px; }
+      .mobile-nav button.is-active { color: var(--primary-dark); background: var(--primary-soft); font-weight: 900; }
+      .drawer-backdrop:not([hidden]) { position: fixed; z-index: 30; inset: 0; display: block; width: 100%; height: 100%; border: 0; background: rgba(9,28,38,.38); }
+      .app-footer { padding: 12px 15px 84px; }
+    }
+    @media (max-width: 620px) {
+      .page-heading { align-items: flex-start; flex-direction: column; gap: 8px; }
+      .page-heading h2 { font-size: 21px; }
+      .date-chip { align-self: flex-start; }
+      .hero { grid-template-columns: 1fr; min-height: 205px; padding: 21px; }
+      .hero h3 { max-width: 440px; font-size: 24px; }
+      .hero p { max-width: 450px; font-size: 10px; }
+      .hero-orbit { position: absolute; left: -22px; bottom: -28px; width: 120px; height: 120px; opacity: .16; }
+      .hero-copy { z-index: 2; }
+      .metrics-grid { gap: 8px; }
+      .metric-card { min-height: 96px; padding: 11px; }
+      .metric-value { font-size: 20px; }
+      .command-grid, .lower-grid, .assistant-shell { grid-template-columns: 1fr; }
+      .map-panel { min-height: 270px; }
+      .decision-card { min-height: 270px; }
+      .lower-grid { margin-top: 11px; }
+      .info-grid, .report-grid { grid-template-columns: 1fr; }
+      .setting-row { align-items: flex-start; flex-wrap: wrap; }
+      .setting-row .state-chip { margin-inline-start: 51px; }
+      .section-title { align-items: flex-start; flex-direction: column; gap: 3px; }
+    }
+    @media (max-width: 390px) {
+      .topbar { padding-inline: 10px; }
+      .device-pill { max-width: 112px; }
+      .main-content { padding-inline: 11px; }
+      .metrics-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+      .metric-top { font-size: 8px; }
+      .metric-card { padding: 10px; }
+      .decision-actions button { font-size: 7px; }
+      .map-panel { min-height: 245px; }
+      .hex-field { inset-inline: 5%; }
+      .hex { width: 44px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <button class="drawer-backdrop" id="drawer-backdrop" type="button" aria-label="إغلاق القائمة" hidden></button>
+
+    <aside class="sidebar" id="sidebar" aria-label="القائمة الرئيسية">
+      <a class="brand" href="#home" data-brand-home aria-label="Fleet Commander — مركز القيادة">
+        <span class="brand-mark" aria-hidden="true">FC</span>
+        <span class="brand-copy"><strong>Fleet Commander</strong><small>مركز قيادة الكابتن</small></span>
+      </a>
+      <p class="nav-caption">مساحة العمل</p>
+      <nav class="side-nav" aria-label="أقسام التشغيل">
+        <button class="nav-link is-active" type="button" data-page-target="home" aria-current="page"><span class="nav-icon" aria-hidden="true">⌂</span><span>مركز القيادة</span></button>
+        <button class="nav-link" type="button" data-page-target="command"><span class="nav-icon" aria-hidden="true">⌘</span><span>الذكاء المكاني</span></button>
+        <button class="nav-link" type="button" data-page-target="shift"><span class="nav-icon" aria-hidden="true">◷</span><span>الشيفت</span></button>
+        <button class="nav-link" type="button" data-page-target="trips"><span class="nav-icon" aria-hidden="true">↗</span><span>الرحلات</span></button>
+        <button class="nav-link" type="button" data-page-target="expenses"><span class="nav-icon" aria-hidden="true">▤</span><span>المصروفات</span></button>
+        <button class="nav-link" type="button" data-page-target="history"><span class="nav-icon" aria-hidden="true">◴</span><span>سجل الأحداث</span></button>
+        <button class="nav-link" type="button" data-page-target="reports"><span class="nav-icon" aria-hidden="true">▥</span><span>التقارير</span></button>
+      </nav>
+      <p class="nav-caption spaced">المساعد والحساب</p>
+      <nav class="side-nav" aria-label="المساعد والحساب">
+        <button class="nav-link" type="button" data-page-target="assistant"><span class="nav-icon" aria-hidden="true">✧</span><span>المساعد الشخصي</span><span class="nav-note">موقوف</span></button>
+        <button class="nav-link" type="button" data-page-target="settings"><span class="nav-icon" aria-hidden="true">⚙</span><span>الإعدادات والخصوصية</span></button>
+      </nav>
+      <div class="sidebar-foot">
+        <span class="preview-state"><i aria-hidden="true"></i> وضع المعاينة</span>
+        <small>لا يوجد اتصال تشغيلي أو بيانات حقيقية في هذه النسخة.</small>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-leading">
+          <button class="menu-toggle" id="menu-toggle" type="button" aria-label="فتح القائمة" aria-controls="sidebar" aria-expanded="false">☰</button>
+          <div class="page-context"><small>FLEET COMMANDER / CAPTAIN</small><h1 id="page-title">مركز القيادة</h1></div>
+        </div>
+        <div class="topbar-trailing">
+          <span class="device-pill" id="device-state" data-state="unknown" aria-live="polite" title="هذا المؤشر يقرأ اتصال الجهاز فقط ولا يثبت اتصال الخادم"><i aria-hidden="true"></i><span id="device-label">حالة الجهاز</span></span>
+          <span class="preview-pill"><b aria-hidden="true">◌</b> معاينة غير متصلة</span>
+        </div>
+      </header>
+
+      <main class="main-content" id="main-content" tabindex="-1">
+        <section class="page-section is-visible" data-page="home" aria-labelledby="home-title">
+          <div class="page-heading">
+            <div class="page-heading-copy"><span class="eyebrow">CAPTAIN COMMAND CENTER</span><h2 id="home-title">قيادة يومك تبدأ من صورة واضحة.</h2><p>مساحة واحدة لمتابعة الشيفت والرحلات والإشارات — مع فصل المؤكد عن غير المتاح.</p></div>
+            <div class="date-chip"><i aria-hidden="true">◷</i><span id="today-label">تاريخ الجهاز</span></div>
+          </div>
+          <div class="hero">
+            <div class="hero-copy"><span class="hero-kicker">FLEET COMMANDER · CALM COMMAND</span><h3>قرار أفضل يبدأ ببيانات يمكن الوثوق بها.</h3><p>لا نعرض توصية قبول أو ترك أو انتظار دون طلب موثّق وسياق كافٍ. هذه الطبقة جاهزة لاستقبال البيانات بعد اعتماد الربط الآمن.</p><div class="hero-actions"><button class="button button-light" type="button" data-page-target="command">استعراض مركز الذكاء <span aria-hidden="true">←</span></button><button class="button button-outline-light" type="button" data-page-target="shift">مساحة الشيفت</button></div></div>
+            <div class="hero-orbit" aria-hidden="true"><strong>FC</strong><small>COMMAND</small></div>
+          </div>
+          <div class="notice" role="note"><span class="notice-icon" aria-hidden="true">i</span><div><strong>هذه نسخة واجهة مستقلة وليست جلسة تشغيل.</strong><p>لا توجد مصادقة أو قاعدة بيانات أو طلبات شبكة أو تحديد موقع. الأزرار التشغيلية معطلة حتى يتوفر اتصال معتمد وتأكيد من الخادم.</p></div></div>
+
+          <div class="section-title"><h3>ملخص مساحة العمل</h3><small>المؤشرات بلا قيم حتى وصول مصدر موثوق.</small></div>
+          <div class="metrics-grid" aria-label="مؤشرات التشغيل غير المتاحة">
+            <article class="metric-card"><div class="metric-top"><span>حالة الشيفت</span><span class="metric-icon" aria-hidden="true">◷</span></div><div class="metric-value">—</div><div class="metric-foot">بانتظار حالة مؤكدة من الخادم</div></article>
+            <article class="metric-card"><div class="metric-top"><span>الطلبات الواردة</span><span class="metric-icon" aria-hidden="true">⌁</span></div><div class="metric-value">—</div><div class="metric-foot">لا يوجد مصدر إشعارات متصل</div></article>
+            <article class="metric-card"><div class="metric-top"><span>الرحلات المسجلة</span><span class="metric-icon" aria-hidden="true">↗</span></div><div class="metric-value">—</div><div class="metric-foot">لا توجد سجلات محمّلة</div></article>
+            <article class="metric-card"><div class="metric-top"><span>صافي التشغيل</span><span class="metric-icon" aria-hidden="true">◇</span></div><div class="metric-value">—</div><div class="metric-foot">المحرك المالي غير معتمد</div></article>
+          </div>
+
+          <div class="section-title"><h3>مركز القيادة الذكية</h3><small>تصور واجهة — لا توجد إشارات حية.</small></div>
+          <div class="command-grid">
+            <article class="surface">
+              <div class="surface-head"><div><h3>المشهد المكاني</h3><p>شبكة مناطق توضيحية مستوحاة من تقسيم H3</p></div><span class="tiny-label">بيانات غير متصلة</span></div>
+              <div class="map-panel" role="img" aria-label="رسم تجريدي لشبكة مناطق، لا يمثل خريطة أو طلبًا حقيقيًا">
+                <span class="map-label">مخطط تجريدي · ليس خريطة فعلية</span>
+                <div class="hex-field" aria-hidden="true"><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i></div>
+                <div class="map-center"><b>لا توجد منطقة نشطة</b><small>انتظار مصدر موقع مصرح</small></div>
+                <div class="map-legend"><span>◇ تقسيم توضيحي</span><span>لا حركة · لا طلب · لا GPS</span></div>
+              </div>
+              <div class="map-footnote"><span>الموقع الجغرافي غير مفعّل</span><b>لا توجد خريطة أساس أو بيانات مباشرة</b></div>
+            </article>
+            <article class="surface decision-card">
+              <div class="decision-top"><h3>قرار الطلب القادم</h3><span class="status-muted">بانتظار الإشارة</span></div>
+              <div class="decision-visual" aria-hidden="true">⌁</div>
+              <h4>لا يوجد طلب قابل للتقييم.</h4>
+              <p>عند توفر إشعار مسموح وبيانات مكتملة، سيعرض النظام سبب التوصية ومستوى الثقة ومصدر كل معلومة.</p>
+              <div class="decision-actions" aria-label="إجراءات غير متاحة"><button type="button" disabled>قبول</button><button type="button" disabled>تجاوز</button><button type="button" disabled>انتظار</button></div>
+              <div class="decision-source"><span aria-hidden="true">ⓘ</span><span><b>قاعدة الحماية:</b> لا توصية ولا تنفيذ دون دليل، ولا تنفيذ تلقائي نيابةً عن الكابتن.</span></div>
+            </article>
+          </div>
+
+          <div class="lower-grid">
+            <article class="surface"><div class="surface-head"><div><h3>آخر الأحداث</h3><p>سجل موثّق فقط — دون بيانات تجريبية.</p></div><span class="tiny-label">فارغ</span></div><div class="empty-stream"><span aria-hidden="true">◴</span><b>لا توجد أحداث مسجلة</b><p>ستظهر هنا أحداث الشيفت والرحلات والتصحيحات بعد الربط وتأكيد الاستجابة من الخادم.</p></div></article>
+            <article class="surface"><div class="surface-head"><div><h3>ضوابط الثقة</h3><p>ما يحكم قرارات المنصة.</p></div></div><div class="integrity-list"><div class="integrity-row"><i>✓</i><span>مصدر قبل الاستنتاج</span><small>أساسي</small></div><div class="integrity-row"><i>✓</i><span>دليل قبل التوصية</span><small>أساسي</small></div><div class="integrity-row"><i>✓</i><span>تأكيد الكابتن قبل الإجراء</span><small>أساسي</small></div><div class="integrity-row"><i>✓</i><span>لا حسابات مالية غير معتمدة</span><small>أساسي</small></div></div></article>
+          </div>
+        </section>
+
+        <section class="page-section" data-page="command" aria-labelledby="command-title" hidden>
+          <header class="page-intro"><span class="eyebrow">SPATIAL INTELLIGENCE</span><h2 id="command-title">الذكاء المكاني</h2><p>مساحة تحليل المناطق والإشارات. لا يتم عرض كثافة أو طلب أو توصية قبل وجود بيانات مصرح بها ومختبرة.</p></header>
+          <div class="command-grid">
+            <article class="surface"><div class="surface-head"><div><h3>شبكة المناطق</h3><p>هيكل بصري توضيحي لخلايا مكانية</p></div><span class="tiny-label">H3 concept</span></div><div class="map-panel map-panel-tall" role="img" aria-label="تصور توضيحي لشبكة خلوية دون بيانات جغرافية"><span class="map-label">تصور تعليمي فقط · ليس خريطة القاهرة</span><div class="hex-field" aria-hidden="true"><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i><i class="hex"></i></div><div class="map-center"><b>مصدر الموقع غير متاح</b><small>لا إحداثيات ولا مناطق فعلية</small></div><div class="map-legend"><span>تقسيم خلوي توضيحي</span><span>لا توجد كثافة طلب</span></div></div><div class="map-footnote"><span>لا GPS ولا تتبع خلفي</span><b>لا بيانات من Uber أو DiDi</b></div></article>
+            <article class="surface decision-card"><div class="decision-top"><h3>حالة الإشارات</h3><span class="status-muted">غير متاح</span></div><div class="decision-visual" aria-hidden="true">⌖</div><h4>لم تصل بيانات مكانية.</h4><p>لن يستنتج النظام منطقة ساخنة أو يوصي بالتحرك اعتمادًا على رسم ثابت أو بيانات غير موثقة.</p><div class="decision-source"><span aria-hidden="true">ⓘ</span><span>تفعيل هذه الوحدة يتطلب قرار خصوصية ومصدر بيانات جغرافيًا مصرحًا به.</span></div></article>
+          </div>
+          <div class="info-grid"><article class="surface info-card"><span class="mini-kicker">DATA GATE</span><h3>مصدر الإشارة</h3><p>يجب إظهار المصدر، التوقيت، الدقة، وحدود التغطية لكل إشارة قبل إدخالها في التحليل.</p><span class="state-chip warn">لم يتم الربط</span></article><article class="surface info-card"><span class="mini-kicker">MODEL GATE</span><h3>صلاحية الاستنتاج</h3><p>لا يتم تصنيف منطقة أو توقع الطلب دون بيانات تاريخية/حية مصرح بها وتقييم زمني يمنع تسرب المعلومات.</p><span class="state-chip">بانتظار التحقق</span></article></div>
+        </section>
+
+        <section class="page-section" data-page="shift" aria-labelledby="shift-title" hidden>
+          <header class="page-intro"><span class="eyebrow">SHIFT CONTROL</span><h2 id="shift-title">إدارة الشيفت</h2><p>دورة عمل واضحة تبدأ من حالة مؤكدة وتنتهي بإغلاق موثق.</p></header>
+          <div class="empty-state"><span class="empty-icon" aria-hidden="true">◷</span><span class="state-chip">الحالة غير متاحة</span><h3>لا توجد جلسة شيفت محمّلة.</h3><p>يجب ربط واجهة API وتسجيل الدخول أولًا. لا تبدأ أو تنه شيفتًا من هذه الصفحة المنفصلة؛ لا يوجد حفظ أو إرسال فعلي.</p></div>
+          <div class="info-grid"><article class="surface info-card"><span class="mini-kicker">BEFORE START</span><h3>قبل بداية الشيفت</h3><p>ستتم مراجعة المركبة وقراءة العداد والوقت بعد اعتماد عقد البيانات والتحقق من هوية الكابتن.</p><span class="state-chip">غير جاهز للتشغيل</span></article><article class="surface info-card"><span class="mini-kicker">CLOSEOUT</span><h3>إغلاق الشيفت</h3><p>لا يعلن النظام الإغلاق إلا بعد استجابة مؤكدة. أي تصحيح لاحق يجب أن يبقى حدثًا إضافيًا قابلًا للمراجعة.</p><span class="state-chip">غير متاح</span></article></div>
+          <div class="surface steps-list"><div class="step-row"><span class="step-index">01</span><div><h4>مصادقة الكابتن</h4><p>جلسة آمنة وهوية مالك مؤكدة من الخادم.</p></div></div><div class="step-row"><span class="step-index">02</span><div><h4>اختيار المركبة وبيانات البداية</h4><p>تحقق من المركبة والعداد قبل إنشاء الشيفت.</p></div></div><div class="step-row"><span class="step-index">03</span><div><h4>التأكيد والإغلاق</h4><p>تسجيل نتيجة الخادم مع مفتاح منع التكرار.</p></div></div></div>
+        </section>
+
+        <section class="page-section" data-page="trips" aria-labelledby="trips-title" hidden>
+          <header class="page-intro"><span class="eyebrow">TRIP REGISTER</span><h2 id="trips-title">الرحلات</h2><p>سجل موحّد للرحلات التي يضيفها الكابتن يدويًا أو تصل عبر تكامل مصرح به.</p></header>
+          <div class="surface ledger-shell"><div class="ledger-header"><h3>سجل الرحلات</h3><span class="state-chip">لا توجد بيانات محمّلة</span></div><table class="ledger-table"><thead><tr><th>الرحلة</th><th>المنصة</th><th>التوقيت</th><th>الحالة</th></tr></thead><tbody><tr><td class="ledger-empty" colspan="4">لا توجد رحلات للعرض. سيظهر كل سجل بعد استلامه والتحقق من حفظه في الخادم.</td></tr></tbody></table></div>
+          <div class="notice"><span class="notice-icon" aria-hidden="true">i</span><div><strong>الإدخال والتعديل غير مفعّلين هنا.</strong><p>تسجيل الرحلة وتكرار الطلبات وتصحيحها يجب أن يتبع عقد API ومفاتيح Idempotency وسجل الأحداث.</p></div></div>
+        </section>
+
+        <section class="page-section" data-page="expenses" aria-labelledby="expenses-title" hidden>
+          <header class="page-intro"><span class="eyebrow">COST RECORDS</span><h2 id="expenses-title">المصروفات</h2><p>طبقة منفصلة لتسجيل تكلفة التشغيل بعد اعتماد التصنيفات والعملة وقواعد الاحتساب.</p></header>
+          <div class="empty-state"><span class="empty-icon" aria-hidden="true">▤</span><span class="state-chip warn">قرار منتج مطلوب</span><h3>طبقة المصروفات لم تُفعّل.</h3><p>تصنيفات الوقود والصيانة والرسوم، العملة، التقريب، وحدود التعديل تحتاج اعتمادًا واختبارات قبل حفظها أو استخدامها في أي مؤشر.</p></div>
+          <div class="info-grid"><article class="surface info-card"><span class="mini-kicker">DATA CONTRACT</span><h3>مصدر المصروف</h3><p>يجب توثيق المبلغ والعملة والوقت والتصنيف والمرفق الاختياري ومصدر كل قيمة.</p></article><article class="surface info-card"><span class="mini-kicker">AUDIT</span><h3>التصحيحات</h3><p>لا يستبدل التصحيح السجل الأصلي؛ يحتفظ النظام بأثر التغيير وسببه ومن أجراه.</p></article></div>
+        </section>
+
+        <section class="page-section" data-page="history" aria-labelledby="history-title" hidden>
+          <header class="page-intro"><span class="eyebrow">AUDIT TIMELINE</span><h2 id="history-title">سجل الأحداث</h2><p>تسلسل زمني يمكن مراجعته للأحداث والتصحيحات ومصادر البيانات.</p></header>
+          <div class="empty-state"><span class="empty-icon" aria-hidden="true">◴</span><span class="state-chip">بانتظار الربط</span><h3>لا توجد أحداث مسجلة.</h3><p>لن نعرض أحداثًا تجريبية أو نشاطًا مفترضًا. عند الربط، سيظهر نوع الحدث ومصدره وتوقيته ونتيجته ومعرّف الطلب.</p></div>
+          <div class="info-grid"><article class="surface info-card"><span class="mini-kicker">APPEND-ONLY</span><h3>أثر غير قابل للمحو الصامت</h3><p>التعديلات والتصحيحات تحفظ كسجلات مستقلة تشير إلى الحدث الأصلي.</p></article><article class="surface info-card"><span class="mini-kicker">TRACEABILITY</span><h3>تتبّع المصدر</h3><p>كل استنتاج يجب أن يرتبط بإشارة أو حدث معروف، مع توضيح ما هو مجهول.</p></article></div>
+        </section>
+
+        <section class="page-section" data-page="reports" aria-labelledby="reports-title" hidden>
+          <header class="page-intro"><span class="eyebrow">PERFORMANCE REPORTS</span><h2 id="reports-title">التقارير والتحليل</h2><p>قراءة الأداء لا تبدأ قبل اعتماد تعريفات المقاييس ومصادرها.</p></header>
+          <div class="notice warning"><span class="notice-icon" aria-hidden="true">!</span><div><strong>المحرك المالي غير مفعّل.</strong><p>لا توجد حاليًا نتائج دخل أو صافي ربح أو تكلفة لكل كيلومتر. لا يجوز استبدال القيم المفقودة بتخمينات.</p></div></div>
+          <div class="report-grid"><article class="surface report-card"><h3>الإيراد</h3><div class="report-value">—</div><p>بانتظار مصدر موثّق وتعريف معتمد.</p></article><article class="surface report-card"><h3>التكاليف</h3><div class="report-value">—</div><p>تصنيفات وقواعد الحساب غير معتمدة.</p></article><article class="surface report-card"><h3>صافي التشغيل</h3><div class="report-value">—</div><p>لا يتم حسابه في هذه النسخة.</p></article></div>
+          <div class="surface info-card report-governance"><span class="mini-kicker">METRIC GOVERNANCE</span><h3>تعريف كل مقياس قبل عرضه</h3><p>يجب أن يحتوي كل مؤشر على الصيغة، الوحدة، المصدر، الفترة الزمنية، الاستبعادات، وحالة اكتمال البيانات، ثم يُختبر على حالات مرجعية.</p></div>
+        </section>
+
+        <section class="page-section" data-page="assistant" aria-labelledby="assistant-title" hidden>
+          <header class="page-intro"><span class="eyebrow">PERSONAL INTELLIGENCE</span><h2 id="assistant-title">المساعد الشخصي</h2><p>مساعد يشرح الأدلة والخيارات، ولا يحل محل قرار الكابتن أو أنظمة المنصات.</p></header>
+          <div class="assistant-shell"><article class="assistant-main"><div><div class="assistant-symbol" aria-hidden="true">✧</div><span class="state-chip ai">المساعد غير مفعّل</span><h3>مركز الذكاء الشخصي</h3><p>هذه شاشة تصميمية وليست محادثة عاملة. لا يُرسل نص أو صوت أو صورة أو بيانات رحلة إلى أي نموذج في هذه النسخة. سيتم تفعيل قدرات الذكاء بعد موافقات الخصوصية ومراجعة بوابة الأمان والميزانية.</p></div></article><aside class="surface assistant-guard"><h3>قواعد المساعد</h3><div class="guard-item"><i>✓</i><span>الدليل قبل أي استنتاج.</span></div><div class="guard-item"><i>✓</i><span>إظهار حدود الثقة والبيانات الناقصة.</span></div><div class="guard-item"><i>✓</i><span>لا يقبل أو يرفض رحلة نيابةً عنك.</span></div><div class="guard-item"><i>✓</i><span>لا يحتفظ ببيانات شخصية دون سياسة معتمدة.</span></div><div class="guard-item"><i>✓</i><span>لا يرسل محتوى إلى مزود خارجي في هذه المعاينة.</span></div></aside></div>
+        </section>
+
+        <section class="page-section" data-page="settings" aria-labelledby="settings-title" hidden>
+          <header class="page-intro"><span class="eyebrow">ACCOUNT & PRIVACY</span><h2 id="settings-title">الإعدادات والخصوصية</h2><p>التحكم في الهوية والاتصالات والبيانات. لا توجد إعدادات تشغيلية مفعّلة في هذه الصفحة المستقلة.</p></header>
+          <div class="settings-list">
+            <article class="setting-row"><span class="setting-icon" aria-hidden="true">◎</span><div class="setting-copy"><h3>الحساب وتسجيل الدخول</h3><p>لا توجد جلسة مستخدم أو مصادقة متصلة في هذه المعاينة.</p></div><span class="state-chip">غير متصل</span></article>
+            <article class="setting-row"><span class="setting-icon" aria-hidden="true">⇄</span><div class="setting-copy"><h3>تكاملات منصات النقل</h3><p>لا توجد قراءة إشعارات أو صلاحيات تكامل مفعّلة. لا يتم استخدام واجهات خاصة أو أتمتة التطبيقات.</p></div><span class="state-chip">غير متصل</span></article>
+            <article class="setting-row"><span class="setting-icon" aria-hidden="true">⌖</span><div class="setting-copy"><h3>الموقع الجغرافي</h3><p>لم يُطلب إذن الموقع. لا توجد متابعة GPS أو إرسال إحداثيات.</p></div><span class="state-chip">متوقف</span></article>
+            <article class="setting-row"><span class="setting-icon" aria-hidden="true">▣</span><div class="setting-copy"><h3>الاحتفاظ بالبيانات وتصديرها</h3><p>المدة وحقوق الوصول والتصدير والحذف تحتاج سياسة معتمدة قبل التفعيل.</p></div><span class="state-chip warn">قرار مطلوب</span></article>
+            <article class="setting-row"><span class="setting-icon" aria-hidden="true">✧</span><div class="setting-copy"><h3>المساعد الذكي</h3><p>بوابة النماذج اللغوية مغلقة افتراضيًا ولا توجد مفاتيح أو مزودات متصلة.</p></div><span class="state-chip ai">غير مفعّل</span></article>
+          </div>
+          <div class="notice settings-notice"><span class="notice-icon" aria-hidden="true">i</span><div><strong>مبدأ الخصوصية الافتراضية.</strong><p>الملف الحالي لا يخزن بيانات في المتصفح ولا يطلب أذونات حساسة ولا يتصل بأي خادم.</p></div></div>
+        </section>
+      </main>
+
+      <footer class="app-footer"><span>Fleet Commander · Captain Workspace</span><span>ملف معاينة مستقل — لا يحفظ ولا يرسل بيانات تشغيلية</span></footer>
+    </div>
+  </div>
+
+  <nav class="mobile-nav" aria-label="التنقل السريع للهاتف">
+    <button class="is-active" type="button" data-page-target="home" aria-current="page"><i aria-hidden="true">⌂</i><small>الرئيسية</small></button>
+    <button type="button" data-page-target="shift"><i aria-hidden="true">◷</i><small>الشيفت</small></button>
+    <button type="button" data-page-target="command"><i aria-hidden="true">⌘</i><small>الذكاء</small></button>
+    <button type="button" data-page-target="trips"><i aria-hidden="true">↗</i><small>الرحلات</small></button>
+    <button id="mobile-more" type="button" aria-controls="sidebar" aria-expanded="false"><i aria-hidden="true">•••</i><small>المزيد</small></button>
+  </nav>
+
+  <script>
+    (() => {
+      "use strict";
+
+      const pageTitles = Object.freeze({
+        home: "مركز القيادة",
+        command: "الذكاء المكاني",
+        shift: "إدارة الشيفت",
+        trips: "الرحلات",
+        expenses: "المصروفات",
+        history: "سجل الأحداث",
+        reports: "التقارير والتحليل",
+        assistant: "المساعد الشخصي",
+        settings: "الإعدادات والخصوصية"
+      });
+
+      const pageSections = Array.from(document.querySelectorAll("[data-page]"));
+      const pageControls = Array.from(document.querySelectorAll("[data-page-target]"));
+      const pageTitle = document.getElementById("page-title");
+      const mainContent = document.getElementById("main-content");
+      const sidebar = document.getElementById("sidebar");
+      const menuToggle = document.getElementById("menu-toggle");
+      const mobileMore = document.getElementById("mobile-more");
+      const drawerBackdrop = document.getElementById("drawer-backdrop");
+      let drawerOpener = null;
+
+      function closeDrawer({ restoreFocus = false } = {}) {
+        document.body.classList.remove("drawer-open");
+        menuToggle?.setAttribute("aria-expanded", "false");
+        mobileMore?.setAttribute("aria-expanded", "false");
+        if (drawerBackdrop) drawerBackdrop.hidden = true;
+        if (restoreFocus && drawerOpener instanceof HTMLElement) drawerOpener.focus();
+        drawerOpener = null;
+      }
+
+      function openDrawer(opener) {
+        drawerOpener = opener instanceof HTMLElement ? opener : menuToggle;
+        document.body.classList.add("drawer-open");
+        menuToggle?.setAttribute("aria-expanded", "true");
+        mobileMore?.setAttribute("aria-expanded", "true");
+        if (drawerBackdrop) drawerBackdrop.hidden = false;
+        sidebar?.querySelector("[data-page-target]")?.focus();
+      }
+
+      function showPage(pageId) {
+        if (!Object.hasOwn(pageTitles, pageId)) return;
+
+        pageSections.forEach((section) => {
+          const active = section.dataset.page === pageId;
+          section.hidden = !active;
+          section.classList.toggle("is-visible", active);
+        });
+
+        pageControls.forEach((control) => {
+          const active = control.dataset.pageTarget === pageId;
+          control.classList.toggle("is-active", active);
+          if (active) control.setAttribute("aria-current", "page");
+          else control.removeAttribute("aria-current");
+        });
+
+        if (pageTitle) pageTitle.textContent = pageTitles[pageId];
+        document.title = `Fleet Commander | ${pageTitles[pageId]}`;
+        closeDrawer();
+        mainContent?.focus({ preventScroll: true });
+        window.scrollTo({ top: 0, behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+      }
+
+      pageControls.forEach((control) => {
+        control.addEventListener("click", () => showPage(control.dataset.pageTarget));
+      });
+
+      menuToggle?.addEventListener("click", () => {
+        if (document.body.classList.contains("drawer-open")) closeDrawer();
+        else openDrawer(menuToggle);
+      });
+
+      mobileMore?.addEventListener("click", () => {
+        if (document.body.classList.contains("drawer-open")) closeDrawer();
+        else openDrawer(mobileMore);
+      });
+
+      drawerBackdrop?.addEventListener("click", () => closeDrawer({ restoreFocus: true }));
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape" && document.body.classList.contains("drawer-open")) {
+          closeDrawer({ restoreFocus: true });
+        }
+      });
+
+      document.querySelector("[data-brand-home]")?.addEventListener("click", (event) => {
+        event.preventDefault();
+        showPage("home");
+      });
+
+      const deviceState = document.getElementById("device-state");
+      const deviceLabel = document.getElementById("device-label");
+      function updateDeviceConnectivity() {
+        if (!deviceState || !deviceLabel) return;
+        const isOnline = navigator.onLine;
+        deviceState.dataset.state = isOnline ? "online" : "offline";
+        deviceLabel.textContent = isOnline ? "الجهاز متصل بالشبكة" : "الجهاز غير متصل";
+        deviceState.title = "هذا مؤشر المتصفح لاتصال الجهاز فقط؛ لا يؤكد اتصال Fleet Commander بالخادم.";
+      }
+      window.addEventListener("online", updateDeviceConnectivity);
+      window.addEventListener("offline", updateDeviceConnectivity);
+      updateDeviceConnectivity();
+
+      const dateLabel = document.getElementById("today-label");
+      if (dateLabel) {
+        dateLabel.textContent = new Intl.DateTimeFormat("ar-EG", {
+          weekday: "long", day: "numeric", month: "long"
+        }).format(new Date());
+      }
+
+      // Standalone preview by design: no network, storage, geolocation, credentials, AI calls or financial calculations.
+    })();
+  </script>
+</body>
+</html>
