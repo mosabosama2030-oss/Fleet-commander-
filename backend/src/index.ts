@@ -37,3 +37,9 @@ export { createOpenAICompatibleProvider } from './ai/providers/openai-compatible
 export type { OpenAICompatibleProviderOptions, ProviderFetch } from './ai/providers/openai-compatible.ts';
 export { createConfiguredLlmProviders, PROVIDER_CATALOG } from './ai/providers/registry.ts';
 export type { ProviderEnvironment } from './ai/providers/registry.ts';
+export { createLlmRuntime } from './ai/providers/runtime.ts';
+export type {
+  LlmRuntime,
+  LlmRuntimeOptions,
+  LlmRuntimeProviderStatus,
+} from './ai/providers/runtime.ts';
