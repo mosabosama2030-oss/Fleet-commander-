@@ -22,7 +22,7 @@ export function readServerConfig(env: ServerEnvironment): ServerConfig {
 
   const host = env.HOST?.trim() || '0.0.0.0';
   const rawPort = env.PORT?.trim() || '3000';
-  if (!/^\\d+$/.test(rawPort)) {
+  if (!/^\d+$/.test(rawPort)) {
     throw new Error('PORT must be an integer between 0 and 65535');
   }
   const port = Number(rawPort);
