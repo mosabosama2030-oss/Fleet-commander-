@@ -1,108 +1,148 @@
 from html.parser import HTMLParser
 from pathlib import Path
 import re
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parent
-EXPECTED_PAGES = {"home", "shift", "trips", "expenses", "history", "reports", "assistant", "settings"}
+HTML_PATH = ROOT / "index.html"
+EXPECTED_PAGES = {
+    "home", "command", "shift", "trips", "expenses",
+    "history", "reports", "assistant", "settings",
+}
 
 
-class PageInventory(HTMLParser):
+class Inventory(HTMLParser):
     def __init__(self):
         super().__init__()
-        self.ids, self.pages, self.targets = [], [], []
-        self.labels, self.stylesheets, self.scripts = [], [], []
-        self.external_assets, self.forms, self.password_inputs = [], 0, 0
-        self.mobile_nav = False
+        self.ids = []
+        self.pages = []
+        self.targets = []
         self.sections = []
+        self.styles = 0
+        self.scripts = 0
+        self.external_assets = []
+        self.external_script_sources = []
+        self.external_stylesheets = []
+        self.forms = 0
+        self.password_inputs = 0
+        self.mobile_nav = False
 
     def handle_starttag(self, tag, attrs):
         values = dict(attrs)
         if "id" in values:
             self.ids.append(values["id"])
         if "data-page" in values:
-            self.pages.append(values["data-page"])
-            self.sections.append((values["data-page"], values.get("aria-labelledby")))
+            page = values["data-page"]
+            self.pages.append(page)
+            self.sections.append((page, values.get("aria-labelledby")))
         if "data-page-target" in values:
             self.targets.append(values["data-page-target"])
-        if "aria-label" in values:
-            self.labels.append(values["aria-label"])
         if "mobile-nav" in values.get("class", "").split():
             self.mobile_nav = True
+        if tag == "style":
+            self.styles += 1
+        if tag == "script":
+            self.scripts += 1
+            if values.get("src"):
+                self.external_script_sources.append(values["src"])
+        if tag == "link" and values.get("rel", "").lower() == "stylesheet":
+            self.external_stylesheets.append(values.get("href", ""))
         if tag == "form":
             self.forms += 1
         if tag == "input" and values.get("type", "").lower() == "password":
             self.password_inputs += 1
-        if tag == "link" and values.get("rel") == "stylesheet":
-            self.stylesheets.append(values.get("href", ""))
-        if tag == "script" and values.get("src"):
-            self.scripts.append(values["src"])
         for attr in ("src", "href"):
             value = values.get(attr, "")
             if value.startswith(("https://", "http://", "//")):
                 self.external_assets.append(value)
 
 
-class WebPrototypeTests(unittest.TestCase):
+class SingleFileWebTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.html = (ROOT / "index.html").read_text(encoding="utf-8")
-        cls.css = (ROOT / "styles.css").read_text(encoding="utf-8")
-        cls.js = (ROOT / "app.js").read_text(encoding="utf-8")
-        cls.inventory = PageInventory()
+        cls.html = HTML_PATH.read_text(encoding="utf-8")
+        cls.inventory = Inventory()
         cls.inventory.feed(cls.html)
+        scripts = re.findall(
+            r"<script\b[^>]*>([\s\S]*?)</script\s*>", cls.html, flags=re.IGNORECASE
+        )
+        styles = re.findall(
+            r"<style\b[^>]*>([\s\S]*?)</style\s*>", cls.html, flags=re.IGNORECASE
+        )
+        cls.javascript = scripts[0] if len(scripts) == 1 else ""
+        cls.css = styles[0] if len(styles) == 1 else ""
 
-    def test_arabic_rtl_has_all_captain_sections(self):
+    def test_single_document_contains_rtl_html_css_and_javascript(self):
         self.assertRegex(self.html, r'<html[^>]+lang="ar"[^>]+dir="rtl"')
+        self.assertEqual(self.inventory.styles, 1)
+        self.assertEqual(self.inventory.scripts, 1)
+        self.assertTrue(self.css.strip())
+        self.assertTrue(self.javascript.strip())
+        self.assertEqual(self.inventory.external_stylesheets, [])
+        self.assertEqual(self.inventory.external_script_sources, [])
+        self.assertEqual(self.inventory.external_assets, [])
+
+    def test_nine_sections_are_unique_and_have_valid_headings(self):
+        self.assertEqual(len(self.inventory.pages), 9)
         self.assertEqual(set(self.inventory.pages), EXPECTED_PAGES)
-
-    def test_every_navigation_target_exists(self):
-        self.assertTrue(self.inventory.targets)
-        self.assertTrue(set(self.inventory.targets).issubset(EXPECTED_PAGES))
-
-    def test_each_section_has_a_heading_reference(self):
+        self.assertEqual(len(self.inventory.pages), len(set(self.inventory.pages)))
         ids = set(self.inventory.ids)
+        self.assertEqual(len(self.inventory.ids), len(ids))
         for page, heading_id in self.inventory.sections:
             self.assertIsNotNone(heading_id, page)
             self.assertIn(heading_id, ids, page)
 
-    def test_dom_ids_are_unique_and_mobile_navigation_exists(self):
-        self.assertEqual(len(self.inventory.ids), len(set(self.inventory.ids)))
+    def test_all_navigation_targets_point_to_existing_sections(self):
+        self.assertGreaterEqual(len(self.inventory.targets), 9)
+        self.assertTrue(set(self.inventory.targets).issubset(EXPECTED_PAGES))
         self.assertTrue(self.inventory.mobile_nav)
-        self.assertIn("إغلاق القائمة", self.inventory.labels)
 
-    def test_only_local_assets_are_referenced(self):
-        self.assertEqual(self.inventory.external_assets, [])
-        self.assertEqual(self.inventory.stylesheets, ["./styles.css"])
-        self.assertEqual(self.inventory.scripts, ["./app.js"])
-        self.assertTrue((ROOT / "styles.css").is_file())
-        self.assertTrue((ROOT / "app.js").is_file())
+    def test_javascript_has_valid_syntax(self):
+        with tempfile.NamedTemporaryFile(
+            mode="w", suffix=".js", encoding="utf-8", delete=False
+        ) as temporary:
+            temporary.write(self.javascript)
+            temporary_path = temporary.name
+        try:
+            result = subprocess.run(
+                ["node", "--check", temporary_path],
+                text=True,
+                capture_output=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr or result.stdout)
+        finally:
+            Path(temporary_path).unlink(missing_ok=True)
 
-    def test_preview_does_not_collect_credentials_or_submit_forms(self):
-        self.assertEqual(self.inventory.forms, 0)
-        self.assertEqual(self.inventory.password_inputs, 0)
-
-    def test_no_storage_network_or_sensitive_browser_apis(self):
+    def test_no_external_data_collection_or_browser_persistence(self):
         forbidden = (
             r"\blocalStorage\b", r"\bsessionStorage\b", r"\bindexedDB\b",
             r"\bnavigator\.geolocation\b", r"\bnavigator\.serviceWorker\b",
             r"\bfetch\s*\(", r"\bXMLHttpRequest\b", r"\bWebSocket\b",
+            r"\bSpeechRecognition\b", r"\bSpeechSynthesis\b",
         )
         for pattern in forbidden:
-            self.assertIsNone(re.search(pattern, self.js), pattern)
-        self.assertIn("navigator.onLine", self.js)
+            self.assertIsNone(re.search(pattern, self.javascript), pattern)
+        self.assertEqual(self.inventory.forms, 0)
+        self.assertEqual(self.inventory.password_inputs, 0)
 
-    def test_reduced_motion_and_responsive_layout_exist(self):
-        self.assertIn("@media(max-width:760px)", self.css)
-        self.assertIn("@media(max-width:440px)", self.css)
-        self.assertIn("prefers-reduced-motion:reduce", self.css)
-        self.assertIn("--primary:#087F7B", self.css)
-        self.assertIn("--ai:#635BCA", self.css)
+    def test_responsive_and_accessibility_preferences_are_present(self):
+        for breakpoint in ("1150px", "820px", "620px", "390px"):
+            self.assertIn(breakpoint, self.css)
+        self.assertIn("prefers-reduced-motion", self.css)
+        self.assertIn(":focus-visible", self.css)
+        self.assertIn("aria-expanded", self.html)
+        self.assertIn("aria-current", self.html)
 
-    def test_ai_remains_disabled_and_financial_claims_are_absent(self):
+    def test_unavailable_runtime_features_are_not_misrepresented(self):
+        self.assertIn("لا توجد إشارات حية", self.html)
+        self.assertIn("لا توجد أحداث مسجلة", self.html)
+        self.assertIn("المحرك المالي غير مفعّل", self.html)
         self.assertIn("المساعد غير مفعّل", self.html)
-        self.assertIn("المحرك المالي غير متاح", self.html)
-        self.assertIn("لن يتم تأكيد أي إجراء قبل الربط الفعلي", self.html)
+        self.assertIn("لا GPS", self.html)
+        self.assertIn("disabled", self.html)
 
 
 if __name__ == "__main__":
