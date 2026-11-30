@@ -32,13 +32,13 @@ jobs:
         with:
           node-version: '24'
 
-      - name: Extract inline JavaScript
+      - name: Extract inline JavaScript and check syntax
         run: |
           python - <<'PY'
           from pathlib import Path
           import re
           html = Path("web/index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script\\b[^>]*>([\\s\\S]*?)</script\\s*>", html, flags=re.IGNORECASE)
+          scripts = re.findall(r"<script\b[^>]*>([\s\S]*?)</script\s*>", html, flags=re.IGNORECASE)
           if len(scripts) != 1 or not scripts[0].strip():
               raise SystemExit("Expected exactly one non-empty inline script in web/index.html")
           Path("/tmp/fleet-commander-inline.js").write_text(scripts[0], encoding="utf-8")
