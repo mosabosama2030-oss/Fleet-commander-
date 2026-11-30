@@ -6,7 +6,11 @@
   "description": "Fleet Commander backend — domain core and development HTTP API",
   "engines": { "node": ">=22.18" },
   "scripts": {
+    "start": "node src/http/server.ts",
     "test": "node --test \"test/**/*.test.ts\"",
     "typecheck": "tsc --noEmit -p ."
+  },
+  "dependencies": {
+    "fastify": "5.12.7"
   }
 }
