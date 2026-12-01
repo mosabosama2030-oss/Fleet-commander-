@@ -80,7 +80,7 @@ describe('LLM runtime composition', () => {
   it('snapshots server config so post-construction mutation cannot enable a provider', async () => {
     const mutableConfig = JSON.parse(JSON.stringify(SAFE_DEFAULT_CONFIG)) as {
       enabled: boolean;
-      purposes: Record<string, {
+      purposes: Record<'voice_understanding' | 'insights_summary' | 'expense_classification', {
         enabled: boolean;
         providers: string[];
         maxOutputTokens: number;
