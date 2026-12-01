@@ -32,3 +32,12 @@ export type {
 export { llmIntent, validateLlmIntent, LLM_INTENT_KINDS } from './voice/llm-intent.ts';
 export { handleAssisted } from './voice/assisted.ts';
 export { FileBudgetStore } from './ai/file-budget-store.ts';
+
+export { PROVIDER_CATALOG } from './ai/providers/registry.ts';
+export type { ProviderEnvironment } from './ai/providers/registry.ts';
+export { createLlmRuntime } from './ai/providers/runtime.ts';
+export type {
+  LlmRuntime,
+  LlmRuntimeOptions,
+  LlmRuntimeProviderStatus,
+} from './ai/providers/runtime.ts';
