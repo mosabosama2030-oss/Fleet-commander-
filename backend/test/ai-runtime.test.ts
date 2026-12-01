@@ -77,6 +77,41 @@ describe('LLM runtime composition', () => {
     assert.equal(calls, 0);
   });
 
+  it('snapshots server config so post-construction mutation cannot enable a provider', async () => {
+    const mutableConfig = JSON.parse(JSON.stringify(SAFE_DEFAULT_CONFIG)) as {
+      enabled: boolean;
+      purposes: Record<string, {
+        enabled: boolean;
+        providers: string[];
+        maxOutputTokens: number;
+        maxInputChars: number;
+      }>;
+      budget: { maxRequestsPerDay: number; maxTokensPerDay: number };
+      breaker: { failures: number; cooldownMs: number };
+    };
+    let calls = 0;
+    const runtime = createLlmRuntime({
+      environment: { FC_MISTRAL_API_KEY: 'synthetic-mistral-key' },
+      clock: { now: () => new Date('2026-11-30T18:00:00Z') },
+      config: mutableConfig,
+      fetcher: (async () => {
+        calls += 1;
+        return mockCompletion();
+      }) as typeof fetch,
+    });
+
+    mutableConfig.enabled = true;
+    mutableConfig.purposes.voice_understanding!.enabled = true;
+    mutableConfig.purposes.voice_understanding!.providers = ['mistral-small-4'];
+    mutableConfig.budget = { maxRequestsPerDay: 5, maxTokensPerDay: 5_000 };
+
+    await assert.rejects(
+      () => runtime.gateway.complete(request),
+      (error: unknown) => error instanceof LlmError && error.code === 'DISABLED',
+    );
+    assert.equal(calls, 0);
+  });
+
   it('requires an explicit budget store before enabling a purpose', () => {
     assert.throws(
       () => createLlmRuntime({

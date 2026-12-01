@@ -109,10 +109,11 @@ describe('OpenAI-compatible LlmProvider adapter', () => {
       new AbortController().signal,
     );
 
-    assert.equal(result.usage.inputTokens, Math.ceil(
-      REQUEST.messages.reduce((total, item) => total + item.content.length, 0) / 2,
-    ));
-    assert.equal(result.usage.outputTokens, Math.ceil('{"ok":true}'.length / 2));
+    assert.equal(
+      result.usage.inputTokens,
+      REQUEST.messages.reduce((total, item) => total + item.content.length, 0),
+    );
+    assert.equal(result.usage.outputTokens, REQUEST.maxOutputTokens);
   });
 
   it('accepts text blocks in a compatible content array without forwarding extra fields', async () => {
@@ -288,6 +289,13 @@ describe('fixed provider registry and closed-by-default Gateway', () => {
       { id: 'mistral-small-4', model: 'mistral-small-2603', supportsJson: true },
       { id: 'nvidia-nemotron-3-ultra', model: 'nvidia/nemotron-3-ultra-550b-a55b', supportsJson: false },
     ]);
+  });
+
+  it('freezes every exported provider definition, not only the catalog array', () => {
+    assert.equal(Object.isFrozen(PROVIDER_CATALOG), true);
+    for (const definition of PROVIDER_CATALOG) {
+      assert.equal(Object.isFrozen(definition), true);
+    }
   });
 
   it('does not make a provider request while SAFE_DEFAULT_CONFIG is active', async () => {

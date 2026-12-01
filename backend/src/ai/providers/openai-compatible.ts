@@ -242,10 +242,13 @@ export function createOpenAICompatibleProvider(
       }
 
       const usage = isRecord(payload.usage) ? payload.usage : {};
-      const estimatedInput = Math.ceil(
-        req.messages.reduce((total, message) => total + message.content.length, 0) / 2,
+      // Match the Gateway's conservative reservation when provider usage is absent.
+      // Never lower the reserved budget using a character/2 estimate.
+      const estimatedInput = req.messages.reduce(
+        (total, message) => total + message.content.length,
+        0,
       );
-      const estimatedOutput = Math.ceil(text.length / 2);
+      const estimatedOutput = req.maxOutputTokens;
 
       return {
         text,

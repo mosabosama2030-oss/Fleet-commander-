@@ -56,7 +56,7 @@ const JSON_PURPOSES = new Set<Purpose>(['voice_understanding', 'expense_classifi
  * an explicit BudgetStore and at least one configured provider per enabled purpose.
  */
 export function createLlmRuntime(options: LlmRuntimeOptions): LlmRuntime {
-  const config = options.config ?? SAFE_DEFAULT_CONFIG;
+  const config = snapshotGatewayConfig(options.config ?? SAFE_DEFAULT_CONFIG);
   const providers = createConfiguredLlmProviders(options.environment, options.fetcher);
   const enabledPurposes = config.enabled
     ? PURPOSES.filter((purpose) => config.purposes[purpose].enabled)
@@ -84,6 +84,33 @@ export function createLlmRuntime(options: LlmRuntimeOptions): LlmRuntime {
     gateway,
     providers: Object.freeze(status),
     enabledPurposes: Object.freeze([...enabledPurposes]),
+  });
+}
+
+/**
+ * Snapshot and freeze server-owned policy before validation and Gateway construction.
+ * TypeScript readonly declarations are compile-time only; callers may still mutate
+ * an object passed at runtime after createLlmRuntime() returns.
+ */
+function snapshotGatewayConfig(config: GatewayConfig): GatewayConfig {
+  const purposes = Object.fromEntries(
+    PURPOSES.map((purpose) => {
+      const policy = config.purposes[purpose];
+      return [
+        purpose,
+        Object.freeze({
+          ...policy,
+          providers: Object.freeze([...policy.providers]),
+        }),
+      ] as const;
+    }),
+  ) as GatewayConfig["purposes"];
+
+  return Object.freeze({
+    enabled: config.enabled,
+    purposes: Object.freeze(purposes),
+    budget: Object.freeze({ ...config.budget }),
+    breaker: Object.freeze({ ...config.breaker }),
   });
 }
 
