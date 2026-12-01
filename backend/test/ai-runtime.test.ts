@@ -7,6 +7,7 @@ import {
 } from '../src/ai/contracts.ts';
 import type { GatewayConfig, LlmRequest } from '../src/ai/contracts.ts';
 import { createLlmRuntime } from '../src/ai/providers/runtime.ts';
+import * as PublicApi from '../src/index.ts';
 
 function enabledVoiceConfig(providers: string[]): GatewayConfig {
   return {
@@ -195,5 +196,14 @@ describe('LLM runtime composition', () => {
     }]);
     assert.deepEqual(runtime.enabledPurposes, ['voice_understanding']);
     assert.equal(JSON.stringify(runtime).includes('synthetic-mistral-key'), false);
+  });
+});
+
+
+describe('public LLM API guardrails', () => {
+  it('exposes model access through the Gateway runtime, not raw provider factories', () => {
+    assert.equal(typeof PublicApi.createLlmRuntime, 'function');
+    assert.equal('createOpenAICompatibleProvider' in PublicApi, false);
+    assert.equal('createConfiguredLlmProviders' in PublicApi, false);
   });
 });
