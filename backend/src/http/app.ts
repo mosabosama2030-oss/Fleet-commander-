@@ -56,7 +56,7 @@ export function buildApi(options: ApiOptions): FastifyInstance {
   app.get('/health', async () => ({ status: 'ok', storage: 'memory-ephemeral', mode: 'single-captain-development' }));
 
   app.addHook('preHandler', async (request, reply) => {
-    if (request.url === '/health') return;
+    if (request.routeOptions.url === '/health') return;
     const header = request.headers.authorization;
     if (typeof header !== 'string' || !header.startsWith('Bearer ')) {
       return reply.code(401).send(
