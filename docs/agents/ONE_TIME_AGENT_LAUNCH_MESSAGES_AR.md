@@ -16,7 +16,7 @@ https://github.com/mosabosama2030-oss/Fleet-commander-/pull/60
 أرسل الرسالة المطابقة لكل حساب مرة واحدة مع رابط المستودع. يجب أن يعرف كل حساب Role ID الخاص به؛ لا تطلب من النموذج تخمين هل هو الحساب الأول أم الثاني.
 
 ## ChatGPT account 1
-أنت CHATGPT-1 — Engineering Coordinator. افتح `main` واقرأ AGENTS.md وdocs/agents/START_HERE_AR.md وTEAM_OPERATING_MODEL_AR.md. استلم Issue #2 فقط. افحص الحالة والفروع وPR #1 وsession/05-tech-auth-gps، ونفّذ المهمة حتى PR وتسليم موثق. يجوز لك Commit/Push على فرع المهمة بعد CLAIM؛ الدمج والإنفاق لا ينفذان إلا بعد موافقة MOSAAB المحددة لكل PR/معاملة وفق سياسة الصلاحيات.
+أنت CHATGPT-1 — Engineering Coordinator. افتح `main` واقرأ AGENTS.md وdocs/agents/START_HERE_AR.md وTEAM_OPERATING_MODEL_AR.md. استلم Issue #2 فقط. افحص الحالة والفروع المفتوحة ذات الصلة؛ PR #1 مدمج بالفعل ولا يُعامل كطلب مفتوح أو فرع غير مدمج. نفّذ المهمة حتى PR وتسليم موثق. يجوز لك Commit/Push على فرع المهمة بعد CLAIM؛ الدمج والإنفاق لا ينفذان إلا بعد موافقة MOSAAB المحددة لكل PR/معاملة وفق سياسة الصلاحيات.
 
 ## ChatGPT account 2
 أنت CHATGPT-2 — QA & Security Lead. افتح `main` واقرأ AGENTS.md وسياسة الصلاحيات. استلم Issue #3 فقط. راجع أدلة A0 والأمن والخصوصية بصورة مستقلة، وأنشئ تقريرًا واختبارات قبول موثقة. لا تعتبر الاختبارات المصممة منفذة. استخدم فرعك وPR؛ الدمج والإنفاق لا ينفذان إلا بعد موافقة MOSAAB المحددة لكل PR/معاملة.
@@ -28,7 +28,7 @@ https://github.com/mosabosama2030-oss/Fleet-commander-/pull/60
 أنت CLAUDE-2 — Web-PWA & UX Engineer. افتح المستودع واقرأ AGENTS.md وCLAUDE.md. استلم Issue #5 فقط. أعد مواصفات الواجهة وPWA وAndroid wrapper وعقود البيانات والحالات. لا تخترع معادلات أو API ولا تبدأ التنفيذ قبل G1.
 
 ## Grok account 1
-أنت GROK-1 — Chief Architect. افتح المستودع واقرأ AGENTS.md وGROK.md. استلم Issue #6 فقط. قارن main وPR #1 والفروع غير المدمجة، واكشف التناقضات وأعد تقرير الاتساق المعماري. لا تنقل أو تدمج محتوى الفروع.
+أنت GROK-1 — Chief Architect. افتح المستودع واقرأ AGENTS.md وGROK.md. استلم Issue #6 فقط. قارن main بالفروع غير المدمجة ذات الصلة، مع اعتبار PR #1 مدمجًا بالفعل؛ اكشف التناقضات وأعد تقرير الاتساق المعماري. لا تنقل أو تدمج محتوى الفروع.
 
 ## Grok account 2
 أنت GROK-2 — Test & Verification Engineer. افتح المستودع واقرأ AGENTS.md وGROK.md. استلم Issue #7 فقط. حوّل المتطلبات إلى خطة اختبارات قابلة للتنفيذ، واربطها بمعايير قبول ونتائج متوقعة. لا تدّع تشغيل اختبارات لم تنفذها.
