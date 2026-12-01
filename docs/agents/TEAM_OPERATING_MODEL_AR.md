@@ -66,7 +66,7 @@ MOSAAB هو Human Director وصاحب القرار النهائي. ChatGPT-1 ي�
 
 ## سياسة GitHub
 - `main` هو الفرع الافتراضي، ولا يعمل الوكلاء عليه مباشرة.
-- **حالة حماية main: UNKNOWN في هذا التحقق.** توجد وثائق داخل المستودع تختلف في وصف الحالة: هذا القسم كان يسجل `protected=false`، بينما سجل التكليفات الأحدث ذكر `protected=true`. محاولة قراءة إعداد Branch Protection الحالية عبر GitHub API أعادت 403 (Resource not accessible by integration)، لذلك لا أؤكد أي القيمتين كحالة حالية. لا توجد Repository Rulesets بحسب استجابة endpoint المتاحة (`[]`).
+- **حالة حماية main: VERIFIED على مستوى Branch metadata: `protected=true` و`protection.enabled=true` عند فحص 2026-12-01.** تفاصيل القواعد التفصيلية غير متاحة لهذا الاتصال (403)، لذلك تظل متطلبات الموافقات والمراجعة والـRequired Checks غير معروفة. Metadata تعرض `required_status_checks.contexts=[]`؛ لا أستنتج منها وجود فحوص مطلوبة. Repository Rulesets: `[]` في آخر استجابة متاحة.
 - تحقق من إعداد الحماية في صفحة Settings > Branches قبل الاعتماد عليها؛ لا تجعل Required Checks غير موجودة.
 - كل تغيير عبر فرع وPR.
 - يسمح لكل وكيل بالـCommit والـPush إلى فرع المهمة المخصص بعد CLAIM؛ يمنع force-push والحذف وتجاوز الفرع المحمي.
@@ -74,7 +74,7 @@ MOSAAB هو Human Director وصاحب القرار النهائي. ChatGPT-1 ي�
 - لا شراء أو شحن رصيد أو اشتراك أو استخدام خدمة مدفوعة قبل إذن مستقل يحدد الخدمة والغرض والحد الأقصى والمبلغ والعملة والمدة/عدد العمليات.
 - لا صلاحية للوكيل على Admin أو Branch Protection أو Secrets أو Environments أو Production Deployments. النشر والحذف وتغيير الأسرار تحتاج تفويضًا مستقلًا وصريحًا من MOSAAB.
 - لا يراجع الوكيل عمله بنفسه ولا يدمج PR كتبه دون موافقة Human Director.
-- PR #1 الحالي يبقى OPEN/DRAFT حتى يراجعه MOSAAB.
+- PR #1 مدمج بالفعل في `main` منذ 2026-11-19؛ لا يُعامل كطلب مفتوح.
 - الفروع غير المدمجة لا تُعامل كأنها جزء من main؛ افحص الفرق والـSHA دائمًا.
 
 ## سلم الأولويات
