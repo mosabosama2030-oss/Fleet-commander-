@@ -44,6 +44,10 @@ export function buildApi(options: ApiOptions): FastifyInstance {
   const owner = options.ownerUserId;
 
   app.addHook('onRequest', async (request, reply) => {
+    // API responses may contain captain data or authentication outcomes; never cache them.
+    reply.header('cache-control', 'no-store');
+    reply.header('x-content-type-options', 'nosniff');
+    reply.header('referrer-policy', 'no-referrer');
     const requestId = randomUUID();
     request.headers['x-request-id'] = requestId;
     reply.header('x-request-id', requestId);

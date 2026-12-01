@@ -27,6 +27,9 @@ describe('Fastify API — development single-captain boundary',()=>{
    payload:{label:'Must not be created'},
   });
   assert.equal(missingTokenMutation.statusCode,401);
+  assert.equal(missingTokenMutation.headers['cache-control'],'no-store');
+  assert.equal(missingTokenMutation.headers['x-content-type-options'],'nosniff');
+  assert.equal(missingTokenMutation.headers['referrer-policy'],'no-referrer');
 
   const invalidTokenMutation=await app.inject({
    method:'POST',
