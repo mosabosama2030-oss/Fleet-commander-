@@ -1,22 +1,45 @@
-# FC-INFRA-02 — تدقيق التوافق والصلاحيات والتكلفة (2026-11-30)
+# FC-INFRA-02 — تدقيق التوافق والصلاحيات والتكلفة (تحديث 2026-12-01)
 
 ## الخلاصة
 
-**VERIFIED:** MOSAAB اعتمد مبدئيًا Neon كقاعدة بيانات وSnapDeploy كاستضافة. الاختيار متوافق تقنيًا على مستوى دعم PostgreSQL وNode/Fastify/Vite، لكنه لا يعني أن نسخة Fleet Commander الحالية جاهزة للنشر.
+**VERIFIED:** MOSAAB اعتمد مبدئيًا Neon وSnapDeploy في 2026-11-30، ثم سُجل توجيه أحدث في Issue #54 يفرض موقع الاستضافة داخل مصر والميزانية صفر. وفق صفحات المزودين الرسمية المحدثة حاليًا، Neon لا يعرض منطقة مصر ضمن مناطقه القابلة لإنشاء المشاريع، وSnapDeploy يصرح أن حاوياته على AWS US-East. لذلك الاتجاه المبدئي **غير مطابق حاليًا لشرط الإطلاق**، رغم التوافق البروتوكولي.
 
-**BLOCKERS:** لا توجد صلاحية SnapDeploy موثقة أو ربط GitHub، لا يوجد مشروع Neon مستقل، ولا يوجد إذن نشر/شراء. كما أن الخدمة الخلفية في main ليست بعد خادم HTTP/production كاملًا.
+**BLOCKERS:** لا توجد صلاحية SnapDeploy موثقة أو ربط GitHub، لا يوجد مشروع Neon مستقل، ولا يوجد إذن نشر/شراء. الأهم: الموقع الجغرافي المعلن للمزودين لا يطابق شرط مصر، وAlways-On في SnapDeploy يتطلب دفعًا. لا توجد بعد خدمة إنتاجية أو تخزين دائم في main.
+
+## التوجيه الحاكم الأحدث: مصر + ميزانية صفر (VERIFIED — 2026-11-30)
+
+هذا القيد أحدث من قرار Neon/SnapDeploy المبدئي، وهو الحاكم:
+- مكان الخادم وقاعدة البيانات داخل مصر.
+- الميزانية التشغيلية صفر.
+- Full scope، مع منع أي provisioning أو نقل بيانات أو خدمة مدفوعة دون موافقة منفصلة.
+
+### تحقق جغرافي من صفحات المزودين الرسمية — 2026-12-01
+
+- **Neon — VERIFIED:** صفحة Regions الرسمية (Last updated Nov 21, 2026) تسرد: AWS US East (N. Virginia)، US East (Ohio)، US West (Oregon)، Europe (Frankfurt)، Europe (London)، Asia Pacific (Singapore)، Asia Pacific (Sydney)، South America (São Paulo). **لا توجد مصر ضمن المناطق الثماني المعروضة.** صفحة المنطقة: https://neon.com/docs/introduction/regions
+- **SnapDeploy — VERIFIED:** صفحة About تقول صراحة إن الحاويات تعمل على AWS US-East. **لا يطابق موقع الاستضافة داخل مصر.** https://snapdeploy.dev/about
+- **SnapDeploy Free — VERIFIED:** 100 container-hours شهريًا، نوم بعد نحو 15 دقيقة، ولا persistent disk؛ scripts وCI والنداءات الآلية لا توقظ الحاوية النائمة. https://snapdeploy.dev/docs/free-tier وhttps://snapdeploy.dev/docs/faq
+- **SnapDeploy Always-On — VERIFIED:** Small يبدأ من $12/month لكل حاوية؛ يخالف ميزانية صفر. https://snapdeploy.dev/docs/faq
+- **Neon Free — VERIFIED:** $0، لكن autosuspend/scale-to-zero والحصص الشهرية قائمة، فضلًا عن عدم وجود منطقة مصر وفق صفحة Regions.
+
+### الاستنتاج التنفيذي
+
+1. Neon + SnapDeploy لا يحققان شرط «داخل مصر» وفق الأدلة الرسمية الحالية؛ لا تنشئ مشروعًا ولا تنقل بيانات إليهما.
+2. SnapDeploy Free لا يحقق تشغيلًا متصلًا موثوقًا على مدار الشيفت، والطبقة الدائمة مدفوعة.
+3. لا يوجد بديل مصري مجاني مؤهل تم التحقق منه بعد؛ **UNKNOWN / NOT_RUN** وليس حكمًا بعدم وجوده.
+4. لا يقدم هذا التقرير رأيًا قانونيًا حول نقل البيانات خارج مصر.
+5. يلزم البحث عن مزود مصري أو استضافة ذات منطقة داخل مصر وقاعدة بيانات دائمة مجانية حقًا، مع إثبات النسخ الاحتياطي والاستعادة والتوافر قبل كتابة إعدادات الإنتاج.
 
 ## التوافق الفني
 
 | العنصر | الدليل | النتيجة |
 |---|---|---|
-| Node runtime | SnapDeploy يدعم Node 18/20/22؛ backend/package.json يعلن >=22.18 | VERIFIED — Node 22 متوافق |
+| Node runtime | SnapDeploy يدعم Node 18/20/22؛ backend/package.json يعلن >=22.18 | VERIFIED تقنيًا فقط؛ الموقع الجغرافي غير مطابق |
 | Framework | SnapDeploy يسرد Fastify وVite ضمن المدعوم | VERIFIED — دعم المنصة معلن |
 | Monorepo | SnapDeploy يسمح بتحديد root directory لكل تطبيق | VERIFIED — يمكن توجيه backend إلى backend/ |
-| PostgreSQL | Neon يوفر PostgreSQL وconnection string | VERIFIED — توافق بروتوكولي متوقع |
+| PostgreSQL | Neon يوفر PostgreSQL؛ قائمة regions الحالية لا تعرض مصر | VERIFIED — تقنيًا متوافق، جغرافيًا غير مطابق |
 | Runtime secret | SnapDeploy يدعم runtime env vars ولا يضمّنها في bundle العام | VERIFIED — DATABASE_URL يجب أن يبقى runtime-only |
 | تشغيل Backend الحالي | backend/package.json لا يحتوي start؛ نواة main موصوفة بلا HTTP/DB | VERIFIED — غير جاهز للنشر الآن |
-| اتصال فعلي | لا يوجد مشروع Neon مستقل ولا deploy/connection test | UNKNOWN / NOT_RUN |
+| موقع Egypt + zero cost | لا توجد منطقة مصر في Neon regions ولا SnapDeploy (US-East)؛ Always-On مدفوع | BLOCKED وفق القيود الحالية |
 
 ## التكلفة
 
@@ -51,7 +74,7 @@
 - Large: $45/شهر (4 GB / 2 vCPU).
 - Sprint Pack: $1 لمرة واحدة لمدة 24 ساعة؛ غير مسترد.
 
-**INFERRED:** تجربة أولية متقطعة قد تبدأ دون تكلفة باستخدام الطبقتين المجانيتين، لكن خدمة قيادة أثناء الشيفت لا ينبغي اعتبارها موثوقة مع نوم SnapDeploy ونفاد 100 ساعة. لا تشتري Always-On قبل قياس الاستخدام وموافقة صريحة.
+**VERIFIED:** Free قد يتيح تجربة متقطعة، لكنه ليس حلًا لشرط مصر أو التشغيل الدائم. Always-On مدفوع ولا يوافق ميزانية صفر.
 
 ## اختلاف بيانات Neon
 
@@ -67,11 +90,11 @@
 
 ## المخاطر والبوابات
 
-1. مراجعة قانونية لنقل بيانات الموقع/الدخل خارج مصر بموجب قانون 151/2020 ولائحته؛ UNKNOWN، لا يصدر هذا التقرير رأيًا قانونيًا.
-2. اعتماد قرارات المال والموقع والاحتفاظ والعملة قبل تشغيل الوظائف ذات الصلة.
+1. لا تنقل بيانات الموقع/الدخل خارج مصر تحت القيد الحالي. أي استثناء يحتاج قرارًا بشريًا ومراجعة قانونية مستقلة بموجب قانون 151/2020؛ هذا التقرير لا يقدم رأيًا قانونيًا.
+2. البحث عن خادم وقاعدة بيانات في مصر بميزانية صفر، وتوثيق التوافر والتخزين والنسخ الاحتياطي والاستعادة.
 3. تحديد staging branch معزول وعدم ربط main.
 4. تأكيد صلاحيات SnapDeploy وNeon المستقلة ومراجعة الفوترة.
-5. إضافة نقطة تشغيل production وstart script وhealth check إلى Backend، ثم اختبار اتصال Neon/pooling/migrations في بيئة تجريبية بعد موافقة.
+5. لا تكتب DATABASE_URL أو migrations لـNeon قبل إثبات بديل مستوفٍ لشرط مصر؛ نقطة تشغيل Fastify التطويرية على PR #41 ليست خادمًا إنتاجيًا.
 6. وضع سقف إنفاق وتنبيهات ونسخ احتياطي واختبار استعادة.
 7. موافقة MOSAAB المنفصلة قبل إنشاء الموارد أو إدخال الأسرار أو النشر أو الدفع.
 
