@@ -1,110 +1,145 @@
-# سياسة الوصول والقراءة والمراقبة لجميع وكلاء Fleet Commander
+# مصفوفة الصلاحيات والتفويض والمراقبة لوكلاء Fleet Commander
 
-**الحالة:** سياسة تشغيلية مقترحة للتطبيق والتحقق — لا تمثل بحد ذاتها تغييرًا في ACL أو تثبيت GitHub Apps.  
+**الحالة:** سياسة تفويض مطلوبة؛ لا تثبت بمفردها أن ACL أو حسابات الوكلاء التقنية فُعلت.  
 **المستودع:** `mosabosama2030-oss/Fleet-commander-`  
-**الأساس الذي تمت مراجعته:** `8ba4511629cb6f64e21ce9a7537c034cf77a9660`
+**Human Director:** MOSAAB (`@mosabosama2030-oss`)  
+**الأدوار المشمولة:** جميع الأدوار التسعة في نموذج الفريق.
 
-## 1. القرار
+## 1. المبدأ التنفيذي
 
-يُعتمد **Read-only + Monitoring** كحد أدنى موحد لكل أدوار الوكلاء التسعة المدرجة أدناه:
+تُمنح الأدوار التسعة الصلاحيات التشغيلية التالية وفق أقل صلاحية ممكنة وبحدود المهمة:
 
-- قراءة المستودع والملفات والوثائق والفروع والـCommits.
-- الاطلاع على Issues وPull Requests والتعليقات والمراجعات.
-- مراقبة حالات CI وChecks وCommit Statuses ونتائج GitHub Actions.
-- متابعة إصدارات المستودع وتغييراته.
+1. **Read:** قراءة الملفات والوثائق والفروع والـCommits وIssues وPRs والتعليقات والمراجعات وحالة CI.
+2. **Monitor:** مراقبة تغييرات المستودع وأحداث Issues/PRs/Checks/Actions والإصدارات، عبر Watch لكل حساب أو Webhooks إلى Agent Runtime.
+3. **Write / Commit / Push:** تنفيذ التعديلات وCommit وPush على فرع المهمة المخصص للدور بعد CLAIM، وإنشاء/تحديث PR. لا كتابة مباشرة على `main` ولا تعديل متزامن لنطاق يملكه وكيل آخر.
+4. **Merge:** قدرة مشروطة فقط، لا تستخدم إلا بعد إذن صريح من MOSAAB على PR واحد وHead SHA محدد، وبعد نجاح CI والمراجعة المستقلة وعدم وجود ملاحظات مانعة.
+5. **Payment / Paid usage:** قدرة مشروطة فقط، لا تنفذ إلا بعد إذن صريح منفصل من MOSAAB يحدد الخدمة والغرض والمبلغ والعملة والحد الأقصى والمدة/عدد العمليات. لا تعتبر الموافقة على خدمة أو عملية إذنًا بإنشاء اشتراك متكرر.
 
-لا تمنح هذه السياسة أي صلاحية كتابة أو إدارة أو دمج أو نشر. ولا تحول الدور التشغيلي إلى GitHub account أو username.
+لا تعني هذه السياسة منح صلاحية Admin أو تجاوز ضوابط GitHub. صلاحية قراءة أو كتابة في تطبيق موصول لا تعني سلطة اتخاذ قرار المنتج أو إنفاق المال أو الدمج من تلقاء الوكيل.
 
-## 2. الأدوار المشمولة
+## 2. مصفوفة الأدوار
 
-| Role ID | المنصة | القراءة | المراقبة |
-|---|---|---|---|
-| CHATGPT-1 | ChatGPT | مطلوبة | مطلوبة |
-| CHATGPT-2 | ChatGPT | مطلوبة | مطلوبة |
-| CLAUDE-1 | Claude | مطلوبة | مطلوبة |
-| CLAUDE-2 | Claude | مطلوبة | مطلوبة |
-| GROK-1 | Grok | مطلوبة | مطلوبة |
-| GROK-2 | Grok | مطلوبة | مطلوبة |
-| MANUS-1 | Manus | مطلوبة | مطلوبة |
-| MANUS-2 | Manus | مطلوبة | مطلوبة |
-| META-DESIGN | Meta AI | مطلوبة | مطلوبة |
+| Role ID | المنصة | Read | Monitor | Write / Commit / Push على فرع المهمة | إنشاء/تحديث PR | Merge | Payment / Paid calls |
+|---|---|---|---|---|---|---|---|
+| CHATGPT-1 | ChatGPT | نعم | نعم | نعم، ضمن التكليف | نعم | بعد إذن PR محدد | بعد إذن معاملة محددة |
+| CHATGPT-2 | ChatGPT | نعم | نعم | نعم، ضمن التكليف | نعم | بعد إذن PR محدد | بعد إذن معاملة محددة |
+| CLAUDE-1 | Claude | نعم | نعم | نعم، ضمن التكليف | نعم | بعد إذن PR محدد | بعد إذن معاملة محددة |
+| CLAUDE-2 | Claude | نعم | نعم | نعم، ضمن التكليف | نعم | بعد إذن PR محدد | بعد إذن معاملة محددة |
+| GROK-1 | Grok | نعم | نعم | نعم، ضمن التكليف | نعم | بعد إذن PR محدد | بعد إذن معاملة محددة |
+| GROK-2 | Grok | نعم | نعم | نعم، ضمن التكليف | نعم | بعد إذن PR محدد | بعد إذن معاملة محددة |
+| MANUS-1 | Manus | نعم | نعم | نعم، ضمن التكليف | نعم | بعد إذن PR محدد | بعد إذن معاملة محددة |
+| MANUS-2 | Manus | نعم | نعم | نعم، ضمن التكليف | نعم | بعد إذن PR محدد | بعد إذن معاملة محددة |
+| META-DESIGN | Meta AI | نعم | نعم | نعم، ضمن التكليف | نعم | بعد إذن PR محدد | بعد إذن معاملة محددة |
 
-**تنبيه هوية:** Role IDs أعلاه أسماء تشغيلية فقط. لا يُفترض أنها GitHub usernames أو أسماء GitHub Apps. يجب ربط كل Role بهوية فعلية أو تثبيت تطبيق موثوق قبل وصف وصوله بأنه مفعّل.
+**قيد الهوية:** Role IDs أسماء تشغيلية وليست GitHub usernames. لا توجد في البيانات التي تمت مراجعتها هويات GitHub مؤكدة لكل الأدوار التسعة؛ لذلك Read للمستودع العام متاح، أما ACL الفعلية للكتابة والدفع والدمج والمراقبة الفردية فتبقى UNKNOWN حتى ربط كل دور بهوية واختبارها.
 
-## 3. ما هو متاح فعليًا الآن
+## 3. قواعد الكتابة والدفع إلى الفروع
 
-- **VERIFIED:** المستودع عام (`visibility=public`). لذلك محتوى المستودع العام قابل للقراءة دون إضافة الوكلاء كـCollaborators.
-- **VERIFIED:** أسماء الأدوار التسعة موجودة في `docs/agents/TEAM_OPERATING_MODEL_AR.md`.
-- **VERIFIED:** GitHub يتيح لكل حساب ضبط Watch/Notifications من قائمة Watch في صفحة المستودع؛ الاشتراك في الإشعارات مرتبط بالحساب نفسه.
-- **UNKNOWN:** لم يتم التحقق من GitHub username أو GitHub App installation مستقل لكل Role من الأدوار التسعة.
-- **UNKNOWN:** لم يتم التحقق من أن كل حساب فعّل Watch أو أن لكل وكيل Agent Runtime يستقبل الأحداث ويشغّل النموذج.
-- **NOT CONFIGURED / NOT VERIFIED:** لا يوجد في هذا التغيير اختبار end-to-end يثبت وصول حدث GitHub إلى كل وكيل ثم استجابته.
+- يجب أن يسبق العمل تعليق CLAIM على Issue مفتوحة يتضمن Role ID وBase SHA والفرع والملفات المخطط تعديلها.
+- يستخدم كل دور فرعه الخاص: `agent/<role-id>/<issue-id>` أو اسم الفرع المعتمد للمهمة.
+- يقتصر التعديل على Issue والملفات التي يملكها الدور. لا يعمل وكيلان على الفرع نفسه أو على الملفات نفسها بالتزامن.
+- يجوز للوكيل إنشاء Commit وPush وتحديث PR الخاص بمهمته، مع منع Force Push والحذف وتغيير تاريخ الفرع بعد المراجعة.
+- كل تغيير يدخل عبر PR؛ لا Push مباشر إلى `main`.
+- المراجع يراجع ويكتب Review Comments، لكنه لا يوافق على عمله بنفسه ولا يغيّر نطاق الوكيل المنفذ دون نقل ملكية موثق.
+- صلاحية Contents: Write على مستوى المستودع ليست مقيدة تقنيًا بملف واحد؛ قيد نطاق المهمة تنظيمي ما لم يُستخدم وسيط تنفيذ يفرض allowlist للمسارات. حماية `main` يجب أن تكون تقنية عبر Branch Protection/Rulesets.
 
-إذًا: القراءة العامة متاحة، لكن لا يصح الإعلان أن المراقبة الفردية أو تشغيل الوكلاء تلقائيًا قد فُعّل لجميع الحسابات.
+## 4. بوابة الدمج — موافقة MOSAAB لكل PR
 
-## 4. إعداد المراقبة لكل حساب بشري/وكيل متصل
+يسمح للوكيل بتنفيذ الدمج فقط عند تحقق جميع الشروط التالية:
 
-على كل حساب GitHub فعلي مرتبط بأحد الأدوار:
+1. موافقة بشرية صريحة من MOSAAB على **رقم PR المحدد وHead SHA المحدد**؛ الأفضل أن تكون Review من نوع Approve على GitHub مع تعليق يوضح السماح بالدمج.
+2. نجاح جميع Required Checks الموجودة فعلًا على ذلك PR.
+3. وجود مراجعة مستقلة عن منفذ التغيير، وعدم وجود Review Changes Requested أو ملاحظات أمان/اختبار مفتوحة.
+4. كون Base هو الفرع المعتمد، وعدم وجود تغييرات غير مراجعة بعد موافقة MOSAAB.
+5. تنفيذ الدمج بالطريقة المسموحة في إعدادات المستودع، ثم التحقق من Merge Commit SHA وحالة PR.
 
-1. افتح صفحة المستودع.
-2. من **Watch** اختر **All Activity**، أو اختر **Custom** وحدد على الأقل Issues وPull Requests وReleases والتنبيهات الأمنية عند الحاجة.
-3. تحقق من ظهور المستودع في قائمة المستودعات التي يتابعها الحساب.
-4. اختبر وصول إشعار بعد حدث تجريبي مناسب؛ لا تعتمد على ظهور زر Watch وحده كدليل على نجاح الإشعارات.
+**لا تكفي** موافقة عامة على "إمكانية الدمج"، أو موافقة على PR آخر، أو موافقة على Head SHA قديم. أي تغيير في Head SHA بعد الموافقة يلغي الإذن السابق ويستلزم مراجعة وموافقة جديدة.
 
-لا يستطيع ملف داخل GitHub فرض اشتراك Watch على حسابات مزودي الذكاء الاصطناعي نيابةً عنها. كل حساب يفعّل اشتراكه بنفسه، أو يستخدم تكاملًا/تطبيقًا مفوضًا.
+لا يملك الوكيل Admin أو Bypass. يجب إعداد حماية `main` لمنع direct push وforce-push والحذف، وطلب PR ومراجعة Code Owner، وإبقاء قائمة Bypass فارغة. وجود ملف CODEOWNERS وحده لا يفرض المراجعة ما لم يُفعّل Require review from Code Owners في Branch Protection.
 
-## 5. إعداد GitHub App للمراقبة الآلية — أقل صلاحية
+## 5. بوابة الدفع والإنفاق — موافقة لكل معاملة
 
-عند استخدام GitHub App أو Agent Runtime لمراقبة الأحداث، يوصى بمنح صلاحيات Repository التالية **Read-only فقط** بحسب الوظائف المستخدمة:
+قبل أي عملية مدفوعة، يرسل الوكيل طلبًا يتضمن:
+- مزود الخدمة/المتجر والعملية المحددة.
+- سبب الحاجة وما البديل المجاني الذي تم تقييمه.
+- السعر النهائي والعملة والضرائب/الرسوم إن ظهرت.
+- الحد الأقصى الذي لن يتجاوزه، وهل العملية مرة واحدة أم متكررة.
+- مدة الصلاحية وعدد مرات الاستخدام.
+- الأثر المتوقع وطريقة الإلغاء/استرداد الأموال إن توفرت.
 
-| GitHub App permission | المستوى | الغرض |
+لا ينفذ الوكيل الدفع إلا بعد رد صريح من MOSAAB يحدد العملية والحد الأقصى والعملة. أي زيادة في السعر أو تغيير مزود أو تحويل العملية إلى اشتراك متكرر يتطلب موافقة جديدة.
+
+لا تُشارك بيانات البطاقة أو كلمات المرور أو مفاتيح الدفع مع الوكلاء أو تحفظ في Issues أو Commits أو ملفات المستودع. استخدم بوابة دفع أو checkout يسيطر عليه Human Director، أو وسيط تفويض يسجل الموافقة والحد والنتيجة. **لا يوجد في هذا المستودع حاليًا موصل دفع مثبت أو إذن مالي فعّال موثق.**
+
+## 6. المراقبة والأحداث
+
+جميع الأدوار التسعة مطلوب منها مراقبة:
+- push وفتح/تعديل/إغلاق Issues.
+- فتح/تعديل/مراجعة/دمج PRs.
+- Check Runs وCheck Suites وCommit Statuses وWorkflow Runs.
+- Releases والتغييرات المؤثرة في ملفات السياسات والتشغيل.
+
+يمكن تفعيل ذلك عبر Watch/Notifications لكل حساب GitHub مستقل، أو GitHub App/Webhook متصل بـAgent Runtime. لا يثبت اختيار Watch وحده أن نموذج AI يستقبل الحدث؛ معيار التحقق هو وصول حدث تجريبي إلى Runtime الصحيح وتسجيل استجابته.
+
+## 7. GitHub App / Runtime — أقل نطاق تقني مقترح
+
+لـAgent Runtime الذي ينفذ التعديلات على الفروع، يطلب فقط بحسب الحاجة:
+| Permission | المستوى | الغرض |
 |---|---|---|
-| Metadata | Read | بيانات المستودع الأساسية |
-| Contents | Read | الملفات والـCommits |
-| Issues | Read | Issues والتعليقات |
-| Pull requests | Read | PRs والمراجعات والتعليقات |
-| Actions | Read | حالة وتشغيل workflows |
-| Checks | Read | Check runs وCheck suites |
-| Commit statuses | Read | حالات CI المنشورة على commits |
+| Metadata | Read | بيانات المستودع |
+| Contents | Write | قراءة الملفات وCommit/Push إلى فروع العمل |
+| Issues | Write | CLAIM والتعليقات وتحديث المهمة الموكلة |
+| Pull requests | Write | إنشاء/تحديث PR والتعليقات والمراجعات |
+| Actions | Read | قراءة تشغيل CI |
+| Checks | Read | قراءة نتائج الفحوص |
+| Commit statuses | Read | قراءة الحالات المنشورة |
 
-اشترك التطبيق فقط في أحداث المراقبة التي يحتاجها:
-`push`, `issues`, `issue_comment`, `pull_request`, `pull_request_review`, `pull_request_review_comment`, `check_run`, `check_suite`, `workflow_run`, `status`, `release`, `repository`.
+لا تمنح: Administration، Secrets، Environments، Deployments، Packages: Write، Workflows: Write، أو أي صلاحية تجاوز/إدارة لا تتطلبها مهمة محددة. لا تشارك App private key أو PAT بين الأدوار؛ استخدم هوية أو token مستقلًا لكل Runtime مع سجل تدقيق يربط كل إجراء بـRole ID.
 
-يجب مطابقة صلاحيات التطبيق مع أنواع Webhook events التي يتيحها GitHub، وطلب الحد الأدنى اللازم. لا تضف صلاحيات Administration أو Contents: Write أو Issues: Write أو Pull requests: Write لهذا الغرض.
+ملاحظة: صلاحيات GitHub App من نوع Contents: Write وPull requests: Write لا تفرض وحدها نطاق ملفات أو شرط موافقة MOSAAB؛ يجب أن تدعمها Branch Protection/Rulesets وCODEOWNERS أو وسيط تنفيذ موثوق يرفض الدمج/الإنفاق ما لم توجد موافقة مطابقة.
 
-## 6. حدود المراقبة وسلطة التنفيذ
+## 8. ملف CODEOWNERS وبوابة main
 
-- وصول القراءة والمراقبة لا يسمح بتعديل الملفات أو الفروع أو Issues أو PRs.
-- لا يمنح Triage أو Write أو Maintain أو Admin.
-- لا يدمج أي وكيل PR، ولا يغلق مرحلة، ولا ينشر للإنتاج.
-- أي صلاحية كتابة مستقبلية يجب أن تكون منفصلة ومحددة لوكيل تنفيذ واحد ومهمة/فرع بعينه، وبموافقة MOSAAB؛ ولا تمنحها هذه السياسة.
-- GitHub Watch/Notifications توفر إشعارات للحساب، لكنها لا تشغّل نموذج AI في الخلفية تلقائيًا.
-- التشغيل الآلي المستمر يتطلب Webhook receiver/Agent Runtime موثقًا، واختبار Dispatch فعليًا، وحدودًا للتكلفة والتزامن ومفتاح إيقاف.
+تمت إضافة `.github/CODEOWNERS` لتعيين MOSAAB مالكًا لمراجعة جميع الملفات. كي تصبح الموافقة إلزامية، يجب على Human Director التحقق من إعدادات Branch Protection وتفعيل:
+- Require a pull request before merging.
+- Require at least one approval.
+- Require review from Code Owners.
+- Dismiss stale approvals when new commits are pushed.
+- Require only CI checks الموجودة فعليًا.
+- Block force pushes and deletions.
+- لا تضف Agent أو App إلى bypass list.
 
-## 7. سجل تحقق الهويات
+**حالة Branch Protection الحالية: UNKNOWN** في هذا الفحص؛ تعذر على اتصال GitHub قراءة إعدادات branch protection، كما أن سجل المستودع يحتوي وصفين متعارضين لحماية `main`. لا تدّعِ أن الحماية فرضت هذه الشروط حتى التحقق من صفحة Settings > Branches بعد الإعداد.
 
-يُملأ هذا السجل بعد ربط كل حساب فعليًا. لا تضع PATs أو App private keys أو أي أسرار هنا.
+## 9. سجل ربط الهويات والتحقق
 
-| Role ID | GitHub username أو App installation ID | Read access verified | Watch/Webhook verified | Last test (UTC) |
-|---|---|---|---|---|
-| CHATGPT-1 | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
-| CHATGPT-2 | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
-| CLAUDE-1 | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
-| CLAUDE-2 | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
-| GROK-1 | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
-| GROK-2 | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
-| MANUS-1 | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
-| MANUS-2 | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
-| META-DESIGN | UNKNOWN | UNKNOWN | UNKNOWN | UNKNOWN |
+لا تضع Secrets أو Tokens هنا. املأ الهوية بعد الربط الفعلي:
 
-## 8. مراجع GitHub الرسمية
+| Role ID | GitHub username / App ID | Read | Write/Push branch | Monitor event | Merge gate | Payment gate |
+|---|---|---|---|---|---|---|
+| CHATGPT-1 | UNKNOWN | public repo | UNKNOWN | UNKNOWN | policy only | policy only |
+| CHATGPT-2 | UNKNOWN | public repo | UNKNOWN | UNKNOWN | policy only | policy only |
+| CLAUDE-1 | UNKNOWN | public repo | UNKNOWN | UNKNOWN | policy only | policy only |
+| CLAUDE-2 | UNKNOWN | public repo | UNKNOWN | UNKNOWN | policy only | policy only |
+| GROK-1 | UNKNOWN | public repo | UNKNOWN | UNKNOWN | policy only | policy only |
+| GROK-2 | UNKNOWN | public repo | UNKNOWN | UNKNOWN | policy only | policy only |
+| MANUS-1 | UNKNOWN | public repo | UNKNOWN | UNKNOWN | policy only | policy only |
+| MANUS-2 | UNKNOWN | public repo | UNKNOWN | UNKNOWN | policy only | policy only |
+| META-DESIGN | UNKNOWN | public repo | UNKNOWN | UNKNOWN | policy only | policy only |
 
-- [Configuring notifications](https://docs.github.com/en/subscriptions-and-notifications/get-started/configuring-notifications)
-- [About notifications](https://docs.github.com/en/subscriptions-and-notifications/concepts/about-notifications)
+## 10. الأدلة ومعيار الإغلاق
+
+- **VERIFIED:** الأدوار التسعة معرفة في نموذج فريق المستودع. المستودع Public، لذا القراءة العامة متاحة.
+- **VERIFIED:** PR #60 يوثق سياسة القراءة/المراقبة السابقة، ويجري توسيع نفس PR بدل فتح تغيير مكرر.
+- **UNKNOWN:** هويات GitHub المستقلة لكل Role، صلاحيات Write الفعلية، Watch/Webhook لكل حساب، ووصول الأحداث إلى Runtime.
+- **UNKNOWN:** تفعيل Required Code Owner Review على `main` بعد إضافة CODEOWNERS.
+- **NOT CONFIGURED:** لا يوجد في المستودع موصل دفع أو آلية تنفيذ مالية، ولا Agent Runtime مثبت يطبق موافقة الدفع/الدمج.
+
+لا تعتبر السياسة مكتملة التطبيق حتى يتم ربط الهوية، وفحص ACL، واختبار القراءة والكتابة إلى فرع تجريبي وإنشاء PR، واختبار حدث مراقبة، ثم التحقق من أن الدمج والإنفاق مرفوضان دون إذن ومسموحان فقط مع الإذن المطابق.
+
+## 11. مراجع GitHub
+
 - [Choosing permissions for a GitHub App](https://docs.github.com/en/apps/creating-github-apps/registering-github-app/choosing-permissions-for-a-github-app)
-- [Modifying a GitHub App registration](https://docs.github.com/en/enterprise-cloud@latest/apps/maintaining-github-apps/modifying-a-github-app-registration)
-
-## 9. معيار الإغلاق
-
-لا تُغلق مهمة ربط الوكلاء إلا بعد توثيق هوية كل Role، والتحقق من قراءة المستودع، وتفعيل Watch أو Webhook للمراقبة، ثم نجاح اختبار event-to-agent فعلي لكل Agent Runtime مطلوب.  
-حتى ذلك الحين تبقى الحالة **PARTIAL**: القراءة العامة متاحة، والمراقبة الفردية والتشغيل الآلي غير مثبتين.
+- [About code owners](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners)
+- [About protected branches](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-protected-branches/about-protected-branches)
+- [Configuring notifications](https://docs.github.com/en/subscriptions-and-notifications/get-started/configuring-notifications)

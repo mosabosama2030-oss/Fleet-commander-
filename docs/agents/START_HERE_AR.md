@@ -14,7 +14,7 @@ https://github.com/mosabosama2030-oss/Fleet-commander-/pull/12
 
 ## عند دخولك أول مرة
 1. ثبّت Role ID الذي عيّنه لك MOSAAB: CHATGPT-1 أو CHATGPT-2 أو CLAUDE-1 أو CLAUDE-2 أو GROK-1 أو GROK-2 أو MANUS-1 أو MANUS-2 أو META-DESIGN. لا تختر دورًا من تلقاء نفسك.
-2. اقرأ `AGENTS.md` ثم ملف مزودك: `CLAUDE.md` أو `GROK.md` أو `MANUS.md`. حسابات ChatGPT/Codex تتبع `AGENTS.md`.
+2. اقرأ `AGENTS.md` وسياسة `docs/agents/AGENT_READ_MONITOR_ACCESS_AR.md` ثم ملف مزودك: `CLAUDE.md` أو `GROK.md` أو `MANUS.md`. حسابات ChatGPT/Codex تتبع `AGENTS.md`.
 3. اقرأ `docs/agents/TEAM_OPERATING_MODEL_AR.md` و`docs/agents/AGENT_TASK_INDEX_AR.md` و`docs/agents/ONE_TIME_AGENT_LAUNCH_MESSAGES_AR.md`.
 4. افتح Issue المخصص لدورك فقط: #2 إلى #10 حسب فهرس التكليفات.
 5. افحص الحالة الحية على GitHub: main، PRs، Issues، الفروع، وآخر SHA.
