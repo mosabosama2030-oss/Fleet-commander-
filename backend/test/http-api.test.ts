@@ -18,6 +18,7 @@ describe('Fastify API — development single-captain boundary',()=>{
  it('rejects missing and invalid auth before any protected handler can mutate state',async()=>{
   const {app}=make();
   assert.equal((await app.inject({method:'GET',url:'/health'})).statusCode,200);
+  assert.equal((await app.inject({method:'GET',url:'/health?probe=1'})).statusCode,200);
   assert.equal((await app.inject({method:'GET',url:'/api/vehicles'})).statusCode,401);
 
   const missingTokenMutation=await app.inject({
