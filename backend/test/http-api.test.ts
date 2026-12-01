@@ -15,11 +15,30 @@ const auth={authorization:'Bearer '+TOKEN};
 const key='idempotency-key-0000001';
 
 describe('Fastify API — development single-captain boundary',()=>{
- it('rejects missing and invalid auth, health is public',async()=>{
+ it('rejects missing and invalid auth before any protected handler can mutate state',async()=>{
   const {app}=make();
   assert.equal((await app.inject({method:'GET',url:'/health'})).statusCode,200);
   assert.equal((await app.inject({method:'GET',url:'/api/vehicles'})).statusCode,401);
-  assert.equal((await app.inject({method:'GET',url:'/api/vehicles',headers:{authorization:'Bearer bad'}})).statusCode,401);
+
+  const missingTokenMutation=await app.inject({
+   method:'POST',
+   url:'/api/vehicles',
+   headers:{'idempotency-key':'missing-token-vehicle-0001'},
+   payload:{label:'Must not be created'},
+  });
+  assert.equal(missingTokenMutation.statusCode,401);
+
+  const invalidTokenMutation=await app.inject({
+   method:'POST',
+   url:'/api/vehicles',
+   headers:{authorization:'Bearer bad','idempotency-key':'invalid-token-vehicle-0001'},
+   payload:{label:'Must not be created'},
+  });
+  assert.equal(invalidTokenMutation.statusCode,401);
+
+  const list=await app.inject({method:'GET',url:'/api/vehicles',headers:auth});
+  assert.equal(list.statusCode,200);
+  assert.deepEqual(list.json().items,[]);
   await app.close();
  });
  it('fails closed when no strong token is configured',()=>{

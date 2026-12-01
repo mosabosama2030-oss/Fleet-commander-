@@ -55,12 +55,15 @@ export function buildApi(options: ApiOptions): FastifyInstance {
     if (request.url === '/health') return;
     const header = request.headers.authorization;
     if (typeof header !== 'string' || !header.startsWith('Bearer ')) {
-      reply.code(401).send(wireErrorResponse('UNAUTHENTICATED', 'Authentication required', String(request.headers['x-request-id'])).body);
-      return;
+      return reply.code(401).send(
+        wireErrorResponse('UNAUTHENTICATED', 'Authentication required', String(request.headers['x-request-id'])).body,
+      );
     }
     const supplied = header.slice(7);
     if (!safeTokenEqual(options.token, supplied)) {
-      reply.code(401).send(wireErrorResponse('UNAUTHENTICATED', 'Authentication required', String(request.headers['x-request-id'])).body);
+      return reply.code(401).send(
+        wireErrorResponse('UNAUTHENTICATED', 'Authentication required', String(request.headers['x-request-id'])).body,
+      );
     }
   });
 
