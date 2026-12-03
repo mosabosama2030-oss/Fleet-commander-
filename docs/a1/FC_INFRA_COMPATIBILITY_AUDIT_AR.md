@@ -1,10 +1,10 @@
-# FC-INFRA-02 — تدقيق التوافق والصلاحيات والتكلفة (تحديث 2026-12-01)
+# FC-INFRA-02 — تدقيق التوافق والصلاحيات والتكلفة (تحديث 2026-12-03)
 
 ## الخلاصة
 
 **VERIFIED:** MOSAAB اعتمد مبدئيًا Neon وSnapDeploy في 2026-11-30، ثم سُجل توجيه أحدث في Issue #54 يفرض موقع الاستضافة داخل مصر والميزانية صفر. وفق صفحات المزودين الرسمية المحدثة حاليًا، Neon لا يعرض منطقة مصر ضمن مناطقه القابلة لإنشاء المشاريع، وSnapDeploy يصرح أن حاوياته على AWS US-East. لذلك الاتجاه المبدئي **غير مطابق حاليًا لشرط الإطلاق**، رغم التوافق البروتوكولي.
 
-**BLOCKERS:** لا توجد صلاحية SnapDeploy موثقة أو ربط GitHub، لا يوجد مشروع Neon مستقل، ولا يوجد إذن نشر/شراء. الأهم: الموقع الجغرافي المعلن للمزودين لا يطابق شرط مصر، وAlways-On في SnapDeploy يتطلب دفعًا. لا توجد بعد خدمة إنتاجية أو تخزين دائم في main.
+**BLOCKERS:** لا توجد صلاحية SnapDeploy موثقة أو ربط GitHub، ولا يوجد إذن نشر/شراء أو تشغيل إنتاجي. يوجد الآن مشروع Neon مستقل `fleet-commander-free`، لكنه في Frankfurt خارج مصر، وقاعدة بياناته بلا جداول أو بيانات مستخدمين؛ لذلك لا يرفع حظر استخدامه للبيانات الحقيقية. ما زال شرط مصر + ميزانية صفر غير مستوفى، ولا توجد خدمة إنتاجية أو طبقة تخزين دائمة متصلة بـ`main`.
 
 ## التوجيه الحاكم الأحدث: مصر + ميزانية صفر (VERIFIED — 2026-11-30)
 
@@ -23,7 +23,7 @@
 
 ### الاستنتاج التنفيذي
 
-1. Neon + SnapDeploy لا يحققان شرط «داخل مصر» وفق الأدلة الرسمية الحالية؛ لا تنشئ مشروعًا ولا تنقل بيانات إليهما.
+1. Neon + SnapDeploy لا يحققان شرط «داخل مصر» وفق الأدلة الرسمية الحالية. مشروع Neon الموجود بالفعل يبقى معزولًا بلا بيانات؛ لا تستخدمه لبيانات الكابتن أو التشغيل الحقيقي ولا تنقل بيانات إليه.
 2. SnapDeploy Free لا يحقق تشغيلًا متصلًا موثوقًا على مدار الشيفت، والطبقة الدائمة مدفوعة.
 3. لا يوجد بديل مصري مجاني مؤهل تم التحقق منه بعد؛ **UNKNOWN / NOT_RUN** وليس حكمًا بعدم وجوده.
 4. لا يقدم هذا التقرير رأيًا قانونيًا حول نقل البيانات خارج مصر.
@@ -83,8 +83,11 @@
 ## الصلاحيات
 
 - GitHub: VERIFIED — صلاحيات admin/push/pull على المستودع.
-- Neon: VERIFIED — ADMIN على مشروع Omarai الحالي فقط؛ لا يثبت ذلك وجود مشروع Fleet Commander أو قرار استخدامه. ممنوع استخدام مشروع Omarai.
-- Neon project creation: UNKNOWN — لم تُختبر.
+- Neon: VERIFIED — ADMIN على مشروع Omarai ومشروع Fleet Commander منفصل؛ يمنع استخدام مشروع Omarai لهذا المنتج.
+- Neon project: VERIFIED — `fleet-commander-free`، المعرّف `broad-pine-61718063`، أُنشئ 2026-12-01T22:09:33Z (2026-12-02 00:09 بتوقيت القاهرة)، على `aws-eu-central-1` (Frankfurt)، وحساب Neon يعرض خطة `free_v3`.
+- Neon branch/database: VERIFIED — فرع `main` وقاعدة `fleet_commander` ومالكها `fleet_commander_owner`؛ لا توجد جداول أو Views مستخدمين حتى فحص 2026-12-03.
+- Neon compute: VERIFIED — نقطة قراءة/كتابة واحدة بحد أقصى 0.25 CU، وكانت خاملة/معلّقة عند الفحص. الاستخدام المسجل: 0 bytes written و0 bytes transferred؛ لا يعني ذلك خلو المشروع من استهلاك compute.
+- Neon production authorization: BLOCKED — وجود المشروع لا يوافق على نقل البيانات أو يخالف شرط الإقامة داخل مصر؛ لا تستخدمه ولا تستخرج DATABASE_URL أو تضعه في SnapDeploy.
 - SnapDeploy account permission, billing state, GitHub OAuth grant: UNKNOWN — لم يتم الدخول أو الربط.
 - SnapDeploy يطلب OAuth scope repo؛ الربط يثبت webhook ويطلق أول build، وكل push للفرع المرتبط يعيد النشر. لهذا لا تربط main أو staging قبل الموافقة المحددة.
 
@@ -126,7 +129,8 @@
 
 ## الحالة الفعلية
 
-- Neon project: NOT_CREATED.
+- Neon project: CREATED — مورد مستقل مجاني حاليًا، معزول وفارغ؛ المنطقة خارج مصر، ولا توجد جداول أو بيانات تشغيلية.
+- Neon production/schema migration: NOT_RUN.
 - SnapDeploy linked repository/container: NOT_LINKED.
 - Deploy: NOT_RUN.
 - Secrets / migrations / production settings: NOT_RUN.
