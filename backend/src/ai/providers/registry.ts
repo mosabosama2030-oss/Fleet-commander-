@@ -13,6 +13,7 @@ interface ProviderDefinition {
   readonly model: string;
   readonly supportsJson: boolean;
   readonly maxContextTokens: number;
+  readonly maxOutputTokensParam?: 'max_tokens' | 'max_completion_tokens';
 }
 
 /**
@@ -53,6 +54,15 @@ export const PROVIDER_CATALOG: readonly ProviderDefinition[] = Object.freeze([
     supportsJson: false,
     maxContextTokens: 1_000_000,
   }),
+  Object.freeze({
+    id: 'groq-gpt-oss-20b',
+    envKey: 'FC_GROQ_API_KEY',
+    baseUrl: 'https://api.groq.com/openai/v1',
+    model: 'openai/gpt-oss-20b',
+    supportsJson: true,
+    maxContextTokens: 131_072,
+    maxOutputTokensParam: 'max_completion_tokens',
+  }),
 ]);
 
 /**
@@ -77,6 +87,7 @@ export function createConfiguredLlmProviders(
       model: definition.model,
       supportsJson: definition.supportsJson,
       maxContextTokens: definition.maxContextTokens,
+      ...(definition.maxOutputTokensParam ? { maxOutputTokensParam: definition.maxOutputTokensParam } : {}),
       ...(fetcher ? { fetcher } : {}),
     });
   }
