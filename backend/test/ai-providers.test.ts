@@ -100,6 +100,33 @@ describe('OpenAI-compatible LlmProvider adapter', () => {
     assert.deepEqual(body.response_format, { type: 'json_object' });
   });
 
+  it('uses Groq JSON Object Mode and max_completion_tokens on the pinned endpoint', async () => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const groq = createOpenAICompatibleProvider({
+      id: 'groq-gpt-oss-20b',
+      baseUrl: 'https://api.groq.com/openai/v1',
+      apiKey: 'synthetic-groq-key',
+      model: 'openai/gpt-oss-20b',
+      supportsJson: true,
+      maxContextTokens: 131_072,
+      maxOutputTokensParam: 'max_completion_tokens',
+      fetcher: mockFetch(() => response(completion()), calls),
+    });
+
+    const result = await groq.complete(REQUEST, new AbortController().signal);
+    assert.equal(result.text, '{"kind":"record_trip","platform":"uber","fare_egp":85}');
+    assert.equal(groq.capabilities.maxContextTokens, 131_072);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]?.url, 'https://api.groq.com/openai/v1/chat/completions');
+
+    const body = JSON.parse(String(calls[0]?.init.body)) as Record<string, unknown>;
+    assert.equal(body.model, 'openai/gpt-oss-20b');
+    assert.equal(body.max_completion_tokens, 64);
+    assert.equal(Object.hasOwn(body, 'max_tokens'), false);
+    assert.deepEqual(body.response_format, { type: 'json_object' });
+    assert.equal(new Headers(calls[0]?.init.headers).get('authorization'), 'Bearer synthetic-groq-key');
+  });
+
   it('estimates usage conservatively when the provider omits usage', async () => {
     const body = completion('{"ok":true}');
     delete (body as { usage?: unknown }).usage;
@@ -262,6 +289,7 @@ describe('fixed provider registry and closed-by-default Gateway', () => {
       FC_OPENROUTER_API_KEY: 'synthetic-openrouter-key',
       FC_GEMINI_API_KEY: 'synthetic-gemini-key',
       FC_NVIDIA_API_KEY: 'synthetic-nvidia-key',
+      FC_GROQ_API_KEY: 'synthetic-groq-key',
     }, mockFetch(() => {
       calls += 1;
       return response(completion());
@@ -269,6 +297,7 @@ describe('fixed provider registry and closed-by-default Gateway', () => {
 
     assert.deepEqual(Object.keys(registry).sort(), [
       'gemini-flash-lite',
+      'groq-gpt-oss-20b',
       'nvidia-nemotron-3-ultra',
       'openrouter-gemma-4',
     ]);
@@ -276,6 +305,8 @@ describe('fixed provider registry and closed-by-default Gateway', () => {
     assert.equal(registry['openrouter-gemma-4']?.capabilities.json, true);
     assert.equal(registry['gemini-flash-lite']?.capabilities.json, false);
     assert.equal(registry['nvidia-nemotron-3-ultra']?.capabilities.json, false);
+    assert.equal(registry['groq-gpt-oss-20b']?.capabilities.json, true);
+    assert.equal(registry['groq-gpt-oss-20b']?.capabilities.maxContextTokens, 131_072);
   });
 
   it('pins models, hosts and JSON capabilities in code', () => {
@@ -289,6 +320,11 @@ describe('fixed provider registry and closed-by-default Gateway', () => {
       { id: 'mistral-small-4', model: 'mistral-small-2603', supportsJson: true },
       { id: 'nvidia-nemotron-3-ultra', model: 'nvidia/nemotron-3-ultra-550b-a55b', supportsJson: false },
     ]);
+    const groq = PROVIDER_CATALOG.find((item) => item.id === 'groq-gpt-oss-20b');
+    assert.deepEqual(
+      { baseUrl: groq?.baseUrl, envKey: groq?.envKey, maxContextTokens: groq?.maxContextTokens, maxOutputTokensParam: groq?.maxOutputTokensParam },
+      { baseUrl: 'https://api.groq.com/openai/v1', envKey: 'FC_GROQ_API_KEY', maxContextTokens: 131_072, maxOutputTokensParam: 'max_completion_tokens' },
+    );
   });
 
   it('freezes every exported provider definition, not only the catalog array', () => {
@@ -303,6 +339,7 @@ describe('fixed provider registry and closed-by-default Gateway', () => {
     const registry = createConfiguredLlmProviders({
       FC_OPENROUTER_API_KEY: 'synthetic-openrouter-key',
       FC_MISTRAL_API_KEY: 'synthetic-mistral-key',
+      FC_GROQ_API_KEY: 'synthetic-groq-key',
     }, mockFetch(() => {
       calls += 1;
       return response(completion());
