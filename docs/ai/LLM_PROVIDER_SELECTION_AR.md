@@ -22,12 +22,22 @@
 | Mistral | `mistral-small-2603` | مرشح مدفوع لمهام JSON المنظمة والتفسير | JSON mode؛ Gateway والمستهلك يتحققان من المحتوى | 0.15$/M input و0.60$/M output. لا تفعيل أو اتصال دون إذن دفع منفصل. |
 | NVIDIA NIM | `nvidia/nemotron-3-ultra-550b-a55b` | التخطيط والتحليل النصي العميق | غير مدعوم حسب صفحة النموذج | endpoint مجاني معلن؛ بيانات الحساب/الاحتفاظ غير معتمدة هنا. لا بيانات شخصية أو سرية. |
 
+## 2.1 Groq — خيار إضافي غير مفعّل
+
+- المعرّف المثبّت: `openai/gpt-oss-20b`، بسياق معلن 131,072 Token، والمضيف الثابت `https://api.groq.com/openai/v1`.
+- يقرأ المحوّل المفتاح من `FC_GROQ_API_KEY` داخل الخادم فقط. أُضيف حقل `max_completion_tokens` المطابق لتوثيق Groq بدل الحقل القديم `max_tokens`.
+- يدعم التنفيذ الحالي JSON Object Mode فقط (`response_format: { type: "json_object" }`). هذا لا يثبت صحة المخطط أو المعنى؛ التحقق اللاحق داخل Gateway والمستهلك يظل إلزاميًا.
+- توفر Groq مستوى Free بحدود طلبات/توكنات تختلف حسب الحساب والنموذج وحالة الخدمة. **الحد الفعلي لحسابك غير متحقق**، ولا نَعِد بحصة مجانية ثابتة.
+- سعر Developer المنشور للنموذج هو 0.17 دولار/مليون Token إدخال و0.36 دولار/مليون Token إخراج؛ هذا مستوى مدفوع. لا ترقية إلى Developer، ولا إضافة بطاقة أو وسيلة دفع أو ضبط فوترة.
+- لا تُرسل بيانات الرحلات أو الموقع أو الهوية الحقيقية. سياسة الاحتفاظ والمعالجة المطبقة على حساب Free غير معتمدة هنا.
+- إضافة المحوّل لا تفعّل Groq: لا يُضاف إلى ترتيب أي غرض، وتظل `SAFE_DEFAULT_CONFIG` مغلقة.
+
 ## 3. القيود الأمنية والخصوصية
 
 1. لا تُرسل أسماء الكابتن أو أرقام الهواتف أو اللوحات أو معرفات الرحلات أو المواقع الدقيقة أو تفاصيل الإيرادات الفردية إلى أي طبقة مجانية.
 2. وظيفة `redact()` الحالية تلتقط البريد والهواتف وتسلسلات الأرقام الطويلة والإحداثيات، لكنها لا تضمن اكتشاف الأسماء والعناوين الحرة. لذلك لا يُعد التنقيح الحالي تصريحًا لإرسال نص المستخدم الحقيقي.
 3. سياسة OpenRouter تذكر أن الإدخال يُرسل للمزود المختار وأن بعض المزودين قد يحتفظون به أو يستخدمونه للتدريب/التحسين وفق سياساتهم. لا تفترض أن كلمة `free` تعني خصوصية.
-4. مفاتيح المزودين منفصلة ومخصصة للخادم فقط: `FC_OPENROUTER_API_KEY`, `FC_GEMINI_API_KEY`, `FC_MISTRAL_API_KEY`, `FC_NVIDIA_API_KEY`. لا تضعها في Git أو الواجهة أو السجلات أو المحادثات.
+4. مفاتيح المزودين منفصلة ومخصصة للخادم فقط: `FC_OPENROUTER_API_KEY`, `FC_GEMINI_API_KEY`, `FC_MISTRAL_API_KEY`, `FC_NVIDIA_API_KEY`, `FC_GROQ_API_KEY`. لا تضعها في Git أو الواجهة أو السجلات أو المحادثات.
 5. لا تغيّر `SAFE_DEFAULT_CONFIG` ولا تضف أي Provider ID إلى قوائم الأغراض في هذه المهمة. الإنشاء/التسجيل البرمجي لا يساوي التفعيل.
 
 ## 4. حواجز المعمارية
@@ -58,3 +68,8 @@
 - OpenRouter Gemma 4 31B free model and JSON mode: https://openrouter.ai/google/gemma-4-31b-it:free
 - OpenRouter Free plan limits and no spend controls: https://openrouter.ai/pricing
 - OpenRouter privacy / upstream model provider practices: https://openrouter.ai/privacy
+- Groq OpenAI compatibility / request fields: https://console.groq.com/docs/openai
+- Groq models and context windows: https://console.groq.com/docs/models
+- Groq current rate limits (Developer-tier table; account Free limits may differ): https://console.groq.com/docs/rate-limits
+- Groq billing and Free-to-Developer upgrade: https://console.groq.com/docs/billing-faqs
+- Groq JSON Object Mode: https://console.groq.com/docs/structured-outputs
