@@ -16,15 +16,18 @@ export interface OpenAICompatibleProviderOptions {
   readonly model: string;
   readonly supportsJson: boolean;
   readonly maxContextTokens: number;
+  /** Provider-specific completion-token field; defaults to the legacy OpenAI-compatible field. */
+  readonly maxOutputTokensParam?: 'max_tokens' | 'max_completion_tokens';
   readonly fetcher?: ProviderFetch;
 }
 
-/** Only the four reviewed provider origins are permitted; arbitrary URLs are rejected. */
+/** Only reviewed provider origins are permitted; arbitrary URLs are rejected. */
 const ALLOWED_BASE_URLS = new Set([
   'https://openrouter.ai/api/v1',
   'https://generativelanguage.googleapis.com/v1beta/openai',
   'https://api.mistral.ai/v1',
   'https://integrate.api.nvidia.com/v1',
+  'https://api.groq.com/openai/v1',
 ]);
 
 const MAX_PROVIDER_RESPONSE_BYTES = 1_000_000;
@@ -160,6 +163,12 @@ export function createOpenAICompatibleProvider(
   if (!Number.isSafeInteger(options.maxContextTokens) || options.maxContextTokens < 1) {
     throw new TypeError('Provider context limit is invalid');
   }
+  if (
+    options.maxOutputTokensParam !== undefined &&
+    !['max_tokens', 'max_completion_tokens'].includes(options.maxOutputTokensParam)
+  ) {
+    throw new TypeError('Provider completion-token parameter is invalid');
+  }
 
   const fetcher = options.fetcher ?? globalThis.fetch;
   const capabilities = Object.freeze({
@@ -186,9 +195,9 @@ export function createOpenAICompatibleProvider(
       const requestBody: Record<string, unknown> = {
         model: options.model,
         messages: req.messages,
-        max_tokens: req.maxOutputTokens,
         stream: false,
       };
+      requestBody[options.maxOutputTokensParam ?? 'max_tokens'] = req.maxOutputTokens;
       if (req.responseFormat === 'json') {
         // JSON mode only. The Gateway and consumer still validate the actual schema.
         requestBody.response_format = { type: 'json_object' };
