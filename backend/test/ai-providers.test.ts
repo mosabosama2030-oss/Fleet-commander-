@@ -319,6 +319,7 @@ describe('fixed provider registry and closed-by-default Gateway', () => {
       { id: 'gemini-flash-lite', model: 'gemini-3.1-flash-lite', supportsJson: false },
       { id: 'mistral-small-4', model: 'mistral-small-2603', supportsJson: true },
       { id: 'nvidia-nemotron-3-ultra', model: 'nvidia/nemotron-3-ultra-550b-a55b', supportsJson: false },
+      { id: 'groq-gpt-oss-20b', model: 'openai/gpt-oss-20b', supportsJson: true },
     ]);
     const groq = PROVIDER_CATALOG.find((item) => item.id === 'groq-gpt-oss-20b');
     assert.deepEqual(
