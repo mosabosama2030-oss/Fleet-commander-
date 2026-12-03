@@ -61,7 +61,10 @@ describe('LLM runtime composition', () => {
   it('defaults to the closed Gateway even when a provider key exists', async () => {
     let calls = 0;
     const runtime = createLlmRuntime({
-      environment: { FC_MISTRAL_API_KEY: 'synthetic-mistral-key' },
+      environment: {
+        FC_MISTRAL_API_KEY: 'synthetic-mistral-key',
+        FC_GROQ_API_KEY: 'synthetic-groq-key',
+      },
       clock: { now: () => new Date('2026-11-30T18:00:00Z') },
       fetcher: (async () => {
         calls += 1;
@@ -70,7 +73,7 @@ describe('LLM runtime composition', () => {
     });
 
     assert.deepEqual(runtime.enabledPurposes, []);
-    assert.deepEqual(runtime.providers.map((provider) => provider.id), ['mistral-small-4']);
+    assert.deepEqual(runtime.providers.map((provider) => provider.id), ['mistral-small-4', 'groq-gpt-oss-20b']);
     await assert.rejects(
       () => runtime.gateway.complete(request),
       (error: unknown) => error instanceof LlmError && error.code === 'DISABLED',
