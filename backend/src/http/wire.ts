@@ -48,11 +48,25 @@ const WIRE_STATUS: Readonly<Record<Exclude<WireErrorCode, 'VALIDATION_FAILED' | 
 /** رسالة ثابتة للأخطاء غير المتوقعة حتى لا تتسرب تفاصيل داخلية. */
 const INTERNAL_MESSAGE = 'Internal error';
 
-/** خطأ نطاقي ⇒ حالته من `httpHint`؛ أي شيء آخر ⇒ 500 INTERNAL بلا تسريب. */
+/** خطأ نطاقي ⇒ حالته من `httpHint`; أخطاء Fastify المعروفة تُحوّل دون تسريب تفاصيل parser. */
 export function errorResponse(err: unknown, requestId: string): ErrorResponse {
   if (err instanceof DomainError) {
     return { status: err.httpHint, body: { code: err.code, message: err.message, request_id: requestId } };
   }
+
+  if (err && typeof err === 'object') {
+    const candidate = err as { readonly statusCode?: unknown; readonly code?: unknown };
+    if (candidate.statusCode === 413 && candidate.code === 'FST_ERR_CTP_BODY_TOO_LARGE') {
+      return wireErrorResponse('PAYLOAD_TOO_LARGE', 'Request payload is too large', requestId);
+    }
+    if (candidate.statusCode === 415 && candidate.code === 'FST_ERR_CTP_INVALID_MEDIA_TYPE') {
+      return wireErrorResponse('UNSUPPORTED_MEDIA_TYPE', 'Unsupported content type', requestId);
+    }
+    if (candidate.statusCode === 400) {
+      return { status: 422, body: { code: 'VALIDATION_FAILED', message: 'Invalid request payload', request_id: requestId } };
+    }
+  }
+
   return { status: WIRE_STATUS.INTERNAL, body: { code: 'INTERNAL', message: INTERNAL_MESSAGE, request_id: requestId } };
 }
 
