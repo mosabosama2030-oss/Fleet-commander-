@@ -49,6 +49,14 @@ export function buildApi(options: ApiOptions): FastifyInstance {
     reply.header('x-content-type-options', 'nosniff');
     reply.header('referrer-policy', 'no-referrer');
     reply.header('x-request-id', request.id);
+    if (request.method === 'POST') {
+      const contentType = request.headers['content-type'];
+      if (typeof contentType !== 'string' || !/^application\\/json(?:\\s*;|$)/i.test(contentType)) {
+        return reply.code(415).send(
+          wireErrorResponse('UNSUPPORTED_MEDIA_TYPE', 'Unsupported content type', request.id).body,
+        );
+      }
+    }
   });
 
   app.get('/health', async () => ({ status: 'ok', storage: 'memory-ephemeral', mode: 'single-captain-development' }));
