@@ -49,9 +49,9 @@ export function buildApi(options: ApiOptions): FastifyInstance {
     reply.header('x-content-type-options', 'nosniff');
     reply.header('referrer-policy', 'no-referrer');
     reply.header('x-request-id', request.id);
-    if (request.method === 'POST') {
+    if (request.method === 'POST' && request.url.startsWith('/api/')) {
       const contentType = request.headers['content-type'];
-      if (typeof contentType !== 'string' || !/^application\\/json(?:\\s*;|$)/i.test(contentType)) {
+      if (typeof contentType !== 'string' || !/^application\/json(?:\s*;|$)/i.test(contentType)) {
         return reply.code(415).send(
           wireErrorResponse('UNSUPPORTED_MEDIA_TYPE', 'Unsupported content type', request.id).body,
         );
@@ -72,7 +72,7 @@ export function buildApi(options: ApiOptions): FastifyInstance {
     const supplied = header.slice(7);
     if (!safeTokenEqual(options.token, supplied)) {
       return reply.code(401).send(
-        wireErrorResponse('UNAUTHENTICATED', 'Authentication required', String(request.headers['x-request-id'])).body,
+        wireErrorResponse('UNAUTHENTICATED', 'Authentication required', request.id).body,
       );
     }
   });
