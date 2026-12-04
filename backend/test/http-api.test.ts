@@ -126,7 +126,7 @@ describe('Fastify API — development single-captain boundary',()=>{
   const correctionsRead=await app.inject({method:'GET',url:'/api/shifts/'+shift.id+'/corrections',headers:auth});
   assert.equal(correctionsRead.statusCode,200);
   assert.equal(correctionsRead.json().length,2);
-  assert.ok(correctionsRead.json().every((item)=>item.shiftId===shift.id));
+  assert.ok(correctionsRead.json().every((item: { shiftId: string })=>item.shiftId===shift.id));
 
   const tripRead=await app.inject({method:'GET',url:'/api/trips/'+trip.id,headers:auth});
   assert.equal(tripRead.statusCode,200);
