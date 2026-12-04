@@ -73,8 +73,8 @@ class WebPrototypeTests(unittest.TestCase):
         self.assertTrue((ROOT / "styles.css").is_file())
         self.assertTrue((ROOT / "assistant.css").is_file())
         self.assertTrue((ROOT / "assistant.js").is_file())
-        self.assertIn('page.dataset.page = "commander"', self.assistant_js)
-        self.assertIn('nb.dataset.pageTarget = "commander"', self.assistant_js)
+        self.assertIn('page.dataset.page="commander"', self.assistant_js)
+        self.assertIn('nb.dataset.pageTarget="commander"', self.assistant_js)
 
     def test_prototype_does_not_collect_credentials_or_submit_forms(self):
         self.assertEqual(self.inventory.forms, 0)
