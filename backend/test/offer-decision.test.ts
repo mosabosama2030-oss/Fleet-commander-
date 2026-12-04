@@ -69,6 +69,19 @@ describe('offer decision kernel', () => {
     assert.deepEqual(result.reasons, ['OFFER_INVALID']);
   });
 
+  it('rejects impossible calendar dates and out-of-range time or offset components', () => {
+    for (const capturedAt of ['2026-02-30T14:00:00.000Z','2025-02-29T14:00:00.000Z','2026-13-01T14:00:00.000Z','2026-12-04T25:00:00.000Z','2026-12-04T14:00:00+25:00']) {
+      const result = evaluateOffer({ ...offer, capturedAt }, policy, NOW);
+      assert.equal(result.decision, 'wait');
+      assert.deepEqual(result.reasons, ['OFFER_INVALID']);
+    }
+  });
+
+  it('accepts a real leap-day timestamp', () => {
+    const result = evaluateOffer({ ...offer, capturedAt: '2024-02-29T14:00:00.000Z' }, policy, '2024-02-29T14:00:30.000Z');
+    assert.equal(result.decision, 'accept');
+  });
+
   it('returns WAIT for stale observations', () => {
     const oldOffer = { ...offer, capturedAt: '2026-12-04T13:00:00.000Z' };
     const result = evaluateOffer(oldOffer, policy, NOW);
