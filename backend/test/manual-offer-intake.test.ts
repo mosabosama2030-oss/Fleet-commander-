@@ -136,6 +136,16 @@ describe('manual offer intake', () => {
     assert.ok(rejected({ ...validInput, capturedAt: 'not-a-date' }).some((issue) => issue.field === 'capturedAt'));
   });
 
+  it('rejects impossible calendar dates and out-of-range timestamp components', () => {
+    for (const capturedAt of ['2026-02-30T14:00:00.000Z','2025-02-29T14:00:00.000Z','2026-13-01T14:00:00.000Z','2026-12-04T25:00:00.000Z','2026-12-04T14:00:00+25:00']) {
+      assert.ok(rejected({ ...validInput, capturedAt }).some((issue) => issue.field === 'capturedAt' && issue.code === 'INVALID_TIMESTAMP'));
+    }
+  });
+
+  it('accepts a valid Gregorian leap-day timestamp', () => {
+    assert.equal(normalized({ ...validInput, capturedAt: '2024-02-29T14:00:00.000Z' }).capturedAt, '2024-02-29T14:00:00.000Z');
+  });
+
   it('requires every confidence score and never invents a score', () => {
     const { tripEta: _tripEta, ...partialConfidence } = validInput.confidence;
     const issues = rejected({ ...validInput, confidence: partialConfidence });
