@@ -79,6 +79,8 @@ class WebPrototypeTests(unittest.TestCase):
     def test_prototype_does_not_collect_credentials_or_submit_forms(self):
         self.assertEqual(self.inventory.forms, 0)
         self.assertEqual(self.inventory.password_inputs, 0)
+        self.assertIn('type="password"', self.assistant_js)
+        self.assertIn('id="remember-key"', self.assistant_js)
 
     def test_no_storage_network_or_location_apis(self):
         forbidden = (
