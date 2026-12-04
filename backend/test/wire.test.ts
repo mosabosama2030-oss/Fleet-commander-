@@ -117,6 +117,19 @@ describe('errorResponse / wireErrorResponse', () => {
       assert.deepEqual(r.body, { code: err.code, message: err.message, request_id: REQ });
     }
   });
+  it('maps Fastify parser failures to stable safe client errors', () => {
+    const tooLarge = errorResponse({ statusCode: 413, code: 'FST_ERR_CTP_BODY_TOO_LARGE', message: 'internal size detail' }, REQ);
+    assert.equal(tooLarge.status, 413);
+    assert.deepEqual(tooLarge.body, { code: 'PAYLOAD_TOO_LARGE', message: 'Request payload is too large', request_id: REQ });
+
+    const mediaType = errorResponse({ statusCode: 415, code: 'FST_ERR_CTP_INVALID_MEDIA_TYPE', message: 'internal parser detail' }, REQ);
+    assert.equal(mediaType.status, 415);
+    assert.deepEqual(mediaType.body, { code: 'UNSUPPORTED_MEDIA_TYPE', message: 'Unsupported content type', request_id: REQ });
+
+    const invalidJson = errorResponse({ statusCode: 400, code: 'FST_ERR_CTP_INVALID_JSON_BODY', message: 'raw parser detail' }, REQ);
+    assert.equal(invalidJson.status, 422);
+    assert.deepEqual(invalidJson.body, { code: 'VALIDATION_FAILED', message: 'Invalid request payload', request_id: REQ });
+  });
   it('turns unexpected errors into a generic 500 without leaking the message', () => {
     const r = errorResponse(new TypeError('secret stack detail'), REQ);
     assert.equal(r.status, 500);
