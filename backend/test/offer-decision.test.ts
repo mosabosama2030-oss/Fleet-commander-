@@ -99,6 +99,7 @@ describe('offer decision kernel', () => {
     assert.equal(result.metrics?.knownContributionMinor, 12_000);
     assert.equal(result.metrics?.knownContributionPerHourMinor, 28_800);
     assert.equal(result.metrics?.metricBasis, 'known-variable-contribution-only');
+    assert.equal(result.metrics?.timeBasis, 'pickup-plus-trip-eta-only');
   });
 
   it('recommends SKIP below the configured floor', () => {
@@ -123,6 +124,13 @@ describe('offer decision kernel', () => {
     assert.equal(result.metrics?.totalTimeSeconds, 2_101);
   });
 
+  it('skips when the combined pickup and trip ETA exceeds the approved maximum', () => {
+    const longTrip = { ...offer, tripEtaSeconds: 3_400 };
+    const result = evaluateOffer(longTrip, policy, NOW);
+    assert.equal(result.decision, 'skip');
+    assert.deepEqual(result.reasons, ['TOTAL_TIME_LIMIT']);
+  });
+
   it('does not deduct platform commission when the observation is already driver payout', () => {
     const payout = { ...offer, fareBasis: 'driver_payout' as const };
     const result = evaluateOffer(payout, policy, NOW);
@@ -136,6 +144,13 @@ describe('offer decision kernel', () => {
     assert.equal(result.decision, 'wait');
     assert.deepEqual(result.reasons, ['CALCULATION_OVERFLOW']);
     assert.equal(result.metrics, null);
+  });
+
+  it('rejects platform fee values outside basis-point bounds', () => {
+    const invalidFee = { ...policy, platformFeeBpsByPlatform: { ...policy.platformFeeBpsByPlatform, uber: 10_001 } };
+    const result = evaluateOffer(offer, invalidFee, NOW);
+    assert.equal(result.decision, 'wait');
+    assert.deepEqual(result.reasons, ['POLICY_INVALID']);
   });
 
   it('rejects a policy whose skip threshold exceeds its accept threshold', () => {
