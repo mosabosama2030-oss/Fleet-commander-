@@ -39,7 +39,7 @@ function mapPage<T>(page: { items: readonly T[]; nextCursor: string | null }) {
 export function buildApi(options: ApiOptions): FastifyInstance {
   if (!options.token || options.token.length < 32) throw new Error('FC_AUTH_TOKEN must be configured and at least 32 characters');
   if (!options.ownerUserId || options.ownerUserId.trim() === '') throw new Error('FC_OWNER_ID must be configured');
-  const app = Fastify({ logger: false, bodyLimit: 32 * 1024 });
+  const app = Fastify({ logger: false, bodyLimit: 32 * 1024, genReqId: () => randomUUID() });
   const service = options.service ?? new FleetService({ clock: systemClock, ids: { next: randomUUID } });
   const owner = options.ownerUserId;
 
@@ -48,9 +48,7 @@ export function buildApi(options: ApiOptions): FastifyInstance {
     reply.header('cache-control', 'no-store');
     reply.header('x-content-type-options', 'nosniff');
     reply.header('referrer-policy', 'no-referrer');
-    const requestId = randomUUID();
-    request.headers['x-request-id'] = requestId;
-    reply.header('x-request-id', requestId);
+    reply.header('x-request-id', request.id);
   });
 
   app.get('/health', async () => ({ status: 'ok', storage: 'memory-ephemeral', mode: 'single-captain-development' }));
@@ -60,7 +58,7 @@ export function buildApi(options: ApiOptions): FastifyInstance {
     const header = request.headers.authorization;
     if (typeof header !== 'string' || !header.startsWith('Bearer ')) {
       return reply.code(401).send(
-        wireErrorResponse('UNAUTHENTICATED', 'Authentication required', String(request.headers['x-request-id'])).body,
+        wireErrorResponse('UNAUTHENTICATED', 'Authentication required', request.id).body,
       );
     }
     const supplied = header.slice(7);
@@ -72,7 +70,7 @@ export function buildApi(options: ApiOptions): FastifyInstance {
   });
 
   app.setErrorHandler((err, request, reply) => {
-    const id = String(request.headers['x-request-id'] ?? randomUUID());
+    const id = request.id;
     const response = errorResponse(err, id);
     reply.code(response.status).send(response.body);
   });
