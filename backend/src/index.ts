@@ -32,3 +32,10 @@ export type {
 export { llmIntent, validateLlmIntent, LLM_INTENT_KINDS } from './voice/llm-intent.ts';
 export { handleAssisted } from './voice/assisted.ts';
 export { FileBudgetStore } from './ai/file-budget-store.ts';
+
+export { evaluateManualOffer } from './intelligence/manual-offer-advisor.ts';
+export type { ManualOfferAdvisorResult } from './intelligence/manual-offer-advisor.ts';
+export { normalizeManualOfferInput } from './intelligence/manual-offer-intake.ts';
+export type { ManualOfferInput, ManualOfferIntakeIssue, ManualOfferIntakeIssueCode, ManualOfferIntakeResult } from './intelligence/manual-offer-intake.ts';
+export { evaluateOffer } from './intelligence/offer-decision.ts';
+export type { ApprovedOfferPolicy, FareBasis, OfferConfidence, OfferDecision, OfferDecisionMetrics, OfferDecisionReason, OfferDecisionResult, OfferObservation, OfferSource } from './intelligence/offer-decision.ts';
