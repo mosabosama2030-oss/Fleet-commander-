@@ -8,6 +8,7 @@
     expenses: "المصروفات",
     reports: "التقارير",
     settings: "الإعدادات",
+    commander: "القائد العصبي",
   };
 
   const sections = Array.from(document.querySelectorAll("[data-page]"));
