@@ -101,6 +101,10 @@ export function buildApi(options: ApiOptions): FastifyInstance {
     });
     return reply.code(201).send(shift);
   });
+  app.get('/api/shifts/:id', async (request) => {
+    const params = request.params as { id: string };
+    return service.effectiveShift(owner, requiredString(params.id, 'shiftId'));
+  });
   app.get('/api/shifts', async (request) => mapPage(service.listShifts(owner, listOptionsFrom(request.query as Record<string, unknown>))));
   app.post('/api/shifts/:id/end', async (request, reply) => {
     const body = objectBody(request.body);
@@ -129,6 +133,10 @@ export function buildApi(options: ApiOptions): FastifyInstance {
       idempotencyKey:idempotencyKeyFrom(request.headers)
     });
     return reply.code(result.replayed ? 200 : 201).send(result);
+  });
+  app.get('/api/trips/:id', async (request) => {
+    const params = request.params as { id: string };
+    return service.effectiveTrip(owner, requiredString(params.id, 'tripId'));
   });
   app.post('/api/trips/:id/void', async (request) => {
     const body=objectBody(request.body);
