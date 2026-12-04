@@ -31,8 +31,9 @@ export interface OfferObservation {
 }
 
 /**
- * A policy is usable only when supplied by trusted server-side configuration
- * with a recorded human approval. Never accept this object from a browser request.
+ * A policy is usable only when supplied by trusted server-side configuration.
+ * The approval fields are audit metadata, not a cryptographic attestation; this
+ * pure kernel cannot authenticate the approver. Never accept policy from a client request.
  */
 export interface ApprovedOfferPolicy {
   readonly approval: {
