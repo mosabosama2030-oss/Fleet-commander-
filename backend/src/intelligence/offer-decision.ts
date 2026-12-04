@@ -81,6 +81,7 @@ export interface OfferDecisionMetrics {
   readonly totalTimeSeconds: number;
   readonly knownContributionPerHourMinor: number;
   readonly metricBasis: 'known-variable-contribution-only';
+  readonly timeBasis: 'pickup-plus-trip-eta-only';
 }
 
 export type OfferDecisionResult =
@@ -260,6 +261,7 @@ export function evaluateOffer(
     totalTimeSeconds,
     knownContributionPerHourMinor,
     metricBasis: 'known-variable-contribution-only',
+    timeBasis: 'pickup-plus-trip-eta-only',
   };
 
   if (offer.pickupEtaSeconds > policy.maximumPickupEtaSeconds) {
