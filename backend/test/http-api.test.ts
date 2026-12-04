@@ -114,6 +114,7 @@ describe('Fastify API — development single-captain boundary',()=>{
   const unsupported=await app.inject({method:'POST',url:'/api/vehicles',headers:{...auth,'idempotency-key':key,'content-type':'text/plain'},payload:'label'});
   assert.equal(unsupported.statusCode,415);
   assert.equal(unsupported.json().code,'UNSUPPORTED_MEDIA_TYPE');
+  assert.equal(unsupported.json().message,'Unsupported content type');
 
   const oversized=await app.inject({method:'POST',url:'/api/vehicles',headers:{...auth,'idempotency-key':key,'content-type':'application/json'},payload:'{"label":"'+'x'.repeat(33*1024)+'"}'});
   assert.equal(oversized.statusCode,413);
