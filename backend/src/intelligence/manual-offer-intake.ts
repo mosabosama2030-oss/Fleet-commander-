@@ -1,5 +1,6 @@
 import { PLATFORMS } from '../domain/types.ts';
 import type { Platform } from '../domain/types.ts';
+import { isValidIsoTimestamp } from './iso-timestamp.ts';
 import type {
   FareBasis,
   OfferConfidence,
@@ -214,8 +215,7 @@ function parseTimestamp(value: unknown, issues: ManualOfferIntakeIssue[]): strin
     return null;
   }
   const timestamp = value.trim();
-  const hasExplicitZone = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(timestamp);
-  if (!hasExplicitZone || !Number.isFinite(Date.parse(timestamp))) {
+  if (!isValidIsoTimestamp(timestamp)) {
     addIssue(issues, 'capturedAt', 'INVALID_TIMESTAMP');
     return null;
   }
