@@ -61,6 +61,7 @@ export type OfferDecisionReason =
   | 'POLICY_NOT_APPROVED'
   | 'POLICY_INVALID'
   | 'OFFER_INVALID'
+  | 'CALCULATION_OVERFLOW'
   | 'OFFER_STALE'
   | 'LOW_CONFIDENCE'
   | 'CURRENCY_MISMATCH'
@@ -121,7 +122,11 @@ function isNonNegativeSafeInteger(value: unknown): value is number {
 }
 
 function isValidIsoDate(value: unknown): value is string {
-  return typeof value === 'string' && value.length > 0 && Number.isFinite(Date.parse(value));
+  return (
+    typeof value === 'string' &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
+    Number.isFinite(Date.parse(value))
+  );
 }
 
 function isConfidence(value: unknown): value is number {
@@ -162,6 +167,9 @@ function validPolicy(policy: ApprovedOfferPolicy): boolean {
   if (!isNonNegativeSafeInteger(policy.skipBelowPerHourMinor)) return false;
   if (policy.skipBelowPerHourMinor > policy.acceptFloorPerHourMinor) return false;
   if (!policy.platformFeeBpsByPlatform || typeof policy.platformFeeBpsByPlatform !== 'object') return false;
+  for (const feeBps of Object.values(policy.platformFeeBpsByPlatform)) {
+    if (feeBps !== undefined && (!isNonNegativeSafeInteger(feeBps) || feeBps > 10_000)) return false;
+  }
   return true;
 }
 
@@ -179,7 +187,7 @@ function divideRounded(numerator: bigint, denominator: bigint): number {
 function isFresh(capturedAt: string, evaluatedAt: string, maxAgeSeconds: number): boolean {
   if (!isValidIsoDate(evaluatedAt)) return false;
   const ageMs = Date.parse(evaluatedAt) - Date.parse(capturedAt);
-  return ageMs >= 0 && ageMs <= maxAgeSeconds * 1000;
+  return ageMs >= 0 && Math.floor(ageMs / 1000) <= maxAgeSeconds;
 }
 
 /**
@@ -210,7 +218,11 @@ export function evaluateOffer(
     if (!isNonNegativeSafeInteger(feeBps) || feeBps > 10_000) {
       return blocked('PLATFORM_FEE_UNKNOWN');
     }
-    platformFeeMinor = divideRounded(BigInt(offer.fareMinor) * BigInt(feeBps), 10_000n);
+    try {
+      platformFeeMinor = divideRounded(BigInt(offer.fareMinor) * BigInt(feeBps), 10_000n);
+    } catch {
+      return blocked('CALCULATION_OVERFLOW');
+    }
   }
 
   const totalDistanceMeters = offer.pickupDistanceMeters + offer.tripDistanceMeters;
@@ -219,20 +231,34 @@ export function evaluateOffer(
     return blocked('OFFER_INVALID');
   }
 
-  const knownVariableCostMinor = divideRounded(
-    BigInt(policy.knownVariableCostPerKmMinor) * BigInt(totalDistanceMeters),
-    1_000n,
-  );
-  const contribution = offer.fareMinor - platformFeeMinor - knownVariableCostMinor;
-  const rate = divideRounded(BigInt(contribution) * 3_600n, BigInt(totalTimeSeconds));
+  let knownVariableCostMinor: number;
+  let knownContributionMinor: number;
+  let knownContributionPerHourMinor: number;
+  try {
+    knownVariableCostMinor = divideRounded(
+      BigInt(policy.knownVariableCostPerKmMinor) * BigInt(totalDistanceMeters),
+      1_000n,
+    );
+    knownContributionMinor = offer.fareMinor - platformFeeMinor - knownVariableCostMinor;
+    if (!Number.isSafeInteger(knownContributionMinor)) {
+      return blocked('CALCULATION_OVERFLOW');
+    }
+    knownContributionPerHourMinor = divideRounded(
+      BigInt(knownContributionMinor) * 3_600n,
+      BigInt(totalTimeSeconds),
+    );
+  } catch {
+    return blocked('CALCULATION_OVERFLOW');
+  }
+
   const metrics: OfferDecisionMetrics = {
     fareMinor: offer.fareMinor,
     platformFeeMinor,
     knownVariableCostMinor,
-    knownContributionMinor: contribution,
+    knownContributionMinor,
     totalDistanceMeters,
     totalTimeSeconds,
-    knownContributionPerHourMinor: rate,
+    knownContributionPerHourMinor,
     metricBasis: 'known-variable-contribution-only',
   };
 
@@ -242,11 +268,12 @@ export function evaluateOffer(
   if (totalTimeSeconds > policy.maximumTotalEtaSeconds) {
     return { decision: 'skip', status: 'evaluated', reasons: ['TOTAL_TIME_LIMIT'], metrics, policyVersion: policy.version };
   }
-  if (rate < policy.skipBelowPerHourMinor) {
+  if (knownContributionPerHourMinor < policy.skipBelowPerHourMinor) {
     return { decision: 'skip', status: 'evaluated', reasons: ['BELOW_SKIP_FLOOR'], metrics, policyVersion: policy.version };
   }
-  if (rate >= policy.acceptFloorPerHourMinor) {
+  if (knownContributionPerHourMinor >= policy.acceptFloorPerHourMinor) {
     return { decision: 'accept', status: 'evaluated', reasons: ['AT_OR_ABOVE_ACCEPT_FLOOR'], metrics, policyVersion: policy.version };
   }
+
   return { decision: 'wait', status: 'evaluated', reasons: ['BETWEEN_DECISION_FLOORS'], metrics, policyVersion: policy.version };
 }
