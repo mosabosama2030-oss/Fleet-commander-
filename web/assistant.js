@@ -25,6 +25,7 @@ const $=id=>document.getElementById(id), keyInput=$("groq-key"), remember=$("rem
 let apiKey="",selected="",scan=false,scanCtl=null,busy=false,history=[],last="";
 try{apiKey=localStorage.getItem(KEY)||"";selected=localStorage.getItem(MODEL)||"";}catch{}
 if(apiKey){keyInput.value=apiKey;keyStatus.textContent="يوجد مفتاح محفوظ؛ اختبره للتحقق.";}
+if(selected){active.textContent=selected;}
 function state(label,status){const el=$("neural-state");el.dataset.state=status;el.innerHTML="<i></i> "+esc(label);$("orb-caption").textContent=label;$("neural-orb").classList.toggle("is-active",status==="ready"||status==="thinking");$("neural-orb").classList.toggle("is-thinking",status==="thinking");}
 function message(role,text){const a=document.createElement("article");a.className="chat-message "+(role==="assistant"?"assistant-message":"user-message");const b=document.createElement("b"),p=document.createElement("p");b.textContent=role==="assistant"?"القائد":"أنت";p.textContent=text;a.append(b,p);log.appendChild(a);log.scrollTop=log.scrollHeight;}
 function key(){return keyInput.value.trim()||apiKey;}
