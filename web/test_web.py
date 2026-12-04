@@ -55,7 +55,7 @@ class WebPrototypeTests(unittest.TestCase):
         self.assertRegex(self.html, r'<html[^>]+lang="ar"[^>]+dir="rtl"')
         self.assertEqual(
             set(self.inventory.pages),
-            {"home", "shift", "trips", "expenses", "reports", "settings", "commander"},
+            {"home", "shift", "trips", "expenses", "reports", "settings"},
         )
 
     def test_every_navigation_target_exists(self):
@@ -73,7 +73,8 @@ class WebPrototypeTests(unittest.TestCase):
         self.assertTrue((ROOT / "styles.css").is_file())
         self.assertTrue((ROOT / "assistant.css").is_file())
         self.assertTrue((ROOT / "assistant.js").is_file())
-        self.assertIn("commander", self.js)
+        self.assertIn('page.dataset.page = "commander"', self.assistant_js)
+        self.assertIn('nb.dataset.pageTarget = "commander"', self.assistant_js)
 
     def test_prototype_does_not_collect_credentials_or_submit_forms(self):
         self.assertEqual(self.inventory.forms, 0)
@@ -96,6 +97,8 @@ class WebPrototypeTests(unittest.TestCase):
         self.assertIn("localStorage", self.assistant_js)
         self.assertIn("api.groq.com/openai/v1/models", self.assistant_js)
         self.assertIn("speechSynthesis", self.assistant_js)
+        self.assertIn("localStorage", self.assistant_js)
+        self.assertIn("localStorage ليس", self.assistant_js)
         self.assertIn("localStorage ليس خزنة أسرار", self.assistant_js)
 
     def test_responsive_and_reduced_motion_styles_exist(self):
