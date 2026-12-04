@@ -96,6 +96,54 @@ describe('Fastify API — development single-captain boundary',()=>{
   assert.equal(replay.json().replayed,true);
   await app.close();
  });
+ it('reads effective shift and trip resources and hides foreign-owned records',async()=>{
+  const {app,service}=make();
+  const vehicle=service.registerVehicle(OWNER,'Read test car');
+  const shift=service.startShift({ownerUserId:OWNER,vehicleId:vehicle.id,startOdometerKm:100});
+  const trip=service.recordTrip({
+    ownerUserId:OWNER,shiftId:shift.id,platform:'uber',occurredAt:'2026-11-20T07:00:00Z',
+    fareMinor:12500,idempotencyKey:'read-trip-key-000001'
+  }).trip;
+  await app.inject({
+    method:'POST',url:'/api/shifts/'+shift.id+'/end',
+    headers:{...auth,'idempotency-key':'read-shift-end-00001'},payload:{endOdometerKm:125}
+  });
+  await app.inject({
+    method:'POST',url:'/api/shifts/'+shift.id+'/corrections',
+    headers:{...auth,'idempotency-key':'read-shift-correct-01'},
+    payload:{field:'shift.end_odometer_km',newValue:126,reason:'odometer transcription fix'}
+  });
+  await app.inject({
+    method:'POST',url:'/api/shifts/'+shift.id+'/corrections',
+    headers:{...auth,'idempotency-key':'read-trip-correct-0001'},
+    payload:{field:'trip.fare_minor',entityId:trip.id,newValue:13000,reason:'fare receipt correction'}
+  });
+
+  const shiftRead=await app.inject({method:'GET',url:'/api/shifts/'+shift.id,headers:auth});
+  assert.equal(shiftRead.statusCode,200);
+  assert.equal(shiftRead.json().endOdometerKm,126);
+
+  const correctionsRead=await app.inject({method:'GET',url:'/api/shifts/'+shift.id+'/corrections',headers:auth});
+  assert.equal(correctionsRead.statusCode,200);
+  assert.equal(correctionsRead.json().length,2);
+  assert.ok(correctionsRead.json().every((item: { shiftId: string })=>item.shiftId===shift.id));
+
+  const tripRead=await app.inject({method:'GET',url:'/api/trips/'+trip.id,headers:auth});
+  assert.equal(tripRead.statusCode,200);
+  assert.equal(tripRead.json().fare.amountMinor,13000);
+
+  const foreignVehicle=service.registerVehicle('other-captain','Foreign car');
+  const foreignShift=service.startShift({ownerUserId:'other-captain',vehicleId:foreignVehicle.id,startOdometerKm:0});
+  const foreignTrip=service.recordTrip({
+    ownerUserId:'other-captain',shiftId:foreignShift.id,platform:'didi',occurredAt:'2026-11-20T08:00:00Z',
+    fareMinor:5000,idempotencyKey:'foreign-read-trip-0001'
+  }).trip;
+  assert.equal((await app.inject({method:'GET',url:'/api/shifts/'+foreignShift.id+'/corrections',headers:auth})).statusCode,404);
+  assert.equal((await app.inject({method:'GET',url:'/api/shifts/'+foreignShift.id,headers:auth})).statusCode,404);
+  assert.equal((await app.inject({method:'GET',url:'/api/trips/'+foreignTrip.id,headers:auth})).statusCode,404);
+  assert.equal((await app.inject({method:'GET',url:'/api/shifts/not-found',headers:auth})).statusCode,404);
+  await app.close();
+ });
  it('uses a server-generated request id instead of trusting a caller header',async()=>{
   const {app}=make();
   const res=await app.inject({method:'GET',url:'/health',headers:{'x-request-id':'attacker-controlled-id'}});
