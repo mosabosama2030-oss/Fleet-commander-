@@ -62,6 +62,13 @@ describe('offer decision kernel', () => {
     assert.equal(result.metrics, null);
   });
 
+  it('rejects timestamps that are not explicit ISO-8601 values', () => {
+    const malformed = { ...offer, capturedAt: '12/04/2026 2:00 PM' };
+    const result = evaluateOffer(malformed, policy, NOW);
+    assert.equal(result.decision, 'wait');
+    assert.deepEqual(result.reasons, ['OFFER_INVALID']);
+  });
+
   it('returns WAIT for stale observations', () => {
     const oldOffer = { ...offer, capturedAt: '2026-12-04T13:00:00.000Z' };
     const result = evaluateOffer(oldOffer, policy, NOW);
@@ -121,6 +128,14 @@ describe('offer decision kernel', () => {
     const result = evaluateOffer(payout, policy, NOW);
     assert.equal(result.metrics?.platformFeeMinor, 0);
     assert.equal(result.metrics?.knownContributionMinor, 14_000);
+  });
+
+  it('fails closed if a derived monetary value exceeds the safe integer range', () => {
+    const extremePolicy = { ...policy, knownVariableCostPerKmMinor: Number.MAX_SAFE_INTEGER };
+    const result = evaluateOffer(offer, extremePolicy, NOW);
+    assert.equal(result.decision, 'wait');
+    assert.deepEqual(result.reasons, ['CALCULATION_OVERFLOW']);
+    assert.equal(result.metrics, null);
   });
 
   it('rejects a policy whose skip threshold exceeds its accept threshold', () => {
