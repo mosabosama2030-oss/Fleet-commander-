@@ -101,6 +101,10 @@ export function buildApi(options: ApiOptions): FastifyInstance {
     });
     return reply.code(201).send(shift);
   });
+  app.get('/api/shifts/:id/corrections', async (request) => {
+    const params = request.params as { id: string };
+    return service.corrections(owner, requiredString(params.id, 'shiftId'));
+  });
   app.get('/api/shifts/:id', async (request) => {
     const params = request.params as { id: string };
     return service.effectiveShift(owner, requiredString(params.id, 'shiftId'));
