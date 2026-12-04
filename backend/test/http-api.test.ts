@@ -123,6 +123,11 @@ describe('Fastify API — development single-captain boundary',()=>{
   assert.equal(shiftRead.statusCode,200);
   assert.equal(shiftRead.json().endOdometerKm,126);
 
+  const correctionsRead=await app.inject({method:'GET',url:'/api/shifts/'+shift.id+'/corrections',headers:auth});
+  assert.equal(correctionsRead.statusCode,200);
+  assert.equal(correctionsRead.json().length,2);
+  assert.ok(correctionsRead.json().every((item:any)=>item.shiftId===shift.id));
+
   const tripRead=await app.inject({method:'GET',url:'/api/trips/'+trip.id,headers:auth});
   assert.equal(tripRead.statusCode,200);
   assert.equal(tripRead.json().fare.amountMinor,13000);
@@ -133,6 +138,7 @@ describe('Fastify API — development single-captain boundary',()=>{
     ownerUserId:'other-captain',shiftId:foreignShift.id,platform:'didi',occurredAt:'2026-11-20T08:00:00Z',
     fareMinor:5000,idempotencyKey:'foreign-read-trip-0001'
   }).trip;
+  assert.equal((await app.inject({method:'GET',url:'/api/shifts/'+foreignShift.id+'/corrections',headers:auth})).statusCode,404);
   assert.equal((await app.inject({method:'GET',url:'/api/shifts/'+foreignShift.id,headers:auth})).statusCode,404);
   assert.equal((await app.inject({method:'GET',url:'/api/trips/'+foreignTrip.id,headers:auth})).statusCode,404);
   assert.equal((await app.inject({method:'GET',url:'/api/shifts/not-found',headers:auth})).statusCode,404);
