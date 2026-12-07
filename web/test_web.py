@@ -103,6 +103,14 @@ class WebPrototypeTests(unittest.TestCase):
         self.assertIn("localStorage ليس", self.assistant_js)
         self.assertIn("localStorage ليس خزنة أسرار", self.assistant_js)
 
+    def test_neural_model_scan_cancels_inflight_requests_and_prevents_overlap(self):
+        self.assertIn("async function testModel(m,k,signal)", self.assistant_js)
+        self.assertIn("signal},12000)", self.assistant_js)
+        self.assertIn("const controller=new AbortController()", self.assistant_js)
+        self.assertIn("if(controller.signal.aborted)break;", self.assistant_js)
+        self.assertIn("if(scanCtl===controller)", self.assistant_js)
+        self.assertIn("activeScan?.abort()", self.assistant_js)
+
     def test_responsive_and_reduced_motion_styles_exist(self):
         self.assertIn("@media (max-width: 760px)", self.css)
         self.assertIn("@media (max-width: 440px)", self.css)
