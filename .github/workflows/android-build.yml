@@ -1,16 +1,6 @@
 name: Android Debug Build
 
 on:
-  push:
-    branches:
-      - "agent/**"
-    paths:
-      - "web/**"
-      - "package.json"
-      - "capacitor.config.json"
-      - "scripts/**"
-      - "test/**"
-      - ".github/workflows/android-build.yml"
   pull_request:
     branches:
       - main
