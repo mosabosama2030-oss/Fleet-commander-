@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "Fleet Commander",
+    "slug": "fleet-commander-mobile",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "dark",
+    "platforms": ["android"],
+    "android": {
+      "package": "com.mosaabai.fleetcommander.mobile",
+      "permissions": ["android.permission.RECORD_AUDIO"]
+    },
+    "plugins": [
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "يستخدم Fleet Commander الميكروفون فقط عند ضغطك على زر التحدث.",
+          "speechRecognitionPermission": "يحوّل Fleet Commander كلامك إلى نص على الجهاز عندما يدعم جهازك ذلك."
+        }
+      ]
+    ]
+  }
+}
