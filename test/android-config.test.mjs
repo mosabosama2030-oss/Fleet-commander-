@@ -37,3 +37,10 @@ test("defines explicit Android preparation and build scripts", () => {
   assert.equal(typeof packageJson.scripts["android:sync"], "string");
   assert.equal(typeof packageJson.scripts["android:build:debug"], "string");
 });
+
+test("ignores local dependency, Android build, and signing outputs", () => {
+  const ignore = readFileSync(resolve(root, ".gitignore"), "utf8");
+  for (const pattern of ["node_modules/", "android/**/build/", "android/local.properties", "*.jks", "*.keystore", ".env"]) {
+    assert.ok(ignore.includes(pattern), `missing .gitignore pattern: ${pattern}`);
+  }
+});
