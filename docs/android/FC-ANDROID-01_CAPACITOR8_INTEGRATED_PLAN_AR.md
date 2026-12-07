@@ -238,3 +238,21 @@ Android device
 - لا يوجد تكامل تشغيلي مع Backend أو Auth أو قاعدة بيانات أو بيانات الرحلات. لا يحقق هذا build تعريف Integrated Release.
 
 **حالة المرحلة:** Capacitor Android debug bootstrap = FIXED_AND_TESTED على commit المذكور أعلاه. Integrated release = BLOCKED / NOT_RUN حتى إغلاق G0 وG3 وG4.
+
+## 11. إعادة التحقق على رأس PR النهائي — VERIFIED
+
+GitHub Actions PR run #47861975261 على HEAD `dc3198b755a14e751be3368a4a3c487773a32b99` اكتمل بنتيجة SUCCESS بعد ترقية upload-artifact وإضافة اختبار .gitignore:
+- الاختبارات: 6 total / 6 pass / 0 fail.
+- Android SDK setup، dependency installation، Capacitor Android project generation، وweb sync: PASS.
+- Gradle: BUILD SUCCESSFUL in 1m 5s.
+- APK existence check ورفع artifact: PASS.
+- upload-artifact v7.0.2 pinned SHA: cf430e030ddbb5b0abf93d22962f4752f3646cd9.
+- Artifact ID: 16077827868؛ SHA-256 للـZIP: 366a58dd91cde38ef24539c2d4c7579daf3cce02becd8b7a449bba13f914dade؛ retention حتى 2026-12-14T16:06:55Z.
+- تم تنزيل الـartifact وفحص ZIP دون أخطاء، ثم فحص capacitor.config.json داخل APK؛ App ID مطابق.
+- SHA-256 للـAPK من هذا التشغيل: bcd6675c2146639fc3b737706fdc01354543fabc96206ee79fcc55fa4cc14463.
+
+روابط:
+- PR run: https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/47861975261
+- Artifact: https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/47861975261/artifacts/16077827868
+
+**الحالة:** Capacitor debug bootstrap = FIXED_AND_TESTED على رأس PR الحالي. لم يُجرَ تثبيت أو تشغيل على هاتف فعلي. Integrated application = BLOCKED / NOT_RUN على G0/G3/G4.
