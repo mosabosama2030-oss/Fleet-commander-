@@ -181,3 +181,26 @@ Android device
 
 **Execution status:** PARTIAL — خطة موثقة؛ جميع بوابات البناء والتكامل والإصدار NOT_RUN.
 **Tests:** NOT_RUN — لم يُنفذ build أو test command لأن هذا التغيير لا يضيف كودًا تنفيذيًا.
+## تحديث التنفيذ — 2026-12-07
+
+### تغييرات أضيفت بعد اعتماد الخطة
+- أضيف package.json بجذر المستودع مع تثبيت مباشر لحزم Capacitor Core وAndroid وCLI على الإصدار 8.6.0.
+- أضيف capacitor.config.json بالمعرّف com.mosaabai.fleetcommander وwebDir=web؛ الواجهة الحالية static HTML وليست تطبيقًا متصلًا بخادم.
+- أضيف scripts/prepare-android.mjs لتوليد مشروع Android فقط عند غيابه، مع رفض الكتابة فوق مجلد Android غير صالح أو قائم.
+- أضيفت اختبارات Node مدمجة للتحقق من App ID، وتطابق إصدارات Capacitor، ووجود صفحة RTL وأصول الواجهة.
+- أضيف .github/workflows/android-build.yml لبناء Debug APK على GitHub-hosted runner ورفع ملف APK وpackage-lock الناتج أثناء CI كـartifact لمدة 7 أيام.
+- أزيل trigger الدفع المباشر لتجنب تشغيل نسختين متوازيتين من البناء؛ بقي PR trigger وworkflow_dispatch.
+
+### حدود هذه المرحلة
+- هذا Debug bootstrap فقط لإثبات تغليف Web في Capacitor؛ ليس إصدار Integrated ولا يثبت اتصالًا بمستخدم أو API أو قاعدة بيانات.
+- مشروع Android يُولّد مؤقتًا على runner إن لم يكن موجودًا؛ لم يُضف مجلد android/ المولّد إلى Git بعد. يلزم تثبيت المشروع native في المستودع بعد نجاح هذه المرحلة وقبل إضافة Plugins أو تخصيص Kotlin/Gradle.
+- package-lock.json لم يُضف إلى الفرع حتى الآن؛ يولده CI ويضعه في artifact ليكون قابلًا للمراجعة والترحيل إلى المستودع. تثبيت الحزم المباشر exact، لكن شجرة الاعتماديات العابرة غير مثبتة في Git قبل إدخال lockfile.
+- لم تُضف API أو مصادقة أو DB أو صلاحيات Android أو مزود LLM أو أسرار توقيع.
+
+### حالة الاختبارات
+- اختبارات Node المحلية: NOT_RUN؛ لا توجد نسخة محلية متاحة من المستودع في بيئة التنفيذ الحالية.
+- GitHub Actions push run: بدأ فعليًا على commit 4288d78a0daf5795862d22538aae35e582dba177، وكان في مرحلة إعداد Android SDK عند آخر فحص.
+- GitHub Actions pull_request run: بدأ فعليًا على الرأس نفسه، وكان في مرحلة إعداد Android SDK عند آخر فحص.
+- بناء Gradle ووجود APK ورفع artifact: NOT_RUN حتى اكتمال الخطوات؛ لا يُعلن نجاح قبل النتيجة النهائية.
+
+**الحالة الإجمالية:** PARTIAL — تم تأسيس Capacitor والإعدادات والاختبارات الأولية ومسار CI. الإصدار المتكامل ما زال BLOCKED على G0/G3/G4، وكل بوابات الاختبار النهائية لم تُغلق.
