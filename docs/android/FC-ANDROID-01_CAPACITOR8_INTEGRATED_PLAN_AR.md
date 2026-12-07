@@ -204,3 +204,37 @@ Android device
 - بناء Gradle ووجود APK ورفع artifact: NOT_RUN حتى اكتمال الخطوات؛ لا يُعلن نجاح قبل النتيجة النهائية.
 
 **الحالة الإجمالية:** PARTIAL — تم تأسيس Capacitor والإعدادات والاختبارات الأولية ومسار CI. الإصدار المتكامل ما زال BLOCKED على G0/G3/G4، وكل بوابات الاختبار النهائية لم تُغلق.
+
+## 10. نتيجة أول بناء مستضاف — VERIFIED
+
+### GitHub Actions run #47860810802
+- Commit الذي بُني: 4288d78a0daf5795862d22538aae35e582dba177.
+- النتيجة النهائية: SUCCESS.
+- Node.js 22.18.0 وJava 21 وإعداد Android SDK: نجاح.
+- npm install: نجاح.
+- npm test: 5 tests، والنتيجة 5/5 ناجحة.
+- Capacitor: إنشاء مشروع Android، ونسخ الأصول الثابتة وملف capacitor.config إلى native assets، وتحديث plugins: نجاح.
+- Gradle: BUILD SUCCESSFUL in 1m 28s، 93 actionable tasks.
+- التحقق من وجود android/app/build/outputs/apk/debug/app-debug.apk: نجاح.
+- رفع artifact: نجاح؛ Artifact ID = 16078750970؛ الاسم fleet-commander-android-debug-4288d78a0daf5795862d22538aae35e582dba177؛ SHA-256 للـZIP = 063ed7044dfe02b8340cfa290fb7edc6fd7748cda6c1cad7d810ebb671e8ac12.
+- مدة الاحتفاظ الظاهرة في GitHub: حتى 2026-12-14T16:01:37Z.
+- فحص ZIP بعد التنزيل: unzip -t دون أخطاء. حجم ملف APK المستخرج 4,130,709 bytes، وSHA-256 = 32875165c98606a60e27c279bc4329738fbeb7ef4b4e1cb44f7eaadcb5e429e8.
+- تمت قراءة assets/capacitor.config.json من APK والتحقق من appId وappName وwebDir؛ كما ظهر appId نفسه في strings للملف.
+- تشغيل PR run #47860820710 أُلغي أثناء Gradle ولم ينتج artifact؛ لا يُحسب كنجاح مستقل.
+
+روابط الأدلة:
+- Run: https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/47860810802
+- Artifact: https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/47860810802/artifacts/16078750970
+
+### تحسين CI بعد البناء الأول
+- تمت ترقية actions/upload-artifact من v4.6.2 إلى v7.0.2 المثبت على SHA كامل؛ إصدار v7 يستخدم Node 24، لإزالة تحذير Node 20 الذي ظهر في سجل البناء الأول.
+- أضيف اختبار للتحقق من قواعد .gitignore الخاصة بـnode_modules ومخرجات Android وملفات signing و.env.
+- ينتظر هذان التعديلان تشغيل PR CI على HEAD الجديد؛ لا تُنسب نتيجة run #47860810802 إلى التعديلات اللاحقة.
+
+### قيود لم تُغلق
+- package-lock.json الناتج محفوظ داخل artifact فقط ولم يُعتمد بعد كملف source في الفرع؛ لذلك لا تعتبر شجرة الاعتماديات العابرة مثبتة في Git بعد.
+- مجلد android/ أُنشئ على runner ولم يُحفظ كمصدر native دائم في المستودع. يلزم اعتماد/تثبيت مشروع Android الناتج ومراجعته قبل Plugins أو تخصيص Kotlin/Gradle.
+- APK هو Debug build فقط؛ لم يُختبر تثبيته أو تشغيله على جهاز Android فعلي ضمن هذه المهمة.
+- لا يوجد تكامل تشغيلي مع Backend أو Auth أو قاعدة بيانات أو بيانات الرحلات. لا يحقق هذا build تعريف Integrated Release.
+
+**حالة المرحلة:** Capacitor Android debug bootstrap = FIXED_AND_TESTED على commit المذكور أعلاه. Integrated release = BLOCKED / NOT_RUN حتى إغلاق G0 وG3 وG4.
