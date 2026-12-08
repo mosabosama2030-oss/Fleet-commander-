@@ -48,7 +48,9 @@ function isZeroPrice(value) {
 function isFreeTextModel(model) {
   const price = model?.pricing ?? {};
   const modalities = model?.architecture?.output_modalities ?? ["text"];
-  return isZeroPrice(price.prompt) && isZeroPrice(price.completion) && modalities.includes("text");
+  const supported = model?.supported_parameters ?? [];
+  return isZeroPrice(price.prompt) && isZeroPrice(price.completion)
+    && modalities.includes("text") && supported.includes("max_tokens");
 }
 
 async function requestJson(url, init = {}, timeoutMs = 20000) {
@@ -99,7 +101,6 @@ async function complete(model, messages, maxTokens = 180) {
       model,
       messages,
       max_tokens: maxTokens,
-      temperature: 0.2
     })
   }, 35000);
   const text = body?.choices?.[0]?.message?.content;
