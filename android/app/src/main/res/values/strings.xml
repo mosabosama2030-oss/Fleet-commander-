@@ -4,4 +4,6 @@
     <string name="title_activity_main">Fleet Commander</string>
     <string name="package_name">com.mosaabai.fleetcommander</string>
     <string name="custom_url_scheme">com.mosaabai.fleetcommander</string>
+    <string name="accessibility_service_name">Fleet Commander — قراءة عرض الرحلة</string>
+    <string name="accessibility_service_description">بموافقتك، يقرأ Fleet Commander النص الظاهر فقط من تطبيق المشاوير الذي تختاره لتحليل عرض الرحلة محلياً. لا يضغط أزراراً ولا يقبل الرحلات نيابةً عنك. يمكنك إيقاف القراءة من داخل التطبيق أو إعدادات Android.</string>
 </resources>
