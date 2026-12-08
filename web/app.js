@@ -278,9 +278,11 @@ function shiftContext() {
 function shiftNarration() {
   const s = shiftContext();
   if (!s) return "لسه ما بدأتش شيفت. لما تبدأ وتسجل الرحلات هقدر أقرألك ملخصها.";
+  const hourly = Number.isFinite(s.netPerElapsedHourEgp) ? Math.round(s.netPerElapsedHourEgp) : null;
   return "الشيفت فيه " + s.recordedTrips + " رحلة مسجلة، وسبت " + s.skippedOffers + " عروض. إجمالي الأجرة " + Math.round(s.grossEgp)
     + " جنيه. الصافي التقديري بعد المصروفات المسجلة " + Math.round(s.estimatedNetEgp)
-    + " جنيه. والمسافة المسجلة " + s.distanceKm.toFixed(1) + " كيلو. الأرقام دي للرحلات اللي سجلتها هنا بس.";
+    + " جنيه. مدة الشيفت " + formatTime(s.elapsedMinutes) + ". معدل الصافي " + (hourly === null ? "لسه مش متاح" : hourly + " جنيه في الساعة")
+    + ". والمسافة المسجلة " + s.distanceKm.toFixed(1) + " كيلو. الأرقام دي للرحلات اللي سجلتها هنا بس.";
 }
 
 async function sendChat(prompt) {
