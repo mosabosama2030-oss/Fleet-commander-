@@ -56,11 +56,10 @@ function isFreeTextModel(model) {
 
 function sanitizePrompt(value) {
   return String(value ?? "")
-    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[بريد محذوف]")
-    .replace(/(?:\\+?20|0)?1[0125][0-9]{8}\\b/g, "[هاتف محذوف]")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+[.][A-Z]{2,}/gi, "[بريد محذوف]")
+    .replace(/([+]?20|0)?1[0125][0-9]{8}/g, "[هاتف محذوف]")
     .slice(0, 1200);
 }
-
 async function requestJson(url, init = {}, timeoutMs = 20000) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
