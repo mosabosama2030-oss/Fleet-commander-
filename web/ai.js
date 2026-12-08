@@ -144,7 +144,8 @@ export async function benchmarkFreeModels(onProgress = () => {}) {
       results.push({ ...model, score: -1, status: "failed", error: error.message });
     }
   }
-  const best = results.filter((r) => r.status === "ok").sort((a, b) => b.score - a.score || a.latencyMs - b.latencyMs)[0];
+  const best = results.filter((r) => r.status === "ok" && r.score >= 4)
+    .sort((a, b) => b.score - a.score || a.latencyMs - b.latencyMs)[0];
   if (best) localStorage.setItem(SELECTED_MODEL_KEY, best.id);
   return { models: results, selected: best?.id ?? null };
 }
