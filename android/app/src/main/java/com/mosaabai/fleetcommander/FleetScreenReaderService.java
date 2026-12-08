@@ -32,6 +32,8 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -280,6 +282,23 @@ public class FleetScreenReaderService extends AccessibilityService {
         }
     }
 
+    private boolean reserveDailyAiReview() {
+        SharedPreferences preferences = prefs();
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        String savedDay = preferences.getString("ai_review_day", "");
+        int count = preferences.getInt("ai_review_count", 0);
+        if (!today.equals(savedDay)) {
+            preferences.edit()
+                .putString("ai_review_day", today)
+                .putInt("ai_review_count", 0)
+                .apply();
+            count = 0;
+        }
+        if (count >= 12) return false;
+        preferences.edit().putInt("ai_review_count", count + 1).apply();
+        return true;
+    }
+
     private void requestBackgroundAiReview(
         String fingerprint, double fare, double pickupKm, double tripKm,
         double pickupMinutes, double tripMinutes, double fuelCost,
@@ -290,6 +309,7 @@ public class FleetScreenReaderService extends AccessibilityService {
         if (fingerprint.equals(lastAiFingerprint) && now - lastAiReviewAt < 90000L) return;
         String apiKey = readOpenRouterKey();
         if (apiKey == null || apiKey.isEmpty()) return;
+        if (!reserveDailyAiReview()) return;
         lastAiFingerprint = fingerprint;
         lastAiReviewAt = now;
 
