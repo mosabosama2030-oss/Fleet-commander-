@@ -93,7 +93,7 @@ function setDecisionState(decision, word, summary, icon) {
 }
 function renderEvaluation(result) {
   currentEvaluation = result;
-  $("log-accepted").disabled = !result.ready || result.decision === "skip" || !shift || Boolean(shift.closedAt);
+  $("log-accepted").disabled = !result.ready || result.decision !== "accept" || !shift || Boolean(shift.closedAt);
   $("log-skipped").disabled = !result.ready;
   $("decision-confidence").textContent = result.ready ? (result.confidence === "high" ? "بيانات واضحة" : "تحقق من القراءة") : "بيانات ناقصة";
   if (!result.ready) {
@@ -398,7 +398,14 @@ $("read-shift").addEventListener("click", async () => {
     appendBubble(result.text, "assistant"); speakText(result.text); renderModelStatus("نموذج حي · " + result.model);
   } catch { speakText(summary); }
 });
-$("add-expense").addEventListener("click", () => $("expense-dialog").showModal());
+$("add-expense").addEventListener("click", () => {
+  if (!shift || shift.closedAt) {
+    speakText("ابدأ الشيفت الأول قبل ما تسجل مصروف.");
+    notify("لازم تبدأ شيفت مفتوح قبل تسجيل المصروف.");
+    return;
+  }
+  $("expense-dialog").showModal();
+});
 $("expense-form").addEventListener("submit", (event) => {
   event.preventDefault();
   const amount = valueOf("expense-value");
