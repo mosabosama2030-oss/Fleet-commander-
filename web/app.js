@@ -50,7 +50,8 @@ function getSettingsFromForm() {
     fuelPriceEgp: valueOf("setting-fuel-price"),
     commissionPercent: valueOf("setting-commission"),
     wearCostPerKmEgp: valueOf("setting-wear") ?? 0,
-    targetHourlyNetEgp: valueOf("setting-target")
+    targetHourlyNetEgp: valueOf("setting-target"),
+    voiceEnabled: $("voice-auto")?.checked !== false
   };
 }
 function fillSettings() {
@@ -59,6 +60,7 @@ function fillSettings() {
   $("setting-commission").value = settings.commissionPercent ?? "";
   $("setting-wear").value = settings.wearCostPerKmEgp ?? "0";
   $("setting-target").value = settings.targetHourlyNetEgp ?? "";
+  $("voice-auto").checked = settings.voiceEnabled !== false;
 }
 function getOfferFromForm() {
   return {
@@ -94,6 +96,7 @@ function setDecisionState(decision, word, summary, icon) {
 function renderEvaluation(result) {
   currentEvaluation = result;
   $("log-accepted").disabled = !result.ready || result.decision !== "accept" || !shift || Boolean(shift.closedAt);
+  $("deep-analysis").disabled = !result.ready;
   $("log-skipped").disabled = !result.ready;
   $("decision-confidence").textContent = result.ready ? (result.confidence === "high" ? "بيانات واضحة" : "تحقق من القراءة") : "بيانات ناقصة";
   if (!result.ready) {
@@ -310,6 +313,22 @@ async function getScreenStatus() {
     return null;
   }
 }
+async function syncNativeOperatingSettings() {
+  const plugin = native();
+  if (!plugin?.saveOperatingSettings) return;
+  try {
+    await plugin.saveOperatingSettings({
+      kmPerLiter: settings.kmPerLiter,
+      fuelPriceEgp: settings.fuelPriceEgp,
+      commissionPercent: settings.commissionPercent,
+      wearCostPerKmEgp: settings.wearCostPerKmEgp,
+      targetHourlyNetEgp: settings.targetHourlyNetEgp,
+      voiceEnabled: settings.voiceEnabled !== false
+    });
+  } catch {
+    $("reader-help").textContent = "تعذر مزامنة إعدادات الحساب الصوتي. أعد حفظ الإعدادات.";
+  }
+}
 async function openAccessibility() {
   const plugin = native();
   if (!plugin?.openAccessibilitySettings) {
@@ -336,6 +355,10 @@ async function toggleScreenReader() {
   if (!plugin?.setCaptureEnabled) return;
   const status = await getScreenStatus();
   const enabled = !status?.captureEnabled;
+  if (enabled) {
+    settings = getSettingsFromForm();
+    await syncNativeOperatingSettings();
+  }
   await plugin.setCaptureEnabled({ enabled });
   await getScreenStatus();
   if (enabled && !pollHandle) pollHandle = window.setInterval(pollScreenText, 1600);
@@ -359,7 +382,7 @@ async function pollScreenText() {
     currentOffer = parsed;
     fillOffer(parsed);
     $("capture-time").textContent = "آخر قراءة محلية: " + new Date().toLocaleTimeString("ar-EG") + " · راجع الحقول قبل القرار.";
-    evaluateCurrentOffer(true);
+    evaluateCurrentOffer(false);
   } catch {
     // A stale accessibility event must not interrupt the shift.
   }
@@ -368,6 +391,33 @@ async function pollScreenText() {
 $("start-shift").addEventListener("click", startShift);
 $("end-shift").addEventListener("click", endShift);
 $("evaluate-offer").addEventListener("click", () => evaluateCurrentOffer(true));
+$("deep-analysis").addEventListener("click", async () => {
+  if (!currentEvaluation?.ready) return;
+  $("deep-analysis").disabled = true;
+  $("deep-analysis").textContent = "دلتا بتراجع العرض...";
+  try {
+    const result = await askCaptain({
+      prompt: "اعمل مراجعة ثانية مستقلة للعرض: قيّم نسبة وقت الوصول إلى الرحلة، صافي الساعة مقارنة بالهدف، ومخاطر الرجوع بدون راكب أو الزحمة أو رسوم الطريق. لا تخترع معلومات عن الوجهة أو المرور؛ اذكر بوضوح ما لا نعرفه. لا تغيّر الحسابات الحتمية ولا تحول التوصية إلى أمر تنفيذ. اختم برأي مختصر وأهم سؤال ناقص.",
+      shiftSummary: shiftContext(),
+      offer: offerContext(currentOffer),
+      evaluation: {
+        decision: currentEvaluation.decision, netEgp: currentEvaluation.netEgp,
+        hourlyNetEgp: currentEvaluation.hourlyNetEgp, fuelCostEgp: currentEvaluation.fuelCostEgp,
+        totalKm: currentEvaluation.totalKm, totalMinutes: currentEvaluation.totalMinutes,
+        targetHourlyNetEgp: currentEvaluation.targetHourlyNetEgp
+      }
+    });
+    appendBubble("مراجعة دلتا العميقة: " + result.text, "assistant");
+    speakText(result.text);
+    renderModelStatus("نموذج حي · " + result.model);
+  } catch (error) {
+    appendBubble("التحليل العميق غير متاح: " + error.message, "assistant");
+    speakText("النموذج مش متاح دلوقتي. اعتمد على الحسابات الظاهرة أو جرّب بعدين.");
+  } finally {
+    $("deep-analysis").disabled = !currentEvaluation?.ready;
+    $("deep-analysis").textContent = "تحليل عميق بالنموذج الحي";
+  }
+});
 $("log-accepted").addEventListener("click", logAccepted);
 $("log-skipped").addEventListener("click", logSkipped);
 $("clear-offer").addEventListener("click", () => {
@@ -384,6 +434,7 @@ $("parse-screen-text").addEventListener("click", () => {
 $("save-settings").addEventListener("click", () => {
   settings = getSettingsFromForm();
   saveJson(SETTINGS_KEY, settings);
+  syncNativeOperatingSettings();
   notify("إعدادات الربحية اتحفظت على الجهاز.");
   if (valueOf("fare") !== null) evaluateCurrentOffer(false);
 });
@@ -499,6 +550,7 @@ $("delete-model-key").addEventListener("click", async () => {
 fillSettings();
 renderShift();
 renderEvaluation({ ready:false, decision:"wait", missing:["عرض الرحلة","إعدادات العربية"], reasons:["في انتظار بيانات العرض وإعداد تكلفة التشغيل."] });
+syncNativeOperatingSettings();
 getScreenStatus().then((status) => {
   if (status?.captureEnabled && !pollHandle) pollHandle = window.setInterval(pollScreenText, 1600);
 });
