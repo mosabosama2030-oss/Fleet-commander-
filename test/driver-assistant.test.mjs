@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { evaluateOffer, normalizeDigits, parseOfferText, summarizeShift } from "../web/engine.js";
+
+test("normalizes Arabic and Persian numerals", () => {
+  assert.equal(normalizeDigits("١٢٣٫٥"), "123.5");
+  assert.equal(normalizeDigits("۱۲۳"), "123");
+});
+
+test("extracts fare, two distances, and two durations from offer text", () => {
+  const parsed = parseOfferText("الأجرة ١٦٠ جنيه - الوصول ٣ كم ٧ دقائق - الرحلة ٢٣ كم ٣٧ دقيقة");
+  assert.equal(parsed.fareEgp, 160);
+  assert.equal(parsed.pickupKm, 3);
+  assert.equal(parsed.tripKm, 23);
+  assert.equal(parsed.pickupMinutes, 7);
+  assert.equal(parsed.tripMinutes, 37);
+});
+
+test("does not recommend a trip when core operating costs are missing", () => {
+  const result = evaluateOffer({ fareEgp: 160, tripKm: 23, tripMinutes: 37 }, {});
+  assert.equal(result.ready, false);
+  assert.equal(result.decision, "wait");
+  assert.ok(result.missing.includes("سعر لتر البنزين"));
+});
+
+test("calculates net earnings and hourly net deterministically", () => {
+  const result = evaluateOffer(
+    { fareEgp: 200, pickupKm: 2, tripKm: 18, pickupMinutes: 5, tripMinutes: 35 },
+    { kmPerLiter: 10, fuelPriceEgp: 17, commissionPercent: 20, wearCostPerKmEgp: 1, targetHourlyNetEgp: 150 }
+  );
+  assert.equal(result.ready, true);
+  assert.equal(result.fuelCostEgp, 34);
+  assert.equal(result.commissionCostEgp, 40);
+  assert.equal(result.wearCostEgp, 20);
+  assert.equal(result.netEgp, 106);
+  assert.equal(result.hourlyNetEgp, 159);
+  assert.equal(result.decision, "accept");
+});
+
+test("rejects invalid percentage and keeps negative-profit offers out", () => {
+  const bad = evaluateOffer({ fareEgp: 100, tripKm: 20, tripMinutes: 30 }, {
+    kmPerLiter: 10, fuelPriceEgp: 20, commissionPercent: 120, targetHourlyNetEgp: 100
+  });
+  assert.equal(bad.ready, false);
+  const loss = evaluateOffer({ fareEgp: 20, tripKm: 20, tripMinutes: 30 }, {
+    kmPerLiter: 10, fuelPriceEgp: 20, commissionPercent: 0, targetHourlyNetEgp: 100
+  });
+  assert.equal(loss.decision, "skip");
+  assert.ok(loss.netEgp < 0);
+});
+
+test("summarizes the current shift from recorded trips only", () => {
+  const result = summarizeShift({
+    trips: [{ fareEgp: 100, netEgp: 60, totalKm: 10, totalMinutes: 30 }],
+    expensesEgp: 10
+  });
+  assert.equal(result.trips, 1);
+  assert.equal(result.grossEgp, 100);
+  assert.equal(result.estimatedNetEgp, 50);
+  assert.equal(result.distanceKm, 10);
+});
