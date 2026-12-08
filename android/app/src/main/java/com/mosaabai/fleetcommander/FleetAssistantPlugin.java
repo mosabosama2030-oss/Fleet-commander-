@@ -248,7 +248,7 @@ public class FleetAssistantPlugin extends Plugin {
     }
 
     @ActivityCallback
-    private void voiceRecognitionResult(PluginCall call, ActivityResult activityResult) {
+    public void voiceRecognitionResult(PluginCall call, ActivityResult activityResult) {
         if (call == null) return;
         if (activityResult == null || activityResult.getResultCode() != Activity.RESULT_OK) {
             call.reject("تم إلغاء الاستماع أو مفيش كلام واضح.");
