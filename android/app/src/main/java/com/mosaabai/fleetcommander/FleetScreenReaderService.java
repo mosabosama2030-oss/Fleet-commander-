@@ -81,10 +81,8 @@ public class FleetScreenReaderService extends AccessibilityService {
             visited++;
             try {
                 if (node.isVisibleToUser() && !node.isPassword() && !node.isEditable()) {
-                    CharSequence text = node.getText();
-                    CharSequence description = node.getContentDescription();
-                    appendUnique(output, seen, text);
-                    appendUnique(output, seen, description);
+                    appendUnique(output, seen, node.getText());
+                    appendUnique(output, seen, node.getContentDescription());
                 }
                 for (int i = 0; i < node.getChildCount() && visited + queue.size() < 90; i++) {
                     AccessibilityNodeInfo child = node.getChild(i);
@@ -139,7 +137,7 @@ public class FleetScreenReaderService extends AccessibilityService {
 
     private Double findFare(String text) {
         Pattern pattern = Pattern.compile(
-            "(?:جنيه(?:اً)?|ج\\\\.م|EGP|LE)\\\\s*([0-9]+(?:[.,][0-9]+)?)|([0-9]+(?:[.,][0-9]+)?)\\\\s*(?:جنيه|ج\\\\.م|EGP|LE)",
+            "(?:جنيه(?:اً)?|ج\\.م|EGP|LE)\\s*([0-9]+(?:[.,][0-9]+)?)|([0-9]+(?:[.,][0-9]+)?)\\s*(?:جنيه|ج\\.م|EGP|LE)",
             Pattern.CASE_INSENSITIVE
         );
         Matcher matcher = pattern.matcher(text);
@@ -168,10 +166,10 @@ public class FleetScreenReaderService extends AccessibilityService {
         String text = normalizeDigits(rawSnapshot);
         Double fare = findFare(text);
         List<Double> distances = findNumbers(
-            Pattern.compile("([0-9]+(?:[.,][0-9]+)?)\\\\s*(?:كم|كلم|كيلومتر(?:ات)?|km)", Pattern.CASE_INSENSITIVE), text
+            Pattern.compile("([0-9]+(?:[.,][0-9]+)?)\\s*(?:كم|كلم|كيلومتر(?:ات)?|km)", Pattern.CASE_INSENSITIVE), text
         );
         List<Double> durations = findNumbers(
-            Pattern.compile("([0-9]+(?:[.,][0-9]+)?)\\\\s*(?:دقيقة|دقايق|min|mins|minutes)", Pattern.CASE_INSENSITIVE), text
+            Pattern.compile("([0-9]+(?:[.,][0-9]+)?)\\s*(?:دقيقة|دقايق|min|mins|minutes)", Pattern.CASE_INSENSITIVE), text
         );
         if (fare == null || distances.isEmpty() || durations.isEmpty()) return;
 
