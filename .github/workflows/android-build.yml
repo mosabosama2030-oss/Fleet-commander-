@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - agent/CHATGPT-1/FC-ANDROID-01
     paths:
       - "web/**"
       - "package.json"
@@ -117,11 +118,11 @@ jobs:
           retention-days: 7
 
       - name: Commit native Android source and npm lockfile to the approved PR branch
-        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'agent/CHATGPT-1/FC-ANDROID-01' && github.actor == 'mosabosama2030-oss'
+        if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'agent/CHATGPT-1/FC-ANDROID-01' && github.actor == 'mosabosama2030-oss') || (github.event_name == 'push' && github.ref == 'refs/heads/agent/CHATGPT-1/FC-ANDROID-01')
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-          TARGET_BRANCH: ${{ github.event.pull_request.head.ref }}
+          TARGET_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
