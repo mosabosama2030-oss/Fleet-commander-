@@ -11,7 +11,6 @@ import android.security.keystore.KeyGenParameterSpec;
 import android.security.keystore.KeyProperties;
 import android.text.TextUtils;
 
-import androidx.annotation.NonNull;
 
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
@@ -22,7 +21,6 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import java.nio.ByteBuffer;
 import java.security.Key;
 import java.security.KeyStore;
-import java.util.Base64;
 import java.util.Locale;
 
 import javax.crypto.Cipher;
