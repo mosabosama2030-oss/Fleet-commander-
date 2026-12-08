@@ -63,9 +63,11 @@ test("rejects invalid percentage and keeps negative-profit offers out", () => {
 test("summarizes the current shift from recorded trips only", () => {
   const result = summarizeShift({
     trips: [{ fareEgp: 100, netEgp: 60, totalKm: 10, totalMinutes: 30 }],
+    skippedOffers: [{ fareEgp: 80 }],
     expensesEgp: 10
   });
   assert.equal(result.trips, 1);
+  assert.equal(result.skippedOffers, 1);
   assert.equal(result.grossEgp, 100);
   assert.equal(result.estimatedNetEgp, 50);
   assert.equal(result.distanceKm, 10);
@@ -100,6 +102,8 @@ test("background AI review sends numeric trip facts only through the free router
   assert.match(source, /facts\.put\("deterministic_decision", decision\)/);
   assert.doesNotMatch(source, /facts\.put\("(?:screen|raw|snapshot|package|location)/i);
   assert.match(source, /readOpenRouterKey\(\)/);
+  assert.match(source, /count >= 12/);
+  assert.match(source, /request\.put\("model", "openrouter\/free"\)/);
 });
 
 test("screen reader is opt-in, app-scoped and cannot click external UI", () => {
