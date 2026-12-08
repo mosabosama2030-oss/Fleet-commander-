@@ -49,8 +49,16 @@ function isFreeTextModel(model) {
   const price = model?.pricing ?? {};
   const modalities = model?.architecture?.output_modalities ?? ["text"];
   const supported = model?.supported_parameters ?? [];
-  return isZeroPrice(price.prompt) && isZeroPrice(price.completion)
+  return String(model?.id ?? "").endsWith(":free")
+    && isZeroPrice(price.prompt) && isZeroPrice(price.completion)
     && modalities.includes("text") && supported.includes("max_tokens");
+}
+
+function sanitizePrompt(value) {
+  return String(value ?? "")
+    .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}/gi, "[بريد محذوف]")
+    .replace(/(?:\\+?20|0)?1[0125][0-9]{8}\\b/g, "[هاتف محذوف]")
+    .slice(0, 1200);
 }
 
 async function requestJson(url, init = {}, timeoutMs = 20000) {
@@ -165,7 +173,7 @@ export async function askCaptain({ prompt, shiftSummary, offer, evaluation }) {
   ].join(" ");
   const messages = [
     { role: "system", content: system },
-    { role: "user", content: "سياق الوردية والعرض الحالي بصيغة JSON: " + JSON.stringify(context) + "\\nطلب الكابتن: " + String(prompt).slice(0, 1200) }
+    { role: "user", content: "سياق الوردية والعرض الحالي بصيغة JSON: " + JSON.stringify(context) + "\\nطلب الكابتن: " + sanitizePrompt(prompt) }
   ];
   try {
     return await complete(model, messages, 260);
