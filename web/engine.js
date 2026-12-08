@@ -71,10 +71,18 @@ export function evaluateOffer(offer, settings) {
   if (netEgp > 0 && hourlyNetEgp >= target) decision = "accept";
   else if (netEgp > 0 && hourlyNetEgp >= target * 0.8) decision = "wait";
 
+  const stressFuelCost = fuelCost * 1.10;
+  const stressMinutes = totalMinutes * 1.15;
+  const stressNetEgp = fare - commissionCost - stressFuelCost - wearCost;
+  const stressHourlyNetEgp = (stressNetEgp / stressMinutes) * 60;
+  const targetCoveragePercent = (hourlyNetEgp / target) * 100;
+  const stressCoveragePercent = (stressHourlyNetEgp / target) * 100;
+  const resilience = stressCoveragePercent >= 100 ? "قوي" : stressCoveragePercent >= 80 ? "متوسط" : "حساس للظروف";
   const reasons = [
     "الوقت المحسوب يشمل الوصول للراكب والرحلة نفسها.",
     "وقود تقديري " + fuelCost.toFixed(1) + " جنيه وعمولة " + commissionCost.toFixed(1) + " جنيه.",
-    "صافي تقديري " + netEgp.toFixed(1) + " جنيه خلال " + totalMinutes.toFixed(0) + " دقيقة."
+    "صافي تقديري " + netEgp.toFixed(1) + " جنيه خلال " + totalMinutes.toFixed(0) + " دقيقة.",
+    "اختبار تحمّل افتراضي: الوقود +10% والوقت +15% يجعل صافي الساعة " + stressHourlyNetEgp.toFixed(1) + " جنيه (" + resilience + ")."
   ];
   if (decision === "accept") reasons.unshift("العرض يحقق هدف صافي الربح بالساعة المحدد.");
   if (decision === "wait") reasons.unshift("العرض قريب من الهدف لكنه أقل منه؛ راجع احتمالات الزحمة والرجوع فاضي.");
@@ -82,7 +90,8 @@ export function evaluateOffer(offer, settings) {
 
   return { decision, ready: true, fareEgp: fare, totalKm, totalMinutes,
     fuelCostEgp: fuelCost, commissionCostEgp: commissionCost, wearCostEgp: wearCost,
-    netEgp, hourlyNetEgp, targetHourlyNetEgp: target, reasons,
+    netEgp, hourlyNetEgp, targetHourlyNetEgp: target, stressNetEgp, stressHourlyNetEgp,
+    targetCoveragePercent, stressCoveragePercent, resilience, reasons,
     confidence: offer.confidence !== undefined && offer.confidence < 1 ? "medium" : "high" };
 }
 
