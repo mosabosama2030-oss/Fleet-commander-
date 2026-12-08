@@ -95,10 +95,11 @@ function setDecisionState(decision, word, summary, icon) {
 }
 function renderEvaluation(result) {
   currentEvaluation = result;
-  $("log-accepted").disabled = !result.ready || result.decision !== "accept" || !shift || Boolean(shift.closedAt);
+  $("log-accepted").disabled = !result.ready || result.confidence !== "high" || result.decision !== "accept" || !shift || Boolean(shift.closedAt);
   $("deep-analysis").disabled = !result.ready;
   $("log-skipped").disabled = !result.ready;
-  $("decision-confidence").textContent = result.ready ? (result.confidence === "high" ? "بيانات واضحة" : "تحقق من القراءة") : "بيانات ناقصة";
+  $("decision-confidence").textContent = result.ready ? (result.confidence === "high" ? "بيانات مؤكدة" : "راجع وأكد الأرقام") : "بيانات ناقصة";
+  $("confirm-offer").disabled = !(result.ready && result.confidence !== "high");
   if (!result.ready) {
     setDecisionState("wait", "استنى", "مش هقدر أديك حكم مالي قبل ما نكمل: " + result.missing.join("، "), "…");
     $("result-net").textContent = "—";
@@ -396,6 +397,12 @@ async function pollScreenText() {
 $("start-shift").addEventListener("click", startShift);
 $("end-shift").addEventListener("click", endShift);
 $("evaluate-offer").addEventListener("click", () => evaluateCurrentOffer(true));
+$("confirm-offer").addEventListener("click", () => {
+  currentOffer = { ...getOfferFromForm(), source: "manual_confirmed", confidence: 1 };
+  $("capture-time").textContent = "تم تأكيد بيانات العرض يدويًا. القرار مبني على الأرقام الظاهرة.";
+  $("confirm-offer").disabled = true;
+  evaluateCurrentOffer(false);
+});
 $("deep-analysis").addEventListener("click", async () => {
   if (!currentEvaluation?.ready) return;
   $("deep-analysis").disabled = true;
@@ -427,6 +434,7 @@ $("log-accepted").addEventListener("click", logAccepted);
 $("log-skipped").addEventListener("click", logSkipped);
 $("clear-offer").addEventListener("click", () => {
   currentOffer = emptyOffer(); currentEvaluation = null; fillOffer(currentOffer);
+  $("confirm-offer").disabled = true;
   $("screen-text").value = ""; $("capture-time").textContent = "تم مسح العرض الحالي.";
   renderEvaluation({ ready:false, decision:"wait", missing:["عرض الرحلة"], reasons:["في انتظار العرض التالي."] });
 });
