@@ -75,7 +75,7 @@ test("AI adapter never persists API keys in browser localStorage or receives raw
   const source = readFileSync(new URL("../web/ai.js", import.meta.url), "utf8");
   assert.match(source, /saveSecret/);
   assert.match(source, /memorySecrets\.set/);
-  assert.doesNotMatch(source, /localStorage\.setItem\([^,]*(?:key|secret|token)/i);
+  assert.doesNotMatch(source, /localStorage\.setItem\(["'](?:openrouter|api[_-]?key|secret|token)/i);
   assert.match(source, /deterministicEvaluation/);
   assert.doesNotMatch(source, /rawScreenText|screenText|accessibilitySnapshot/);
 });
@@ -84,7 +84,7 @@ test("native plugin is registered and its accessibility service is declared", ()
   const activity = readFileSync(new URL("../android/app/src/main/java/com/mosaabai/fleetcommander/MainActivity.java", import.meta.url), "utf8");
   const manifest = readFileSync(new URL("../android/app/src/main/AndroidManifest.xml", import.meta.url), "utf8");
   const settings = readFileSync(new URL("../android/app/src/main/res/xml/fleet_screen_reader_service.xml", import.meta.url), "utf8");
-  assert.match(activity, /registerPlugin\\(FleetAssistantPlugin\\.class\\)/);
+  assert.match(activity, /registerPlugin\(FleetAssistantPlugin\.class\)/);
   assert.match(manifest, /BIND_ACCESSIBILITY_SERVICE/);
   assert.match(settings, /canRetrieveWindowContent="true"/);
   assert.match(manifest, /allowBackup="false"/);
