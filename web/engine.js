@@ -23,8 +23,10 @@ export function parseOfferText(rawText) {
   const pickupMinutes = durations.length >= 2 ? durations[0] : 0;
   const tripMinutes = durations.length >= 2 ? durations[1] : (durations[0] ?? null);
   const detected = [fare, tripKm, tripMinutes].filter((v) => v !== null).length;
+  const completeRouteFields = distances.length >= 2 && durations.length >= 2;
   return { fareEgp: Number.isFinite(fare) ? fare : null, pickupKm, tripKm, pickupMinutes, tripMinutes,
-    source: "accessibility_text", rawTextLength: text.length, confidence: detected / 3 };
+    source: "accessibility_text", rawTextLength: text.length,
+    confidence: detected === 3 && completeRouteFields ? 1 : 0.5 };
 }
 
 function finitePositive(value) {
