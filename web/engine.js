@@ -17,7 +17,7 @@ export function parseOfferText(rawText) {
   const fareRaw = fareMatch ? (fareMatch[1] || fareMatch[2]) : null;
   const fare = fareRaw === null ? null : Number(fareRaw.replace(/,/g, ""));
   const distances = numberList(/([0-9]+(?:[.,][0-9]+)?)\s*(?:كم|كلم|كيلومتر(?:ات)?|km)/gi, text);
-  const durations = numberList(/([0-9]+(?:[.,][0-9]+)?)\s*(?:دقيقة|دقايق|min|mins|minutes)/gi, text);
+  const durations = numberList(/([0-9]+(?:[.,][0-9]+)?)\s*(?:دقيقة|دقائق|دقايق|min|mins|minutes)/gi, text);
   const pickupKm = distances.length >= 2 ? distances[0] : 0;
   const tripKm = distances.length >= 2 ? distances[1] : (distances[0] ?? null);
   const pickupMinutes = durations.length >= 2 ? durations[0] : 0;
