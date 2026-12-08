@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { evaluateOffer, normalizeDigits, parseOfferText, summarizeShift } from "../web/engine.js";
+import { buildShiftGuidance, evaluateOffer, normalizeDigits, parseOfferText, summarizeShift } from "../web/engine.js";
 
 test("normalizes Arabic and Persian numerals", () => {
   assert.equal(normalizeDigits("١٢٣٫٥"), "123.5");
@@ -114,4 +114,47 @@ test("screen reader is opt-in, app-scoped and cannot click external UI", () => {
   assert.match(source, /analyzeAndSpeak\(snapshot, preferences\)/);
   assert.match(source, /TextToSpeech\.QUEUE_FLUSH/);
   assert.doesNotMatch(source, /performAction|ACTION_CLICK|screencap/i);
+});
+
+
+test("closed shift duration stops at its recorded closing time", () => {
+  const result = summarizeShift({
+    startedAt: "2026-12-08T10:00:00.000Z",
+    closedAt: "2026-12-08T11:15:00.000Z",
+    trips: [],
+    expensesEgp: 0
+  }, Date.parse("2026-12-08T15:00:00.000Z"));
+  assert.equal(result.elapsedMinutes, 75);
+});
+
+test("proactive offer guidance preserves deterministic decision and known omissions", () => {
+  const result = buildShiftGuidance(
+    { startedAt: "2026-12-08T10:00:00.000Z", trips: [], skippedOffers: [], expensesEgp: 0 },
+    { kmPerLiter: 10, fuelPriceEgp: 20, commissionPercent: 20, targetHourlyNetEgp: 150 },
+    { ready: true, confidence: "high", decision: "skip", netEgp: 88, hourlyNetEgp: 88 },
+    Date.parse("2026-12-08T11:00:00.000Z")
+  );
+  assert.match(result.title, /مش مناسب/);
+  assert.ok(result.items.some((item) => item.includes("سيب العرض")));
+  assert.ok(result.items.some((item) => item.includes("الرجوع بدون راكب")));
+});
+
+test("proactive shift guidance does not infer live demand from a small personal sample", () => {
+  const result = buildShiftGuidance(
+    { startedAt: "2026-12-08T10:00:00.000Z", trips: [{ fareEgp: 100, netEgp: 60, totalKm: 10, totalMinutes: 30 }], skippedOffers: [], expensesEgp: 0 },
+    { kmPerLiter: 10, fuelPriceEgp: 20, commissionPercent: 20, targetHourlyNetEgp: 150 },
+    null,
+    Date.parse("2026-12-08T10:45:00.000Z")
+  );
+  assert.ok(result.items.some((item) => item.includes("العينة صغيرة")));
+  assert.ok(!result.items.some((item) => /الطلب عالي|المنطقة زحمة|فيه طلب دلوقتي/.test(item)));
+});
+
+test("Android plugin exposes Egyptian Arabic system speech recognition", () => {
+  const native = readFileSync(new URL("../android/app/src/main/java/com/mosaabai/fleetcommander/FleetAssistantPlugin.java", import.meta.url), "utf8");
+  assert.match(native, /startVoiceRecognition/);
+  assert.match(native, /RecognizerIntent\.EXTRA_LANGUAGE/);
+  assert.match(native, /"ar-EG"/);
+  assert.match(native, /@ActivityCallback/);
+  assert.match(native, /startActivityForResult\(call, intent, "voiceRecognitionResult"\)/);
 });
