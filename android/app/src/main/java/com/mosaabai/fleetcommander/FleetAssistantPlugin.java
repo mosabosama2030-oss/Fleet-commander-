@@ -1,6 +1,6 @@
 package com.mosaabai.fleetcommander;
 
-import android.accessibilityservice.AccessibilityServiceInfo;
+import android.util.Base64;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -156,7 +156,7 @@ public class FleetAssistantPlugin extends Plugin {
             ByteBuffer buffer = ByteBuffer.allocate(cipher.getIV().length + encrypted.length);
             buffer.put(cipher.getIV());
             buffer.put(encrypted);
-            String encoded = Base64.getEncoder().encodeToString(buffer.array());
+            String encoded = Base64.encodeToString(buffer.array(), Base64.NO_WRAP);
             getContext().getSharedPreferences(VAULT_PREFS, Context.MODE_PRIVATE)
                 .edit().putString(SECRET_PREFIX + key, encoded).apply();
             call.resolve();
@@ -181,7 +181,7 @@ public class FleetAssistantPlugin extends Plugin {
                 call.resolve(result);
                 return;
             }
-            byte[] packed = Base64.getDecoder().decode(encoded);
+            byte[] packed = Base64.decode(encoded, Base64.NO_WRAP);
             ByteBuffer buffer = ByteBuffer.wrap(packed);
             byte[] iv = new byte[12];
             buffer.get(iv);
