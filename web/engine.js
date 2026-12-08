@@ -96,6 +96,7 @@ export function summarizeShift(shift) {
   const startedAt = shift?.startedAt ? new Date(shift.startedAt) : null;
   const elapsedMinutes = startedAt && Number.isFinite(startedAt.getTime())
     ? Math.max(0, (Date.now() - startedAt.getTime()) / 60000) : 0;
-  return { trips: trips.length, grossEgp, estimatedNetEgp: estimatedNetEgp - expensesEgp,
+  return { trips: trips.length, skippedOffers: Array.isArray(shift?.skippedOffers) ? shift.skippedOffers.length : 0,
+    grossEgp, estimatedNetEgp: estimatedNetEgp - expensesEgp,
     distanceKm, tripMinutes: minutes, expensesEgp, elapsedMinutes };
 }
