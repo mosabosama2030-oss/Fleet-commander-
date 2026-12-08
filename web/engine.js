@@ -42,13 +42,15 @@ export function evaluateOffer(offer, settings) {
     ["هدف صافي الربح بالساعة", settings.targetHourlyNetEgp]
   ];
   const missing = required.filter((entry) => !finitePositive(entry[1])).map((entry) => entry[0]);
-  const commission = Number(settings.commissionPercent ?? 0);
+  const commissionWasEntered = settings.commissionPercent !== null && settings.commissionPercent !== undefined && settings.commissionPercent !== "";
+  const commission = Number(settings.commissionPercent);
   const wearPerKm = Number(settings.wearCostPerKmEgp ?? 0);
+  if (!commissionWasEntered) missing.push("عمولة المنصة — اكتب النسبة أو 0 صراحةً");
   const pickupKm = Math.max(0, Number(offer.pickupKm ?? 0));
   const pickupMinutes = Math.max(0, Number(offer.pickupMinutes ?? 0));
   const tripKm = Number(offer.tripKm);
   const tripMinutes = Number(offer.tripMinutes);
-  if (!Number.isFinite(commission) || commission < 0 || commission > 100) missing.push("عمولة المنصة بين 0 و100%");
+  if (commissionWasEntered && (!Number.isFinite(commission) || commission < 0 || commission > 100)) missing.push("عمولة المنصة بين 0 و100%");
   if (!Number.isFinite(wearPerKm) || wearPerKm < 0) missing.push("تكلفة استهلاك العربية لكل كم");
   if (missing.length) return { decision: "wait", ready: false, missing, reasons: ["لازم نكمل البيانات قبل توصية ربح موثوقة."], confidence: "low" };
 
