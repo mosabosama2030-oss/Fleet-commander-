@@ -13,6 +13,7 @@ let currentOffer = emptyOffer();
 let currentEvaluation = null;
 let currentOfferLogged = false;
 let currentOfferSkipped = false;
+let currentOfferSignature = "";
 let lastCapture = "";
 let pollHandle = null;
 let chatBusy = false;
@@ -96,9 +97,13 @@ function setDecisionState(decision, word, summary, icon) {
   $("decision-icon").textContent = icon;
 }
 function invalidateCurrentEvaluation() {
+  const signature = offerSignature(getOfferFromForm());
+  if (signature !== currentOfferSignature) {
+    currentOfferLogged = false;
+    currentOfferSkipped = false;
+    currentOfferSignature = signature;
+  }
   currentEvaluation = null;
-  currentOfferLogged = false;
-  currentOfferSkipped = false;
   $("log-accepted").disabled = true;
   $("log-skipped").disabled = true;
   $("deep-analysis").disabled = true;
@@ -113,6 +118,12 @@ function invalidateCurrentEvaluation() {
   $("result-fuel").textContent = "—";
   $("result-distance").textContent = "—";
   $("decision-reasons").replaceChildren(makeReason("التوصية السابقة اتلغت لأن البيانات اتعدلت."));
+}
+function offerSignature(offer) {
+  return [
+    offer?.fareEgp, offer?.pickupKm, offer?.tripKm,
+    offer?.pickupMinutes, offer?.tripMinutes
+  ].map((value) => value === null || value === undefined ? "" : String(value)).join("|");
 }
 function renderEvaluation(result) {
   currentEvaluation = result;
@@ -150,6 +161,12 @@ function makeReason(text) {
 }
 function evaluateCurrentOffer(speak = true) {
   currentOffer = getOfferFromForm();
+  const signature = offerSignature(currentOffer);
+  if (signature !== currentOfferSignature) {
+    currentOfferLogged = false;
+    currentOfferSkipped = false;
+    currentOfferSignature = signature;
+  }
   settings = getSettingsFromForm();
   const result = evaluateOffer(currentOffer, settings);
   renderEvaluation(result);
@@ -424,8 +441,6 @@ async function pollScreenText() {
     const parsed = parseOfferText(text);
     if (parsed.fareEgp === null && parsed.tripKm === null && parsed.tripMinutes === null) return;
     currentOffer = parsed;
-    currentOfferLogged = false;
-    currentOfferSkipped = false;
     fillOffer(parsed);
     $("capture-time").textContent = "آخر قراءة محلية: " + new Date().toLocaleTimeString("ar-EG") + " · راجع الحقول قبل القرار.";
     evaluateCurrentOffer(false);
@@ -439,8 +454,6 @@ $("end-shift").addEventListener("click", endShift);
 $("evaluate-offer").addEventListener("click", () => evaluateCurrentOffer(true));
 $("confirm-offer").addEventListener("click", () => {
   currentOffer = { ...getOfferFromForm(), source: "manual_confirmed", confidence: 1 };
-  currentOfferLogged = false;
-  currentOfferSkipped = false;
   $("capture-time").textContent = "تم تأكيد بيانات العرض يدويًا. القرار مبني على الأرقام الظاهرة.";
   $("confirm-offer").disabled = true;
   evaluateCurrentOffer(false);
@@ -476,7 +489,7 @@ $("log-accepted").addEventListener("click", logAccepted);
 $("log-skipped").addEventListener("click", logSkipped);
 $("clear-offer").addEventListener("click", () => {
   currentOffer = emptyOffer(); currentEvaluation = null;
-  currentOfferLogged = false; currentOfferSkipped = false;
+  currentOfferLogged = false; currentOfferSkipped = false; currentOfferSignature = "";
   fillOffer(currentOffer);
   $("confirm-offer").disabled = true;
   $("screen-text").value = ""; $("capture-time").textContent = "تم مسح العرض الحالي.";
@@ -484,8 +497,6 @@ $("clear-offer").addEventListener("click", () => {
 });
 $("parse-screen-text").addEventListener("click", () => {
   const parsed = parseOfferText($("screen-text").value);
-  currentOfferLogged = false;
-  currentOfferSkipped = false;
   currentOffer = parsed; fillOffer(parsed);
   $("capture-time").textContent = "تم تحليل النص محلياً. راجع الحقول المستخرجة.";
   evaluateCurrentOffer(true);
