@@ -5,6 +5,26 @@ import android.content.SharedPreferences;
 import android.speech.tts.TextToSpeech;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.util.Base64;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.ByteBuffer;
+import java.nio.charset.StandardCharsets;
+import java.security.Key;
+import java.security.KeyStore;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+import javax.crypto.Cipher;
+import javax.crypto.SecretKey;
+import javax.crypto.spec.GCMParameterSpec;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -22,6 +42,9 @@ public class FleetScreenReaderService extends AccessibilityService {
     private volatile boolean ttsReady = false;
     private String lastOfferFingerprint = "";
     private long lastSpokenAt = 0L;
+    private long lastAiReviewAt = 0L;
+    private String lastAiFingerprint = "";
+    private final ExecutorService aiExecutor = Executors.newSingleThreadExecutor();
 
     private SharedPreferences prefs() {
         return getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -225,6 +248,142 @@ public class FleetScreenReaderService extends AccessibilityService {
                 + " في الساعة. مش محقق هدفك.";
         }
         textToSpeech.speak(message, TextToSpeech.QUEUE_FLUSH, null, "fc-offer-" + now);
+        requestBackgroundAiReview(
+            fingerprint, fare, pickupKm, tripKm, pickupMinutes, tripMinutes,
+            fuelCost, commissionCost, wearCost, net, hourly, targetHourly, decision
+        );
+    }
+
+    private String readOpenRouterKey() {
+        try {
+            String encoded = getSharedPreferences("fleet_commander_vault", MODE_PRIVATE)
+                .getString("secret_openrouter", "");
+            if (encoded == null || encoded.isEmpty()) return null;
+
+            byte[] packed = Base64.decode(encoded, Base64.NO_WRAP);
+            ByteBuffer buffer = ByteBuffer.wrap(packed);
+            byte[] iv = new byte[12];
+            buffer.get(iv);
+            byte[] encrypted = new byte[buffer.remaining()];
+            buffer.get(encrypted);
+
+            KeyStore keyStore = KeyStore.getInstance("AndroidKeyStore");
+            keyStore.load(null);
+            Key key = keyStore.getKey("fleet_commander_api_vault_v1", null);
+            if (!(key instanceof SecretKey)) return null;
+
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE, (SecretKey) key, new GCMParameterSpec(128, iv));
+            return new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    private void requestBackgroundAiReview(
+        String fingerprint, double fare, double pickupKm, double tripKm,
+        double pickupMinutes, double tripMinutes, double fuelCost,
+        double commissionCost, double wearCost, double net, double hourly,
+        double targetHourly, String decision
+    ) {
+        long now = System.currentTimeMillis();
+        if (fingerprint.equals(lastAiFingerprint) && now - lastAiReviewAt < 90000L) return;
+        String apiKey = readOpenRouterKey();
+        if (apiKey == null || apiKey.isEmpty()) return;
+        lastAiFingerprint = fingerprint;
+        lastAiReviewAt = now;
+
+        try {
+            aiExecutor.execute(() -> {
+                HttpURLConnection connection = null;
+                try {
+                    JSONObject facts = new JSONObject();
+                    facts.put("fare_egp", fare);
+                    facts.put("pickup_km", pickupKm);
+                    facts.put("trip_km", tripKm);
+                    facts.put("pickup_minutes", pickupMinutes);
+                    facts.put("trip_minutes", tripMinutes);
+                    facts.put("fuel_cost_egp", fuelCost);
+                    facts.put("commission_cost_egp", commissionCost);
+                    facts.put("wear_cost_egp", wearCost);
+                    facts.put("deterministic_net_egp", net);
+                    facts.put("deterministic_net_per_hour_egp", hourly);
+                    facts.put("target_net_per_hour_egp", targetHourly);
+                    facts.put("deterministic_decision", decision);
+
+                    JSONObject system = new JSONObject();
+                    system.put("role", "system");
+                    system.put("content",
+                        "أنت دلتا، مساعد تشغيل سائق في القاهرة. اكتب جملة واحدة قصيرة بالعامية المصرية. " +
+                        "راجع المخاطر التشغيلية التي لا تظهر في الحساب مثل الزحام والرسوم والرجوع بدون راكب. " +
+                        "لا تغيّر الأرقام أو القرار الحتمي، ولا تصدر قرار قبول أو رفض جديد. " +
+                        "لا تخترع معلومة عن الطريق أو الوجهة. لو لا يوجد استنتاج إضافي مفيد، قل: راجع الزحمة والرجوع الفاضي."
+                    );
+                    JSONObject user = new JSONObject();
+                    user.put("role", "user");
+                    user.put("content", "مراجعة سياق عرض بالأرقام فقط: " + facts.toString());
+
+                    JSONArray messages = new JSONArray();
+                    messages.put(system);
+                    messages.put(user);
+
+                    JSONObject request = new JSONObject();
+                    request.put("model", "openrouter/free");
+                    request.put("messages", messages);
+                    request.put("max_tokens", 96);
+
+                    connection = (HttpURLConnection) new URL("https://openrouter.ai/api/v1/chat/completions").openConnection();
+                    connection.setRequestMethod("POST");
+                    connection.setConnectTimeout(7000);
+                    connection.setReadTimeout(9000);
+                    connection.setDoOutput(true);
+                    connection.setRequestProperty("Authorization", "Bearer " + apiKey);
+                    connection.setRequestProperty("Content-Type", "application/json");
+                    connection.setRequestProperty("X-Title", "Fleet Commander DELTA");
+
+                    byte[] body = request.toString().getBytes(StandardCharsets.UTF_8);
+                    connection.setFixedLengthStreamingMode(body.length);
+                    try (OutputStream stream = connection.getOutputStream()) {
+                        stream.write(body);
+                    }
+                    if (connection.getResponseCode() < 200 || connection.getResponseCode() >= 300) return;
+
+                    String responseText;
+                    try (InputStream input = connection.getInputStream();
+                         ByteArrayOutputStream output = new ByteArrayOutputStream()) {
+                        byte[] chunk = new byte[2048];
+                        int count;
+                        while ((count = input.read(chunk)) != -1 && output.size() < 12000) {
+                            output.write(chunk, 0, count);
+                        }
+                        responseText = output.toString(StandardCharsets.UTF_8.name());
+                    }
+
+                    JSONObject response = new JSONObject(responseText);
+                    JSONArray choices = response.optJSONArray("choices");
+                    if (choices == null || choices.length() == 0) return;
+                    JSONObject message = choices.getJSONObject(0).optJSONObject("message");
+                    if (message == null) return;
+                    String advice = message.optString("content", "").trim()
+                        .replaceAll("[\\r\\n]+", " ");
+                    if (advice.isEmpty()) return;
+                    advice = advice.substring(0, Math.min(advice.length(), 220));
+
+                    SharedPreferences current = prefs();
+                    if (!current.getBoolean("capture_enabled", false)
+                        || !current.getBoolean("voice_enabled", true)
+                        || !ttsReady || textToSpeech == null) return;
+                    textToSpeech.speak("مراجعة دلتا الذكية: " + advice,
+                        TextToSpeech.QUEUE_ADD, null, "fc-ai-review-" + System.currentTimeMillis());
+                } catch (Exception ignored) {
+                    // Local deterministic decision remains available when network or a free model is unavailable.
+                } finally {
+                    if (connection != null) connection.disconnect();
+                }
+            });
+        } catch (Exception ignored) {
+            // The shift reader must never fail because an optional model call could not be queued.
+        }
     }
 
     public static synchronized String consumeLatest() {
@@ -245,6 +404,7 @@ public class FleetScreenReaderService extends AccessibilityService {
     @Override
     public void onDestroy() {
         clearLatest();
+        aiExecutor.shutdownNow();
         ttsReady = false;
         if (textToSpeech != null) {
             textToSpeech.stop();
