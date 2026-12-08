@@ -173,7 +173,7 @@ export async function askCaptain({ prompt, shiftSummary, offer, evaluation }) {
   ].join(" ");
   const messages = [
     { role: "system", content: system },
-    { role: "user", content: "سياق الوردية والعرض الحالي بصيغة JSON: " + JSON.stringify(context) + "\\nطلب الكابتن: " + sanitizePrompt(prompt) }
+    { role: "user", content: "سياق الوردية والعرض الحالي بصيغة JSON: " + JSON.stringify(context) + "\nطلب الكابتن: " + sanitizePrompt(prompt) }
   ];
   try {
     return await complete(model, messages, 260);
