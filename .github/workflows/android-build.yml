@@ -1,6 +1,18 @@
 name: Android Debug Build
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - "web/**"
+      - "package.json"
+      - "capacitor.config.json"
+      - "scripts/**"
+      - "test/**"
+      - "android/**"
+      - "package-lock.json"
+      - ".github/workflows/android-build.yml"
   pull_request:
     branches:
       - main
@@ -10,6 +22,8 @@ on:
       - "capacitor.config.json"
       - "scripts/**"
       - "test/**"
+      - "android/**"
+      - "package-lock.json"
       - ".github/workflows/android-build.yml"
   workflow_dispatch:
 
@@ -25,6 +39,8 @@ jobs:
     name: Capacitor 8 Android debug APK
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    permissions:
+      contents: write
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -48,8 +64,14 @@ jobs:
         with:
           packages: "platform-tools platforms;android-35 platforms;android-36 build-tools;35.0.0 build-tools;36.0.0"
 
-      - name: Install exact direct dependencies and generate a CI lockfile
-        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Install dependencies from the committed lockfile when available
+        shell: bash
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci --ignore-scripts --no-audit --no-fund
+          else
+            npm install --ignore-scripts --no-audit --no-fund
+          fi
 
       - name: Run Capacitor configuration tests
         run: npm test
@@ -91,3 +113,22 @@ jobs:
             package-lock.json
           if-no-files-found: error
           retention-days: 7
+
+      - name: Commit native Android source and npm lockfile to the approved PR branch
+        if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'agent/CHATGPT-1/FC-ANDROID-01' && github.actor == 'mosabosama2030-oss'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add android package-lock.json
+          if git diff --cached --quiet; then
+            echo "Android source and lockfile are already committed."
+            exit 0
+          fi
+          git commit -m "chore(android): commit Capacitor native project and lockfile"
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push origin "HEAD:${TARGET_BRANCH}"
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
