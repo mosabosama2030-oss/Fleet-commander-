@@ -162,11 +162,20 @@ export async function askCaptain({ prompt, shiftSummary, offer, evaluation }) {
     "لا تطلب من السائق كتابة أو قراءة طويلة أثناء القيادة. لا تصدر أمر قبول آلي لأي رحلة.",
     "لا تكشف سلسلة التفكير الداخلية؛ أعطِ خلاصة قرار وأسباب قابلة للتحقق."
   ].join(" ");
-  const result = await complete(model, [
+  const messages = [
     { role: "system", content: system },
-    { role: "user", content: "سياق الوردية والعرض الحالي بصيغة JSON: " + JSON.stringify(context) + "\nطلب الكابتن: " + String(prompt).slice(0, 1200) }
-  ], 260);
-  return result;
+    { role: "user", content: "سياق الوردية والعرض الحالي بصيغة JSON: " + JSON.stringify(context) + "\\nطلب الكابتن: " + String(prompt).slice(0, 1200) }
+  ];
+  try {
+    return await complete(model, messages, 260);
+  } catch (primaryError) {
+    if (model === "openrouter/free") throw primaryError;
+    try {
+      return await complete("openrouter/free", messages, 260);
+    } catch {
+      throw primaryError;
+    }
+  }
 }
 
 export async function testFreeConnection() {
