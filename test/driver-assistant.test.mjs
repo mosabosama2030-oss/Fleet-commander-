@@ -93,6 +93,15 @@ test("native plugin is registered and its accessibility service is declared", ()
   assert.match(manifest, /allowBackup="false"/);
 });
 
+test("background AI review sends numeric trip facts only through the free router", () => {
+  const source = readFileSync(new URL("../android/app/src/main/java/com/mosaabai/fleetcommander/FleetScreenReaderService.java", import.meta.url), "utf8");
+  assert.match(source, /request\.put\("model", "openrouter\/free"\)/);
+  assert.match(source, /facts\.put\("deterministic_net_egp", net\)/);
+  assert.match(source, /facts\.put\("deterministic_decision", decision\)/);
+  assert.doesNotMatch(source, /facts\.put\("(?:screen|raw|snapshot|package|location)/i);
+  assert.match(source, /readOpenRouterKey\(\)/);
+});
+
 test("screen reader is opt-in, app-scoped and cannot click external UI", () => {
   const source = readFileSync(new URL("../android/app/src/main/java/com/mosaabai/fleetcommander/FleetScreenReaderService.java", import.meta.url), "utf8");
   assert.match(source, /preferences\.getBoolean\("capture_enabled", false\)/);
