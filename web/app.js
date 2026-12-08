@@ -1,4 +1,4 @@
-import { evaluateOffer, parseOfferText, summarizeShift } from "./engine.js";
+import { buildShiftGuidance, evaluateOffer, parseOfferText, summarizeShift } from "./engine.js";
 import { askCaptain, benchmarkFreeModels, clearProviderKey, getSelectedModel, loadProviderKey, saveProviderKey, testFreeConnection } from "./ai.js";
 
 const SHIFT_KEY = "fc.delta.shift.v1";
@@ -18,6 +18,7 @@ let lastCapture = "";
 let pollHandle = null;
 let chatBusy = false;
 let recognition = null;
+let conversationHistory = [];
 
 function loadJson(key, fallback) {
   try { const value = localStorage.getItem(key); return value ? JSON.parse(value) : fallback; }
@@ -104,6 +105,7 @@ function invalidateCurrentEvaluation() {
     currentOfferSignature = signature;
   }
   currentEvaluation = null;
+  renderGuidance();
   $("log-accepted").disabled = true;
   $("log-skipped").disabled = true;
   $("deep-analysis").disabled = true;
@@ -127,6 +129,7 @@ function offerSignature(offer) {
 }
 function renderEvaluation(result) {
   currentEvaluation = result;
+  renderGuidance();
   $("log-accepted").disabled = !result.ready || result.confidence !== "high" || result.decision !== "accept" || !shift || Boolean(shift.closedAt) || currentOfferLogged || currentOfferSkipped;
   $("deep-analysis").disabled = !result.ready;
   $("log-skipped").disabled = !result.ready || result.confidence !== "high" || !shift || Boolean(shift.closedAt) || currentOfferLogged || currentOfferSkipped;
@@ -192,10 +195,19 @@ function renderShift() {
   const duration = shift?.startedAt ? (shift.closedAt
     ? Math.max(0, (new Date(shift.closedAt) - new Date(shift.startedAt)) / 60000)
     : summary.elapsedMinutes) : 0;
+  const shiftHourly = duration > 0 ? summary.estimatedNetEgp / (duration / 60) : null;
+  $("metric-hourly").textContent = shiftHourly === null || !Number.isFinite(shiftHourly) ? "—" : formatMoney(shiftHourly).replace(" ج", "");
+  const targetHourly = Number(settings.targetHourlyNetEgp);
+  const progress = Number.isFinite(shiftHourly) && targetHourly > 0 ? Math.max(0, Math.min(100, shiftHourly / targetHourly * 100)) : 0;
+  $("goal-fill").style.width = progress.toFixed(1) + "%";
+  $("goal-caption").textContent = Number.isFinite(shiftHourly)
+    ? "المعدل المسجل " + Math.round(shiftHourly) + " جنيه/ساعة" + (targetHourly > 0 ? " · " + Math.round(progress) + "% من الهدف" : "")
+    : "سجّل رحلات عشان نحسب معدل صافي الساعة";
   $("metric-time").textContent = formatTime(duration);
   if (!shift) {
     $("shift-summary").innerHTML = "<p>ابدأ الشيفت، وسجّل الرحلات اللي قبلتها من توصيات دلتا. هتقدر تسألني عن الدخل والصافي والوقت وعدد الرحلات.</p>";
     $("recent-trips").innerHTML = "<strong>آخر الرحلات</strong><p>لسه مفيش رحلات مسجلة.</p>";
+    renderGuidance();
     return;
   }
   $("shift-summary").innerHTML =
@@ -207,6 +219,18 @@ function renderShift() {
     '<div class="trip-row"><span>رحلة ' + ((shift.trips.length - index)) + ' · ' + Number(trip.totalKm).toFixed(1) + ' كم</span><span>' + formatMoney(trip.netEgp) + '</span></div>'
   ).join("");
   $("recent-trips").innerHTML = "<strong>آخر الرحلات</strong>" + (rows || "<p>لسه مفيش رحلات مسجلة.</p>");
+  $("shift-state-summary").textContent = open ? "الشيفت شغال" : "ملخص محفوظ";
+  renderGuidance();
+}
+function renderGuidance() {
+  const guidance = buildShiftGuidance(shift, settings, currentEvaluation, Date.now());
+  $("guidance-title").textContent = guidance.title;
+  $("guidance-copy").textContent = guidance.message;
+  $("guidance-items").replaceChildren(...guidance.items.map((text) => {
+    const item = document.createElement("li");
+    item.textContent = text;
+    return item;
+  }));
 }
 function renderModelStatus(label) {
   $("model-status").textContent = label;
@@ -247,7 +271,8 @@ function shiftContext() {
   return summary ? {
     recordedTrips: summary.trips, skippedOffers: summary.skippedOffers, grossEgp: summary.grossEgp,
     estimatedNetEgp: summary.estimatedNetEgp, distanceKm: summary.distanceKm,
-    expensesEgp: summary.expensesEgp, elapsedMinutes: summary.elapsedMinutes
+    expensesEgp: summary.expensesEgp, elapsedMinutes: summary.elapsedMinutes,
+    netPerElapsedHourEgp: summary.elapsedMinutes > 0 ? summary.estimatedNetEgp / (summary.elapsedMinutes / 60) : null
   } : null;
 }
 function shiftNarration() {
@@ -268,6 +293,7 @@ async function sendChat(prompt) {
   try {
     const result = await askCaptain({
       prompt: text,
+      history: conversationHistory.slice(-8),
       shiftSummary: shiftContext(),
       offer: currentOffer ? offerContext(currentOffer) : null,
       evaluation: currentEvaluation?.ready ? {
@@ -277,6 +303,8 @@ async function sendChat(prompt) {
       } : null
     });
     appendBubble(result.text, "assistant");
+    conversationHistory.push({ role: "user", content: text }, { role: "assistant", content: result.text });
+    conversationHistory = conversationHistory.slice(-12);
     renderModelStatus("نموذج حي · " + result.model);
     speakText(result.text);
   } catch (error) {
@@ -530,7 +558,11 @@ $("read-shift").addEventListener("click", async () => {
   const summary = shiftNarration();
   if (!shift) return speakText(summary);
   try {
-    const result = await askCaptain({ prompt: "اقرألي حالة الشيفت الحالي في جملتين، واديني توجيه عملي للساعة الجاية. وضح إن الأرقام للرحلات المسجلة هنا فقط.", shiftSummary: shiftContext() });
+    const result = await askCaptain({
+      prompt: "اقرألي حالة الشيفت الحالي في جملتين، واديني توجيه عملي للساعة الجاية. وضح إن الأرقام للرحلات المسجلة هنا فقط، وميّز المسجل عن أي توقع.",
+      history: conversationHistory.slice(-8),
+      shiftSummary: shiftContext()
+    });
     appendBubble(result.text, "assistant"); speakText(result.text); renderModelStatus("نموذج حي · " + result.model);
   } catch { speakText(summary); }
 });
@@ -559,10 +591,31 @@ $("chat-form").addEventListener("submit", (event) => {
   event.preventDefault();
   sendChat($("chat-input").value);
 });
-$("voice-input").addEventListener("click", () => {
+async function startVoiceInput() {
+  const plugin = native();
+  if (plugin?.startVoiceRecognition) {
+    $("voice-input").disabled = true;
+    $("voice-status").textContent = "افتح نظام الاستماع واتكلم بالمصري...";
+    try {
+      const result = await plugin.startVoiceRecognition();
+      const transcript = String(result?.text || "").trim();
+      if (!transcript) throw new Error("ماسمعتش كلام واضح.");
+      $("chat-input").value = transcript;
+      $("voice-status").textContent = "سمعتك: " + transcript.slice(0, 90);
+      await sendChat(transcript);
+      return;
+    } catch (error) {
+      if (/إلغاء|cancel|ماسمعتش/i.test(String(error?.message || ""))) {
+        $("voice-status").textContent = "الاستماع اتقفل. جرّب تاني وإنت واقف بأمان.";
+        return;
+      }
+    } finally {
+      $("voice-input").disabled = false;
+    }
+  }
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SpeechRecognition) {
-    $("voice-status").textContent = "الإدخال الصوتي غير مدعوم في نسخة المتصفح دي. استخدم الكتابة، والصوت الصادر شغال بشكل منفصل.";
+    $("voice-status").textContent = "التعرّف الصوتي مش متاح على الجهاز. استخدم الكتابة أو جرّب نسخة Android.";
     return;
   }
   if (recognition) recognition.stop();
@@ -571,14 +624,21 @@ $("voice-input").addEventListener("click", () => {
   recognition.interimResults = false;
   recognition.maxAlternatives = 1;
   recognition.onresult = (event) => {
-    const text = event.results?.[0]?.[0]?.transcript || "";
-    $("chat-input").value = text;
-    sendChat(text);
+    const transcript = String(event.results?.[0]?.[0]?.transcript || "").trim();
+    if (!transcript) return;
+    $("chat-input").value = transcript;
+    $("voice-status").textContent = "سمعتك: " + transcript.slice(0, 90);
+    sendChat(transcript);
   };
   recognition.onerror = () => { $("voice-status").textContent = "مفيش صوت واضح؛ جرّب تاني وإنت واقف بأمان."; };
-  recognition.start();
+  recognition.onend = () => { $("voice-input").disabled = false; };
+  $("voice-input").disabled = true;
   $("voice-status").textContent = "دلتا بتسمعك… اتكلم وإنت واقف في مكان آمن.";
-});
+  try { recognition.start(); }
+  catch { $("voice-input").disabled = false; $("voice-status").textContent = "التعرّف الصوتي مش قادر يبدأ دلوقتي."; }
+}
+$("voice-input").addEventListener("click", startVoiceInput);
+document.querySelectorAll("[data-ask]").forEach((button) => button.addEventListener("click", () => sendChat(button.dataset.ask || "")));
 
 $("save-model-key").addEventListener("click", async () => {
   try {
