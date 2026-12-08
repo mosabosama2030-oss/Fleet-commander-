@@ -112,6 +112,27 @@ public class FleetAssistantPlugin extends Plugin {
     }
 
     @PluginMethod
+    public void saveOperatingSettings(PluginCall call) {
+        SharedPreferences.Editor editor = capturePrefs().edit();
+        putSetting(editor, "km_per_liter", call.getDouble("kmPerLiter"));
+        putSetting(editor, "fuel_price_egp", call.getDouble("fuelPriceEgp"));
+        putSetting(editor, "commission_percent", call.getDouble("commissionPercent"));
+        putSetting(editor, "wear_cost_km_egp", call.getDouble("wearCostPerKmEgp"));
+        putSetting(editor, "target_hourly_net_egp", call.getDouble("targetHourlyNetEgp"));
+        editor.putBoolean("voice_enabled", call.getBoolean("voiceEnabled", true));
+        editor.apply();
+        call.resolve();
+    }
+
+    private void putSetting(SharedPreferences.Editor editor, String key, Double value) {
+        if (value != null && Double.isFinite(value)) {
+            editor.putString(key, Double.toString(value));
+        } else {
+            editor.remove(key);
+        }
+    }
+
+    @PluginMethod
     public void consumeLatestScreenText(PluginCall call) {
         JSObject result = new JSObject();
         result.put("text", FleetScreenReaderService.consumeLatest());
