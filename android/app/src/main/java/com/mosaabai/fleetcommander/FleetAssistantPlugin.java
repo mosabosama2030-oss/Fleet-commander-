@@ -4,6 +4,9 @@ import android.util.Base64;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.app.Activity;
+import android.speech.RecognizerIntent;
+import androidx.activity.result.ActivityResult;
 import android.content.SharedPreferences;
 import android.provider.Settings;
 import android.speech.tts.TextToSpeech;
@@ -17,11 +20,13 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.ActivityCallback;
 
 import java.nio.ByteBuffer;
 import java.security.Key;
 import java.security.KeyStore;
 import java.util.Locale;
+import java.util.ArrayList;
 
 import javax.crypto.Cipher;
 import javax.crypto.KeyGenerator;
@@ -226,6 +231,40 @@ public class FleetAssistantPlugin extends Plugin {
         getContext().getSharedPreferences(VAULT_PREFS, Context.MODE_PRIVATE)
             .edit().remove(SECRET_PREFIX + key).apply();
         call.resolve();
+    }
+
+    @PluginMethod
+    public void startVoiceRecognition(PluginCall call) {
+        Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar-EG");
+        intent.putExtra(RecognizerIntent.EXTRA_PROMPT, "اتكلم بالمصري");
+        intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+        try {
+            startActivityForResult(call, intent, "voiceRecognitionResult");
+        } catch (Exception error) {
+            call.reject("خدمة التعرف على الكلام مش متاحة على الجهاز.");
+        }
+    }
+
+    @ActivityCallback
+    private void voiceRecognitionResult(PluginCall call, ActivityResult activityResult) {
+        if (call == null) return;
+        if (activityResult == null || activityResult.getResultCode() != Activity.RESULT_OK) {
+            call.reject("تم إلغاء الاستماع أو مفيش كلام واضح.");
+            return;
+        }
+        Intent data = activityResult.getData();
+        ArrayList<String> matches = data == null ? null :
+            data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        if (matches == null || matches.isEmpty() || matches.get(0) == null || matches.get(0).trim().isEmpty()) {
+            call.reject("ماسمعتش الكلام بوضوح.");
+            return;
+        }
+        JSObject payload = new JSObject();
+        payload.put("text", matches.get(0).trim());
+        payload.put("language", "ar-EG");
+        call.resolve(payload);
     }
 
     @PluginMethod
