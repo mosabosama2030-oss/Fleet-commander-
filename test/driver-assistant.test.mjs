@@ -87,13 +87,18 @@ test("native plugin is registered and its accessibility service is declared", ()
   assert.match(activity, /registerPlugin\(FleetAssistantPlugin\.class\)/);
   assert.match(manifest, /BIND_ACCESSIBILITY_SERVICE/);
   assert.match(settings, /canRetrieveWindowContent="true"/);
+  const plugin = readFileSync(new URL("../android/app/src/main/java/com/mosaabai/fleetcommander/FleetAssistantPlugin.java", import.meta.url), "utf8");
+  assert.match(plugin, /saveOperatingSettings/);
+  assert.match(plugin, /AndroidKeyStore/);
   assert.match(manifest, /allowBackup="false"/);
 });
 
 test("screen reader is opt-in, app-scoped and cannot click external UI", () => {
   const source = readFileSync(new URL("../android/app/src/main/java/com/mosaabai/fleetcommander/FleetScreenReaderService.java", import.meta.url), "utf8");
-  assert.match(source, /prefs\.getBoolean\("capture_enabled", false\)/);
+  assert.match(source, /preferences\\.getBoolean\\("capture_enabled", false\\)/);
   assert.match(source, /selected\.equals\(packageName\)/);
   assert.match(source, /!node\.isPassword\(\) && !node\.isEditable\(\)/);
+  assert.match(source, /analyzeAndSpeak\(snapshot, preferences\)/);
+  assert.match(source, /TextToSpeech\.QUEUE_FLUSH/);
   assert.doesNotMatch(source, /performAction|ACTION_CLICK|screencap/i);
 });
