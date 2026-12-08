@@ -1,4 +1,5 @@
 name: Android Debug Build
+# Reproducible build uses committed android/ Gradle project and package-lock.json.
 
 on:
   push:
