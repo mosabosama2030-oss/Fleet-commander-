@@ -38,6 +38,9 @@ public class FleetScreenReaderService extends AccessibilityService {
             }
             ttsReady = language != TextToSpeech.LANG_MISSING_DATA
                 && language != TextToSpeech.LANG_NOT_SUPPORTED;
+            if (ttsReady && latestText.length() >= 8 && prefs().getBoolean("capture_enabled", false)) {
+                analyzeAndSpeak(latestText, prefs());
+            }
         });
     }
 
@@ -171,7 +174,7 @@ public class FleetScreenReaderService extends AccessibilityService {
         List<Double> durations = findNumbers(
             Pattern.compile("([0-9]+(?:[.,][0-9]+)?)\\s*(?:دقيقة|دقايق|min|mins|minutes)", Pattern.CASE_INSENSITIVE), text
         );
-        if (fare == null || distances.isEmpty() || durations.isEmpty()) return;
+        if (fare == null || distances.size() != 2 || durations.size() != 2) return;
 
         Double kmPerLiter = setting(preferences, "km_per_liter");
         Double fuelPrice = setting(preferences, "fuel_price_egp");
@@ -199,6 +202,7 @@ public class FleetScreenReaderService extends AccessibilityService {
         String decision = net > 0 && hourly >= targetHourly ? "accept"
             : (net > 0 && hourly >= targetHourly * 0.8 ? "wait" : "skip");
 
+        if (!ttsReady || textToSpeech == null) return;
         String fingerprint = String.format(Locale.US, "%.2f|%.2f|%.2f|%.2f|%.2f",
             fare, pickupKm, tripKm, pickupMinutes, tripMinutes);
         long now = System.currentTimeMillis();
@@ -220,9 +224,7 @@ public class FleetScreenReaderService extends AccessibilityService {
                 + " جنيه، ومعدل الصافي " + Math.round(hourly)
                 + " في الساعة. مش محقق هدفك.";
         }
-        if (ttsReady && textToSpeech != null) {
-            textToSpeech.speak(message, TextToSpeech.QUEUE_FLUSH, null, "fc-offer-" + now);
-        }
+        textToSpeech.speak(message, TextToSpeech.QUEUE_FLUSH, null, "fc-offer-" + now);
     }
 
     public static synchronized String consumeLatest() {
