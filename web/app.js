@@ -318,12 +318,15 @@ async function syncNativeOperatingSettings() {
   const plugin = native();
   if (!plugin?.saveOperatingSettings) return;
   try {
+    const numberOrNull = (value) => value === null || value === undefined || value === ""
+      ? null
+      : (Number.isFinite(Number(value)) ? Number(value) : null);
     await plugin.saveOperatingSettings({
-      kmPerLiter: settings.kmPerLiter,
-      fuelPriceEgp: settings.fuelPriceEgp,
-      commissionPercent: settings.commissionPercent,
-      wearCostPerKmEgp: settings.wearCostPerKmEgp,
-      targetHourlyNetEgp: settings.targetHourlyNetEgp,
+      kmPerLiter: numberOrNull(settings.kmPerLiter),
+      fuelPriceEgp: numberOrNull(settings.fuelPriceEgp),
+      commissionPercent: numberOrNull(settings.commissionPercent),
+      wearCostPerKmEgp: numberOrNull(settings.wearCostPerKmEgp),
+      targetHourlyNetEgp: numberOrNull(settings.targetHourlyNetEgp),
       voiceEnabled: settings.voiceEnabled !== false
     });
   } catch {
