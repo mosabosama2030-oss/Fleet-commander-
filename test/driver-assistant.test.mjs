@@ -80,6 +80,16 @@ test("AI adapter never persists API keys in browser localStorage or receives raw
   assert.doesNotMatch(source, /rawScreenText|screenText|accessibilitySnapshot/);
 });
 
+test("native plugin is registered and its accessibility service is declared", () => {
+  const activity = readFileSync(new URL("../android/app/src/main/java/com/mosaabai/fleetcommander/MainActivity.java", import.meta.url), "utf8");
+  const manifest = readFileSync(new URL("../android/app/src/main/AndroidManifest.xml", import.meta.url), "utf8");
+  const settings = readFileSync(new URL("../android/app/src/main/res/xml/fleet_screen_reader_service.xml", import.meta.url), "utf8");
+  assert.match(activity, /registerPlugin\\(FleetAssistantPlugin\\.class\\)/);
+  assert.match(manifest, /BIND_ACCESSIBILITY_SERVICE/);
+  assert.match(settings, /canRetrieveWindowContent="true"/);
+  assert.match(manifest, /allowBackup="false"/);
+});
+
 test("screen reader is opt-in, app-scoped and cannot click external UI", () => {
   const source = readFileSync(new URL("../android/app/src/main/java/com/mosaabai/fleetcommander/FleetScreenReaderService.java", import.meta.url), "utf8");
   assert.match(source, /prefs\.getBoolean\("capture_enabled", false\)/);
