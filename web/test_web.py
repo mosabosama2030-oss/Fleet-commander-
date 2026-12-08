@@ -93,6 +93,9 @@ class WebPrototypeTests(unittest.TestCase):
         for pattern in forbidden:
             self.assertIsNone(re.search(pattern, combined), pattern)
         self.assertIn("navigator.onLine", self.js)
+        self.assertIn("currentOfferLogged", self.js)
+        self.assertIn("invalidateCurrentEvaluation", self.js)
+        self.assertIn("currentOfferSkipped", self.js)
         self.assertIn('const API = "https://openrouter.ai/api/v1"', self.ai)
         self.assertIn("saveJson(SHIFT_KEY", self.js)
         self.assertIn("saveJson(SETTINGS_KEY", self.js)
