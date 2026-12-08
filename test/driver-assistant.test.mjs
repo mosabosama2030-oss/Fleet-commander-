@@ -158,3 +158,22 @@ test("Android plugin exposes Egyptian Arabic system speech recognition", () => {
   assert.match(native, /@ActivityCallback/);
   assert.match(native, /startActivityForResult\(call, intent, "voiceRecognitionResult"\)/);
 });
+
+test("offer evaluation includes a conservative fuel-and-time stress scenario without changing the base decision", () => {
+  const result = evaluateOffer(
+    { fareEgp: 200, pickupKm: 2, tripKm: 18, pickupMinutes: 5, tripMinutes: 35 },
+    { kmPerLiter: 10, fuelPriceEgp: 17, commissionPercent: 20, wearCostPerKmEgp: 1, targetHourlyNetEgp: 150 }
+  );
+  assert.equal(result.decision, "accept");
+  assert.ok(result.stressHourlyNetEgp < result.hourlyNetEgp);
+  assert.ok(result.stressCoveragePercent < result.targetCoveragePercent);
+  assert.ok(["قوي", "متوسط", "حساس للظروف"].includes(result.resilience));
+});
+test("ORBIT rebrand retains the existing shift storage keys for backward compatibility", () => {
+  const source = readFileSync(new URL("../web/app.js", import.meta.url), "utf8");
+  const html = readFileSync(new URL("../web/index.html", import.meta.url), "utf8");
+  assert.match(source, /fc\.delta\.shift\.v1/);
+  assert.match(source, /fc\.delta\.settings\.v1/);
+  assert.match(html, /ORBIT/);
+  assert.doesNotMatch(html, /DELTA|دلتا/);
+});
