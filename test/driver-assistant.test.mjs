@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { evaluateOffer, normalizeDigits, parseOfferText, summarizeShift } from "../web/engine.js";
 
@@ -21,6 +22,16 @@ test("does not recommend a trip when core operating costs are missing", () => {
   assert.equal(result.ready, false);
   assert.equal(result.decision, "wait");
   assert.ok(result.missing.includes("سعر لتر البنزين"));
+  assert.ok(result.missing.some((item) => item.includes("عمولة المنصة")));
+});
+
+test("requires explicit commission entry but accepts an intentional zero", () => {
+  const offer = { fareEgp: 100, pickupKm: 0, tripKm: 10, pickupMinutes: 0, tripMinutes: 30 };
+  const settings = { kmPerLiter: 10, fuelPriceEgp: 20, targetHourlyNetEgp: 100, wearCostPerKmEgp: 0 };
+  assert.equal(evaluateOffer(offer, settings).ready, false);
+  const result = evaluateOffer(offer, { ...settings, commissionPercent: 0 });
+  assert.equal(result.ready, true);
+  assert.equal(result.commissionCostEgp, 0);
 });
 
 test("calculates net earnings and hourly net deterministically", () => {
@@ -58,4 +69,21 @@ test("summarizes the current shift from recorded trips only", () => {
   assert.equal(result.grossEgp, 100);
   assert.equal(result.estimatedNetEgp, 50);
   assert.equal(result.distanceKm, 10);
+});
+
+test("AI adapter never persists API keys in browser localStorage or receives raw screen text", () => {
+  const source = readFileSync(new URL("../web/ai.js", import.meta.url), "utf8");
+  assert.match(source, /saveSecret/);
+  assert.match(source, /memorySecrets\.set/);
+  assert.doesNotMatch(source, /localStorage\.setItem\([^,]*(?:key|secret|token)/i);
+  assert.match(source, /deterministicEvaluation/);
+  assert.doesNotMatch(source, /rawScreenText|screenText|accessibilitySnapshot/);
+});
+
+test("screen reader is opt-in, app-scoped and cannot click external UI", () => {
+  const source = readFileSync(new URL("../android/app/src/main/java/com/mosaabai/fleetcommander/FleetScreenReaderService.java", import.meta.url), "utf8");
+  assert.match(source, /prefs\.getBoolean\("capture_enabled", false\)/);
+  assert.match(source, /selected\.equals\(packageName\)/);
+  assert.match(source, /!node\.isPassword\(\) && !node\.isEditable\(\)/);
+  assert.doesNotMatch(source, /performAction|ACTION_CLICK|screencap/i);
 });
