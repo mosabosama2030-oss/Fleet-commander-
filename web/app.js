@@ -119,6 +119,8 @@ function invalidateCurrentEvaluation() {
   $("result-hourly").textContent = "—";
   $("result-fuel").textContent = "—";
   $("result-distance").textContent = "—";
+  $("result-resilience").textContent = "—";
+  $("result-stress").textContent = "اختبار افتراضي: وقود +10% ووقت +15%";
   $("decision-reasons").replaceChildren(makeReason("التوصية السابقة اتلغت لأن البيانات اتعدلت."));
 }
 function offerSignature(offer) {
@@ -141,6 +143,8 @@ function renderEvaluation(result) {
     $("result-hourly").textContent = "—";
     $("result-fuel").textContent = "—";
     $("result-distance").textContent = "—";
+    $("result-resilience").textContent = "—";
+    $("result-stress").textContent = "أكمل البيانات أولاً";
     $("decision-reasons").replaceChildren(...result.reasons.map(makeReason));
     return;
   }
@@ -155,6 +159,8 @@ function renderEvaluation(result) {
   $("result-hourly").textContent = formatMoney(result.hourlyNetEgp);
   $("result-fuel").textContent = formatMoney(result.fuelCostEgp);
   $("result-distance").textContent = Number(result.totalKm).toFixed(1) + " كم";
+  $("result-resilience").textContent = result.resilience + " · " + Math.round(result.stressCoveragePercent) + "%";
+  $("result-stress").textContent = "صافي الساعة في السيناريو الضاغط: " + formatMoney(result.stressHourlyNetEgp);
   $("decision-reasons").replaceChildren(...result.reasons.map(makeReason));
 }
 function makeReason(text) {
@@ -205,7 +211,7 @@ function renderShift() {
     : "سجّل رحلات عشان نحسب معدل صافي الساعة";
   $("metric-time").textContent = formatTime(duration);
   if (!shift) {
-    $("shift-summary").innerHTML = "<p>ابدأ الشيفت، وسجّل الرحلات اللي قبلتها من توصيات دلتا. هتقدر تسألني عن الدخل والصافي والوقت وعدد الرحلات.</p>";
+    $("shift-summary").innerHTML = "<p>ابدأ الشيفت، وسجّل الرحلات اللي قبلتها من توصيات أوربت. هتقدر تسألني عن الدخل والصافي والوقت وعدد الرحلات.</p>";
     $("recent-trips").innerHTML = "<strong>آخر الرحلات</strong><p>لسه مفيش رحلات مسجلة.</p>";
     renderGuidance();
     return;
@@ -291,7 +297,7 @@ async function sendChat(prompt) {
   appendBubble(text, "user");
   $("chat-input").value = "";
   chatBusy = true;
-  renderModelStatus("دلتا بتفكر...");
+  renderModelStatus("أوربت بتفكر...");
   try {
     const result = await askCaptain({
       prompt: text,
@@ -491,7 +497,7 @@ $("confirm-offer").addEventListener("click", () => {
 $("deep-analysis").addEventListener("click", async () => {
   if (!currentEvaluation?.ready) return;
   $("deep-analysis").disabled = true;
-  $("deep-analysis").textContent = "دلتا بتراجع العرض...";
+  $("deep-analysis").textContent = "أوربت بتراجع العرض...";
   try {
     const result = await askCaptain({
       prompt: "اعمل مراجعة ثانية مستقلة للعرض: قيّم نسبة وقت الوصول إلى الرحلة، صافي الساعة مقارنة بالهدف، ومخاطر الرجوع بدون راكب أو الزحمة أو رسوم الطريق. لا تخترع معلومات عن الوجهة أو المرور؛ اذكر بوضوح ما لا نعرفه. لا تغيّر الحسابات الحتمية ولا تحول التوصية إلى أمر تنفيذ. اختم برأي مختصر وأهم سؤال ناقص.",
@@ -504,7 +510,7 @@ $("deep-analysis").addEventListener("click", async () => {
         targetHourlyNetEgp: currentEvaluation.targetHourlyNetEgp
       }
     });
-    appendBubble("مراجعة دلتا العميقة: " + result.text, "assistant");
+    appendBubble("مراجعة أوربت العميقة: " + result.text, "assistant");
     speakText(result.text);
     renderModelStatus("نموذج حي · " + result.model);
   } catch (error) {
@@ -635,7 +641,7 @@ async function startVoiceInput() {
   recognition.onerror = () => { $("voice-status").textContent = "مفيش صوت واضح؛ جرّب تاني وإنت واقف بأمان."; };
   recognition.onend = () => { $("voice-input").disabled = false; };
   $("voice-input").disabled = true;
-  $("voice-status").textContent = "دلتا بتسمعك… اتكلم وإنت واقف في مكان آمن.";
+  $("voice-status").textContent = "أوربت بتسمعك… اتكلم وإنت واقف في مكان آمن.";
   try { recognition.start(); }
   catch { $("voice-input").disabled = false; $("voice-status").textContent = "التعرّف الصوتي مش قادر يبدأ دلوقتي."; }
 }
