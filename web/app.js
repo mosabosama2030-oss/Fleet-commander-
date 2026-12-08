@@ -116,9 +116,9 @@ function invalidateCurrentEvaluation() {
 }
 function renderEvaluation(result) {
   currentEvaluation = result;
-  $("log-accepted").disabled = !result.ready || result.confidence !== "high" || result.decision !== "accept" || !shift || Boolean(shift.closedAt);
+  $("log-accepted").disabled = !result.ready || result.confidence !== "high" || result.decision !== "accept" || !shift || Boolean(shift.closedAt) || currentOfferLogged || currentOfferSkipped;
   $("deep-analysis").disabled = !result.ready;
-  $("log-skipped").disabled = !result.ready;
+  $("log-skipped").disabled = !result.ready || result.confidence !== "high" || !shift || Boolean(shift.closedAt) || currentOfferLogged || currentOfferSkipped;
   $("decision-confidence").textContent = result.ready ? (result.confidence === "high" ? "بيانات مؤكدة" : "راجع وأكد الأرقام") : "بيانات ناقصة";
   $("confirm-offer").disabled = !(result.ready && result.confidence !== "high");
   if (!result.ready) {
@@ -311,7 +311,7 @@ function logAccepted() {
   speakText("تمام، سجلت الرحلة. صافيها التقديري " + Math.round(trip.netEgp) + " جنيه.");
 }
 function logSkipped() {
-  if (!currentEvaluation?.ready || !shift || shift.closedAt || currentOfferSkipped) return;
+  if (!currentEvaluation?.ready || currentEvaluation.confidence !== "high" || !shift || shift.closedAt || currentOfferLogged || currentOfferSkipped) return;
   if (!Array.isArray(shift.skippedOffers)) shift.skippedOffers = [];
   shift.skippedOffers.push({
     at: new Date().toISOString(), fareEgp: currentEvaluation.fareEgp,
@@ -490,8 +490,12 @@ $("parse-screen-text").addEventListener("click", () => {
   $("capture-time").textContent = "تم تحليل النص محلياً. راجع الحقول المستخرجة.";
   evaluateCurrentOffer(true);
 });
-["fare", "pickup-km", "trip-km", "pickup-min", "trip-min", "screen-text"].forEach((id) => {
+["fare", "pickup-km", "trip-km", "pickup-min", "trip-min"].forEach((id) => {
   $(id).addEventListener("input", invalidateCurrentEvaluation);
+});
+$("screen-text").addEventListener("input", () => {
+  currentOffer.source = "manual";
+  invalidateCurrentEvaluation();
 });
 ["setting-km-liter", "setting-fuel-price", "setting-commission", "setting-wear", "setting-target"].forEach((id) => {
   $(id).addEventListener("input", invalidateCurrentEvaluation);
