@@ -155,7 +155,7 @@ export function getSelectedModel() {
   catch { return "openrouter/free"; }
 }
 
-export async function askCaptain({ prompt, shiftSummary, offer, evaluation }) {
+export async function askCaptain({ prompt, shiftSummary, offer, evaluation, history = [] }) {
   const model = getSelectedModel();
   const context = {
     shift: shiftSummary ?? null,
@@ -167,16 +167,22 @@ export async function askCaptain({ prompt, shiftSummary, offer, evaluation }) {
     "اتكلم بالعامية المصرية الطبيعية، جمل قصيرة وواضحة ومناسبة للاستماع أثناء الوقوف الآمن.",
     "أنت مستشار تشغيل فقط. لا تدّعي أنك ترى بيانات غير موجودة في السياق.",
     "الحسابات المالية في deterministicEvaluation هي المصدر؛ لا تغيّرها ولا تخترع سعر بنزين أو عمولة أو مسافة.",
+    "حلّل سياق الشيفت التراكمي، وقارن معدل الأداء بالهدف فقط إذا كان عدد السجلات كافياً، واذكر حجم العينة.",
     "لو البيانات ناقصة قل ما الذي ينقص. اذكر سبب التوصية والمخاطر والبديل العملي.",
+    "ممنوع ادعاء الزحام أو الطلب الحي أو أوقات الانتظار أو الحوافز دون مصدر موجود في السياق.",
     "لا تطلب من السائق كتابة أو قراءة طويلة أثناء القيادة. لا تصدر أمر قبول آلي لأي رحلة.",
-    "لا تكشف سلسلة التفكير الداخلية؛ أعطِ خلاصة قرار وأسباب قابلة للتحقق."
+    "لا تكشف سلسلة التفكير الداخلية؛ أعطِ خلاصة قرار وأسباب قصيرة قابلة للتحقق."
   ].join(" ");
+  const priorMessages = Array.isArray(history) ? history.slice(-8)
+    .filter((item) => item && (item.role === "user" || item.role === "assistant") && typeof item.content === "string")
+    .map((item) => ({ role: item.role, content: sanitizePrompt(item.content).slice(0, 700) })) : [];
   const messages = [
     { role: "system", content: system },
+    ...priorMessages,
     { role: "user", content: "سياق الوردية والعرض الحالي بصيغة JSON: " + JSON.stringify(context) + "\nطلب الكابتن: " + sanitizePrompt(prompt) }
   ];
   try {
-    return await complete(model, messages, 260);
+    return await complete(model, messages, 320);
   } catch (primaryError) {
     if (model === "openrouter/free") throw primaryError;
     try {
