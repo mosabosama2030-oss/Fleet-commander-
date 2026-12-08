@@ -86,7 +86,7 @@ export function evaluateOffer(offer, settings) {
     confidence: offer.confidence !== undefined && offer.confidence < 1 ? "medium" : "high" };
 }
 
-export function summarizeShift(shift) {
+export function summarizeShift(shift, now = Date.now()) {
   const trips = Array.isArray(shift?.trips) ? shift.trips : [];
   const grossEgp = trips.reduce((sum, trip) => sum + Number(trip.fareEgp || 0), 0);
   const estimatedNetEgp = trips.reduce((sum, trip) => sum + Number(trip.netEgp || 0), 0);
@@ -94,9 +94,73 @@ export function summarizeShift(shift) {
   const minutes = trips.reduce((sum, trip) => sum + Number(trip.totalMinutes || 0), 0);
   const expensesEgp = Number(shift?.expensesEgp || 0);
   const startedAt = shift?.startedAt ? new Date(shift.startedAt) : null;
-  const elapsedMinutes = startedAt && Number.isFinite(startedAt.getTime())
-    ? Math.max(0, (Date.now() - startedAt.getTime()) / 60000) : 0;
+  const endedAt = shift?.closedAt ? new Date(shift.closedAt) : null;
+  const stopAt = endedAt && Number.isFinite(endedAt.getTime()) ? endedAt : new Date(now);
+  const elapsedMinutes = startedAt && Number.isFinite(startedAt.getTime()) && Number.isFinite(stopAt.getTime())
+    ? Math.max(0, (stopAt.getTime() - startedAt.getTime()) / 60000) : 0;
   return { trips: trips.length, skippedOffers: Array.isArray(shift?.skippedOffers) ? shift.skippedOffers.length : 0,
     grossEgp, estimatedNetEgp: estimatedNetEgp - expensesEgp,
     distanceKm, tripMinutes: minutes, expensesEgp, elapsedMinutes };
+}
+
+
+export function buildShiftGuidance(shift, settings = {}, evaluation = null, now = Date.now()) {
+  const summary = shift ? summarizeShift(shift, now) : null;
+  const items = [];
+  const missing = [];
+  if (!(Number(settings.kmPerLiter) > 0)) missing.push("استهلاك العربية");
+  if (!(Number(settings.fuelPriceEgp) > 0)) missing.push("سعر البنزين");
+  if (settings.commissionPercent === null || settings.commissionPercent === undefined || settings.commissionPercent === "") missing.push("عمولة المنصة أو تأكيد إنها صفر");
+  if (!(Number(settings.targetHourlyNetEgp) > 0)) missing.push("هدف صافي الساعة");
+
+  if (evaluation?.ready) {
+    const title = evaluation.decision === "accept" ? "العرض بيحقق هدفك الحسابي" :
+      evaluation.decision === "skip" ? "العرض مش مناسب بهدفك الحالي" : "العرض قريب من الحد";
+    const advice = evaluation.decision === "accept" ? "اقبل بعد مراجعة ظروف الطريق" :
+      evaluation.decision === "skip" ? "سيب العرض" : "استنى أو راجع العرض";
+    const offerItems = [
+      advice + " — صافي تقديري " + Math.round(evaluation.netEgp) + " جنيه، ومعدل " + Math.round(evaluation.hourlyNetEgp) + " جنيه في الساعة.",
+      "الحساب شمل الوصول والرحلة والوقود والعمولة واستهلاك العربية المُدخل.",
+      "الزحام والرسوم والرجوع بدون راكب مش محسوبين إلا لو دخلت بياناتهم."
+    ];
+    if (evaluation.confidence !== "high") offerItems.unshift("راجع الأرقام المقروءة من الشاشة قبل الاعتماد على التوصية.");
+    return { title, message: "ده تقييم حسابي للعرض الحالي، مش ضمان للربح ولا قراءة للطلب في السوق.", items: offerItems };
+  }
+
+  if (!shift) {
+    return {
+      title: "جاهز أبدأ معاك",
+      message: "ابدأ الشيفت واضبط بيانات العربية. هتابع السجل اللي بتدخله من غير ما أخمّن بيانات السوق.",
+      items: [
+        missing.length ? "الإعدادات الناقصة: " + missing.join("، ") + "." : "إعدادات الربحية الأساسية مكتملة.",
+        "فعّل قارئ الشاشة لتقييم العرض من التطبيق اللي تختاره على Android."
+      ]
+    };
+  }
+
+  if (missing.length) items.push("كمّل الإعدادات دي عشان حساب الربحية يبقى صالح: " + missing.join("، ") + ".");
+  if (summary.elapsedMinutes >= 180 && !shift.closedAt) {
+    items.push("عدّى ٣ ساعات على بداية الشيفت؛ قيّم تركيزك وخد راحة آمنة لو محتاج.");
+  }
+  const target = Number(settings.targetHourlyNetEgp);
+  const hourly = summary.elapsedMinutes > 0 ? summary.estimatedNetEgp / (summary.elapsedMinutes / 60) : null;
+  if (summary.trips >= 3 && Number.isFinite(hourly) && target > 0) {
+    items.push(hourly >= target
+      ? "معدل صافي الشيفت المسجل " + Math.round(hourly) + " جنيه/ساعة، أعلى من هدفك. حافظ على الانتقائية وراقب المسافة الفاضية."
+      : "معدل صافي الشيفت المسجل " + Math.round(hourly) + " جنيه/ساعة، أقل من هدفك. راجع تكاليفك وأوقات الانتظار قبل تغيير طريقة شغلك.");
+    items.push("المعدل مبني على " + summary.trips + " رحلات مسجلة وزمن الشيفت المنقضي؛ مش توقع للرحلات القادمة.");
+  } else {
+    items.push("لسه العينة صغيرة لتقييم نمط الشيفت بثقة. سجّل الرحلات والوقت والمصروفات الفعلية.");
+  }
+  if (summary.skippedOffers > 0) {
+    items.push("عندك " + summary.skippedOffers + " عرض متروك مسجل؛ راجع إعدادات الحد الأدنى لو قرارات الرفض كتيرة.");
+  }
+  if (shift.closedAt) {
+    return { title: "الشيفت اتقفل", message: "الملخص النهائي ثابت على وقت الإنهاء، والأرقام مبنية على السجلات الموجودة.", items };
+  }
+  return {
+    title: "متابع معاك خطوة بخطوة",
+    message: "المسجل لحد دلوقتي: " + summary.trips + " رحلات، وصافي تقديري " + Math.round(summary.estimatedNetEgp) + " جنيه.",
+    items: items.slice(0, 4)
+  };
 }
