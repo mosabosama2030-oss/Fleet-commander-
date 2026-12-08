@@ -195,7 +195,7 @@ public class FleetScreenReaderService extends AccessibilityService {
             Pattern.compile("([0-9]+(?:[.,][0-9]+)?)\\s*(?:كم|كلم|كيلومتر(?:ات)?|km)", Pattern.CASE_INSENSITIVE), text
         );
         List<Double> durations = findNumbers(
-            Pattern.compile("([0-9]+(?:[.,][0-9]+)?)\\s*(?:دقيقة|دقايق|min|mins|minutes)", Pattern.CASE_INSENSITIVE), text
+            Pattern.compile("([0-9]+(?:[.,][0-9]+)?)\\s*(?:دقيقة|دقائق|دقايق|min|mins|minutes)", Pattern.CASE_INSENSITIVE), text
         );
         if (fare == null || distances.size() != 2 || durations.size() != 2) return;
 
