@@ -11,6 +11,8 @@ let settings = loadJson(SETTINGS_KEY, defaultSettings);
 let shift = loadJson(SHIFT_KEY, null);
 let currentOffer = emptyOffer();
 let currentEvaluation = null;
+let currentOfferLogged = false;
+let currentOfferSkipped = false;
 let lastCapture = "";
 let pollHandle = null;
 let chatBusy = false;
@@ -93,6 +95,25 @@ function setDecisionState(decision, word, summary, icon) {
   $("decision-summary").textContent = summary;
   $("decision-icon").textContent = icon;
 }
+function invalidateCurrentEvaluation() {
+  currentEvaluation = null;
+  currentOfferLogged = false;
+  currentOfferSkipped = false;
+  $("log-accepted").disabled = true;
+  $("log-skipped").disabled = true;
+  $("deep-analysis").disabled = true;
+  $("decision-confidence").textContent = "البيانات اتغيرت";
+  $("confirm-offer").disabled = !(
+    currentOffer.source === "accessibility_text" &&
+    valueOf("fare") !== null && valueOf("trip-km") !== null && valueOf("trip-min") !== null
+  );
+  setDecisionState("wait", "أعد الحساب", "فيه رقم اتغير. احسب العرض تاني قبل ما تسجل الرحلة.", "…");
+  $("result-net").textContent = "—";
+  $("result-hourly").textContent = "—";
+  $("result-fuel").textContent = "—";
+  $("result-distance").textContent = "—";
+  $("decision-reasons").replaceChildren(makeReason("التوصية السابقة اتلغت لأن البيانات اتعدلت."));
+}
 function renderEvaluation(result) {
   currentEvaluation = result;
   $("log-accepted").disabled = !result.ready || result.confidence !== "high" || result.decision !== "accept" || !shift || Boolean(shift.closedAt);
@@ -147,7 +168,7 @@ function renderShift() {
   $("start-shift").disabled = open;
   $("end-shift").disabled = !open;
   $("shift-state").textContent = open ? "شيفت مفتوح" : shift?.closedAt ? "الشيفت اتقفل" : "مش بدأ";
-  const summary = shift ? summarizeShift(shift) : { trips: 0, grossEgp: 0, estimatedNetEgp: 0, elapsedMinutes: 0 };
+  const summary = shift ? summarizeShift(shift) : { trips: 0, skippedOffers: 0, grossEgp: 0, estimatedNetEgp: 0, elapsedMinutes: 0 };
   $("metric-gross").innerHTML = formatMoney(summary.grossEgp).replace(" ج", ' <small>جنيه</small>');
   $("metric-net").innerHTML = (shift ? formatMoney(summary.estimatedNetEgp).replace(" ج", ' <small>جنيه</small>') : '— <small>جنيه</small>');
   $("metric-trips").textContent = String(summary.trips);
@@ -207,7 +228,7 @@ async function speakText(text) {
 function shiftContext() {
   const summary = shift ? summarizeShift(shift) : null;
   return summary ? {
-    recordedTrips: summary.trips, grossEgp: summary.grossEgp,
+    recordedTrips: summary.trips, skippedOffers: summary.skippedOffers, grossEgp: summary.grossEgp,
     estimatedNetEgp: summary.estimatedNetEgp, distanceKm: summary.distanceKm,
     expensesEgp: summary.expensesEgp, elapsedMinutes: summary.elapsedMinutes
   } : null;
@@ -215,7 +236,7 @@ function shiftContext() {
 function shiftNarration() {
   const s = shiftContext();
   if (!s) return "لسه ما بدأتش شيفت. لما تبدأ وتسجل الرحلات هقدر أقرألك ملخصها.";
-  return "الشيفت فيه " + s.recordedTrips + " رحلة مسجلة. إجمالي الأجرة " + Math.round(s.grossEgp)
+  return "الشيفت فيه " + s.recordedTrips + " رحلة مسجلة، وسبت " + s.skippedOffers + " عروض. إجمالي الأجرة " + Math.round(s.grossEgp)
     + " جنيه. الصافي التقديري بعد المصروفات المسجلة " + Math.round(s.estimatedNetEgp)
     + " جنيه. والمسافة المسجلة " + s.distanceKm.toFixed(1) + " كيلو. الأرقام دي للرحلات اللي سجلتها هنا بس.";
 }
@@ -262,32 +283,46 @@ function localAnswer(prompt) {
 }
 async function startShift() {
   if (shift && !shift.closedAt) return;
-  shift = { id: "shift-" + Date.now(), startedAt: new Date().toISOString(), closedAt: null, trips: [], expenses: [], expensesEgp: 0 };
+  shift = { id: "shift-" + Date.now(), startedAt: new Date().toISOString(), closedAt: null, trips: [], skippedOffers: [], expenses: [], expensesEgp: 0 };
   persistShift();
+  if (currentEvaluation?.ready) renderEvaluation(currentEvaluation);
   speakText("الشيفت بدأ. أنا متابع معاك. أول عرض ابعتهولي أو فعّل قراءة الشاشة.");
 }
 async function endShift() {
   if (!shift || shift.closedAt) return;
   shift.closedAt = new Date().toISOString();
   persistShift();
+  if (currentEvaluation?.ready) renderEvaluation(currentEvaluation);
   speakText(shiftNarration() + " الشيفت اتقفل.");
 }
 function logAccepted() {
   if (!currentEvaluation?.ready || currentEvaluation.decision !== "accept" || !shift || shift.closedAt) return;
+  if (currentOfferLogged) return;
   const trip = {
     at: new Date().toISOString(), fareEgp: currentEvaluation.fareEgp,
     totalKm: currentEvaluation.totalKm, totalMinutes: currentEvaluation.totalMinutes,
     netEgp: currentEvaluation.netEgp, decision: currentEvaluation.decision
   };
   shift.trips.push(trip);
+  currentOfferLogged = true;
   persistShift();
+  renderEvaluation(currentEvaluation);
   appendBubble("سجلت الرحلة. صافيها التقديري " + Math.round(trip.netEgp) + " جنيه.", "assistant");
   speakText("تمام، سجلت الرحلة. صافيها التقديري " + Math.round(trip.netEgp) + " جنيه.");
 }
 function logSkipped() {
-  if (!currentEvaluation?.ready) return;
-  appendBubble("اتسجل إنك سبت العرض. مش هضيفه للدخل.", "assistant");
-  speakText("تمام، سبت العرض. مش هحسبه ضمن الدخل.");
+  if (!currentEvaluation?.ready || !shift || shift.closedAt || currentOfferSkipped) return;
+  if (!Array.isArray(shift.skippedOffers)) shift.skippedOffers = [];
+  shift.skippedOffers.push({
+    at: new Date().toISOString(), fareEgp: currentEvaluation.fareEgp,
+    totalKm: currentEvaluation.totalKm, totalMinutes: currentEvaluation.totalMinutes,
+    netEgp: currentEvaluation.netEgp, hourlyNetEgp: currentEvaluation.hourlyNetEgp
+  });
+  currentOfferSkipped = true;
+  persistShift();
+  renderEvaluation(currentEvaluation);
+  appendBubble("اتسجل إنك سبت العرض. مش هضيفه للدخل، لكنه اتحفظ ضمن العروض المتروكة للمراجعة.", "assistant");
+  speakText("تمام، سبت العرض. سجلته ضمن العروض المتروكة.");
 }
 
 async function getScreenStatus() {
@@ -389,6 +424,8 @@ async function pollScreenText() {
     const parsed = parseOfferText(text);
     if (parsed.fareEgp === null && parsed.tripKm === null && parsed.tripMinutes === null) return;
     currentOffer = parsed;
+    currentOfferLogged = false;
+    currentOfferSkipped = false;
     fillOffer(parsed);
     $("capture-time").textContent = "آخر قراءة محلية: " + new Date().toLocaleTimeString("ar-EG") + " · راجع الحقول قبل القرار.";
     evaluateCurrentOffer(false);
@@ -402,6 +439,8 @@ $("end-shift").addEventListener("click", endShift);
 $("evaluate-offer").addEventListener("click", () => evaluateCurrentOffer(true));
 $("confirm-offer").addEventListener("click", () => {
   currentOffer = { ...getOfferFromForm(), source: "manual_confirmed", confidence: 1 };
+  currentOfferLogged = false;
+  currentOfferSkipped = false;
   $("capture-time").textContent = "تم تأكيد بيانات العرض يدويًا. القرار مبني على الأرقام الظاهرة.";
   $("confirm-offer").disabled = true;
   evaluateCurrentOffer(false);
@@ -436,16 +475,26 @@ $("deep-analysis").addEventListener("click", async () => {
 $("log-accepted").addEventListener("click", logAccepted);
 $("log-skipped").addEventListener("click", logSkipped);
 $("clear-offer").addEventListener("click", () => {
-  currentOffer = emptyOffer(); currentEvaluation = null; fillOffer(currentOffer);
+  currentOffer = emptyOffer(); currentEvaluation = null;
+  currentOfferLogged = false; currentOfferSkipped = false;
+  fillOffer(currentOffer);
   $("confirm-offer").disabled = true;
   $("screen-text").value = ""; $("capture-time").textContent = "تم مسح العرض الحالي.";
   renderEvaluation({ ready:false, decision:"wait", missing:["عرض الرحلة"], reasons:["في انتظار العرض التالي."] });
 });
 $("parse-screen-text").addEventListener("click", () => {
   const parsed = parseOfferText($("screen-text").value);
+  currentOfferLogged = false;
+  currentOfferSkipped = false;
   currentOffer = parsed; fillOffer(parsed);
   $("capture-time").textContent = "تم تحليل النص محلياً. راجع الحقول المستخرجة.";
   evaluateCurrentOffer(true);
+});
+["fare", "pickup-km", "trip-km", "pickup-min", "trip-min", "screen-text"].forEach((id) => {
+  $(id).addEventListener("input", invalidateCurrentEvaluation);
+});
+["setting-km-liter", "setting-fuel-price", "setting-commission", "setting-wear", "setting-target"].forEach((id) => {
+  $(id).addEventListener("input", invalidateCurrentEvaluation);
 });
 $("voice-auto").addEventListener("change", () => {
   settings = getSettingsFromForm();
