@@ -307,7 +307,11 @@ async function sendChat(prompt) {
       evaluation: currentEvaluation?.ready ? {
         decision: currentEvaluation.decision, netEgp: currentEvaluation.netEgp,
         hourlyNetEgp: currentEvaluation.hourlyNetEgp, fuelCostEgp: currentEvaluation.fuelCostEgp,
-        totalKm: currentEvaluation.totalKm, totalMinutes: currentEvaluation.totalMinutes
+        totalKm: currentEvaluation.totalKm, totalMinutes: currentEvaluation.totalMinutes,
+        stressHourlyNetEgp: currentEvaluation.stressHourlyNetEgp,
+        targetCoveragePercent: currentEvaluation.targetCoveragePercent,
+        stressCoveragePercent: currentEvaluation.stressCoveragePercent,
+        resilience: currentEvaluation.resilience
       } : null
     });
     appendBubble(result.text, "assistant");
