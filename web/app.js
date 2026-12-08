@@ -272,7 +272,7 @@ async function endShift() {
   speakText(shiftNarration() + " الشيفت اتقفل.");
 }
 function logAccepted() {
-  if (!currentEvaluation?.ready || !shift || shift.closedAt) return;
+  if (!currentEvaluation?.ready || currentEvaluation.decision !== "accept" || !shift || shift.closedAt) return;
   const trip = {
     at: new Date().toISOString(), fareEgp: currentEvaluation.fareEgp,
     totalKm: currentEvaluation.totalKm, totalMinutes: currentEvaluation.totalMinutes,
@@ -359,7 +359,12 @@ async function toggleScreenReader() {
     settings = getSettingsFromForm();
     await syncNativeOperatingSettings();
   }
-  await plugin.setCaptureEnabled({ enabled });
+  try {
+    await plugin.setCaptureEnabled({ enabled });
+  } catch (error) {
+    notify(error?.message || "تعذر تغيير حالة قراءة الشاشة.");
+    return;
+  }
   await getScreenStatus();
   if (enabled && !pollHandle) pollHandle = window.setInterval(pollScreenText, 1600);
   if (!enabled && pollHandle) {
@@ -430,6 +435,11 @@ $("parse-screen-text").addEventListener("click", () => {
   currentOffer = parsed; fillOffer(parsed);
   $("capture-time").textContent = "تم تحليل النص محلياً. راجع الحقول المستخرجة.";
   evaluateCurrentOffer(true);
+});
+$("voice-auto").addEventListener("change", () => {
+  settings = getSettingsFromForm();
+  saveJson(SETTINGS_KEY, settings);
+  syncNativeOperatingSettings();
 });
 $("save-settings").addEventListener("click", () => {
   settings = getSettingsFromForm();
