@@ -97,6 +97,7 @@
           </div>
           <ul class="reasons" id="decision-reasons"><li>الحسابات هتبدأ بعد إدخال بيانات العرض وتكلفة التشغيل.</li></ul>
           <div class="decision-actions">
+            <button class="button button-outline" id="deep-analysis" type="button" disabled>تحليل عميق بالنموذج الحي</button>
             <button class="button button-accept" id="log-accepted" type="button" disabled>قبلت الرحلة — سجّلها</button>
             <button class="button button-skip" id="log-skipped" type="button" disabled>سيبت العرض</button>
           </div>
@@ -137,6 +138,7 @@
           <label>عمولة المنصة <span>% — اكتب 0 لو مفيش</span><input id="setting-commission" type="number" min="0" max="100" step="0.1" placeholder="لازم تدخلها"></label>
           <label>استهلاك وصيانة لكل كم <span>جنيه — اختياري</span><input id="setting-wear" type="number" min="0" step="0.01" value="0"></label>
           <label>أقل صافي مستهدف بالساعة <span>جنيه</span><input id="setting-target" type="number" min="1" step="1" placeholder="حدد هدفك"></label>
+          <label class="voice-setting">التنبيه الصوتي التلقائي <span>وقت ظهور عرض جديد</span><input id="voice-auto" type="checkbox" checked></label>
           <button class="button button-primary" id="save-settings" type="button">احفظ إعدادات الربحية</button>
         </div>
         <p class="micro-copy">لو تكلفة الصيانة = 0، صافي الربح المعروض لا يخصم استهلاك العربية. الأرقام تقديرية وتتأثر بالزحمة والرجوع بدون راكب.</p>
