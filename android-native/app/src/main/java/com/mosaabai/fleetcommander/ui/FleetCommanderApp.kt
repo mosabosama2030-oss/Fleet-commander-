@@ -220,6 +220,24 @@ fun FleetCommanderApp() {
                             lastAssistantReply = restored.lastOrNull { !it.fromCaptain }?.text
                                 ?: "لا يوجد رد سابق محفوظ."
                         },
+                        onDeleteHistory = {
+                            storageBusy = true
+                            storageStatus = "جارٍ حذف السجل المحلي ومفتاح تشفيره…"
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { repository.clear() }
+                                    messages.clear()
+                                    draft = ""
+                                    lastAssistantReply = ""
+                                    storageReady = true
+                                    storageStatus = "تم حذف سجل المحادثة المحلي ومفتاح تشفيره. النسخ الخارجية لم تتأثر."
+                                } catch (_: Exception) {
+                                    storageStatus = "تعذر إكمال حذف السجل المحلي. راجع مساحة التطبيق قبل المتابعة."
+                                } finally {
+                                    storageBusy = false
+                                }
+                            }
+                        },
                     )
                     Composer(
                         draft = draft,
