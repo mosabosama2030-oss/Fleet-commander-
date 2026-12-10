@@ -153,17 +153,17 @@ object ShiftSessionPolicy {
 
     fun wallClockElapsedMillis(session: ShiftSession, nowEpochMillis: Long): Long {
         ShiftSessionRules.validate(session)
-        val end = session.endedAtEpochMillis ?: maxOf(nowEpochMillis, session.startedAtEpochMillis)
+        val end = session.endedAtEpochMillis
+            ?: maxOf(nowEpochMillis, session.lastTransitionAtEpochMillis)
         return (end - session.startedAtEpochMillis).coerceAtLeast(0L)
     }
 
     fun activeElapsedMillis(session: ShiftSession, nowEpochMillis: Long): Long {
         val wallClock = wallClockElapsedMillis(session, nowEpochMillis)
+        val effectiveNow = session.endedAtEpochMillis
+            ?: maxOf(nowEpochMillis, session.lastTransitionAtEpochMillis)
         val currentPause = session.pauseStartedAtEpochMillis?.let { pauseStart ->
-            (if (session.endedAtEpochMillis == null) nowEpochMillis else session.endedAtEpochMillis)
-                ?.minus(pauseStart)
-                ?.coerceAtLeast(0L)
-                ?: 0L
+            (effectiveNow - pauseStart).coerceAtLeast(0L)
         } ?: 0L
         return (wallClock - session.accumulatedPauseMillis - currentPause).coerceAtLeast(0L)
     }
