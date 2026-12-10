@@ -72,8 +72,10 @@ object ConversationBackupCrypto {
         if (version != VERSION) throw BackupFormatException("Unsupported backup version")
         val iterations = buffer.int
         if (iterations != PBKDF2_ITERATIONS) throw BackupFormatException("Unsupported backup KDF parameters")
-        val salt = ByteArray(SALT_BYTES).also(buffer::get)
-        val nonce = ByteArray(NONCE_BYTES).also(buffer::get)
+        val salt = ByteArray(SALT_BYTES)
+        buffer.get(salt)
+        val nonce = ByteArray(NONCE_BYTES)
+        buffer.get(nonce)
         val cipherText = backup.copyOfRange(HEADER_BYTES, backup.size)
         val key = deriveKey(passphrase, salt)
         return try {
