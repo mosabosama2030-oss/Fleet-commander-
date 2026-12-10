@@ -47,6 +47,20 @@ class ConversationMergePolicyTest {
         }
     }
 
+
+    @Test
+    fun duplicateIDsInsideImportedSnapshotAreRejected() {
+        val item = ChatMessage(
+            id = "00000000-0000-0000-0000-000000000003",
+            text = "رسالة مستوردة",
+            fromCaptain = false,
+            createdAtEpochMillis = 2L,
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            ConversationMergePolicy.merge(emptyList(), listOf(item, item))
+        }
+    }
+
     @Test
     fun mergedCountCannotExceedArchiveLimit() {
         val existing = List(ChatMessageRules.MAX_MESSAGES) { index ->
