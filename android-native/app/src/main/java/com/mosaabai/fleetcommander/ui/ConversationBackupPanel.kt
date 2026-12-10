@@ -81,14 +81,14 @@ fun ConversationBackupPanel(
                             ?: throw IOException("Unable to open selected backup destination")
                         output.use { it.write(archive) }
                     }
-                    onStatus("تم إنشاء نسخة احتياطية مشفرة. احتفظ بكلمة المرور في مكان آمن.")
+                    onStatus("تم إنشاء نسخة احتياطية مشفرة للمحادثة والشيفتات. احتفظ بكلمة المرور في مكان آمن.")
                 } finally {
                     archive.fill(0)
                 }
             } catch (_: BackupFormatException) {
                 onStatus("تعذر إنشاء النسخة. تحقق من كلمة المرور وحاول مرة أخرى.")
             } catch (_: Exception) {
-                onStatus("تعذر إنشاء الملف. لم يتم تغيير سجل المحادثة المحلي.")
+                onStatus("تعذر إنشاء الملف. لم يتم تغيير البيانات المحلية.")
             } finally {
                 secret.fill('\u0000')
                 passphrase = ""
@@ -124,11 +124,11 @@ fun ConversationBackupPanel(
                     archive.fill(0)
                 }
                 onRestored(restored)
-                onStatus("تم استيراد النسخة ودمج الرسائل الجديدة دون حذف السجل الموجود.")
+                onStatus("تم استيراد النسخة ودمج المحادثات والشيفتات دون حذف السجل المحلي.")
             } catch (_: BackupFormatException) {
                 onStatus("كلمة المرور غير صحيحة أو ملف النسخة تالف. لم تتغير بياناتك.")
             } catch (_: Exception) {
-                onStatus("تعذر استيراد النسخة. لم يتم استبدال سجل المحادثة المحلي.")
+                onStatus("تعذر استيراد النسخة. لم يتم استبدال البيانات المحلية.")
             } finally {
                 secret.fill('\u0000')
                 passphrase = ""
@@ -162,7 +162,7 @@ fun ConversationBackupPanel(
                     modifier = Modifier.padding(13.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("سجل المحادثة محفوظ محليًا داخل التطبيق ومشفّر بمفتاح Android Keystore.", color = Color(0xFFEAF4F7), fontSize = 11.sp)
+                    Text("المحادثة وسجل الشيفتات محفوظان محليًا داخل التطبيق ومشفّران بمفتاح Android Keystore.", color = Color(0xFFEAF4F7), fontSize = 11.sp)
                     OutlinedTextField(
                         value = passphrase,
                         onValueChange = { passphrase = it.take(ConversationBackupCrypto.MAX_PASSPHRASE_LENGTH) },
@@ -185,7 +185,7 @@ fun ConversationBackupPanel(
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(
-                            onClick = { exportLauncher.launch("fleet-commander-conversation.fcbak") },
+                            onClick = { exportLauncher.launch("fleet-commander-backup.fcbak") },
                             enabled = enabled && !working &&
                                 passphrase.length >= ConversationBackupCrypto.MIN_PASSPHRASE_LENGTH &&
                                 passphrase == confirmation && (state.messages.isNotEmpty() || state.shiftSessions.isNotEmpty()),
