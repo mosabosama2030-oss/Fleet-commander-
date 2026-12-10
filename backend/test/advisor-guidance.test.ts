@@ -76,7 +76,7 @@ describe('buildAdvisorGuidance safety and evidence boundaries', () => {
     const result = buildAdvisorGuidance({ driverState: 'parked', shiftState: 'active' });
     const shift = result.cards.find((item) => item.category === 'shift');
     assert.equal(shift?.evidence, 'VERIFIED');
-    assert.match(shift?.message ?? '', /لا توجد ضمن هذا السياق بيانات دخل أو وقود أو عمولات أو صافي ربح/);
+    assert.match(shift?.message ?? '', /هذا السياق لا يحتوي على دخل أو وقود أو عمولات أو صافي ربح/);
     assert.equal(result.canInteract, true);
   });
 
@@ -96,7 +96,7 @@ describe('buildAdvisorGuidance safety and evidence boundaries', () => {
     });
     const offer = result.cards.find((item) => item.code === 'offer.input_rejected');
     assert.ok(offer);
-    assert.match(offer.title, /WAIT/);
+    assert.match(offer.title, /انتظر/);
     assert.match(offer.message, /الأجرة بالجنيه/);
     assert.match(offer.message, /وقت التقاط العرض/);
     assert.match(offer.message, /لم يتم حساب أي مؤشر/);
