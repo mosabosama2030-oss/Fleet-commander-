@@ -52,6 +52,24 @@ class ShiftInsightsPolicyTest {
     }
 
     @Test
+    fun runningShiftDoesNotLoseActiveTimeWhenWallClockMovesBeforeLastResume() {
+        val resumed = ShiftSession(
+            id = "00000000-0000-0000-0000-000000000406",
+            startedAtEpochMillis = 1_000L,
+            endedAtEpochMillis = null,
+            accumulatedPauseMillis = 5_000L,
+            pauseStartedAtEpochMillis = null,
+            lastTransitionAtEpochMillis = 7_000L,
+        )
+
+        val summary = ShiftInsightsPolicy.summarize(listOf(resumed), 6_000L)
+
+        assertEquals(6_000L, summary.totalWallClockMillis)
+        assertEquals(1_000L, summary.totalActiveMillis)
+        assertEquals(5_000L, summary.totalPausedMillis)
+    }
+
+    @Test
     fun averageUsesOnlyCompletedShiftsAndHistoryIsNewestFirst() {
         val first = ShiftSession(
             id = "00000000-0000-0000-0000-000000000403",
