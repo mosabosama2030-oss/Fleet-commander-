@@ -15,8 +15,10 @@ object ConversationMergePolicy {
             require(!merged.containsKey(message.id)) { "Duplicate existing message ID" }
             merged[message.id] = message
         }
+        val importedIds = HashSet<String>(imported.size)
         imported.forEach { message ->
             ChatMessageRules.validate(message)
+            require(importedIds.add(message.id)) { "Duplicate imported message ID" }
             merged.putIfAbsent(message.id, message)
         }
 
