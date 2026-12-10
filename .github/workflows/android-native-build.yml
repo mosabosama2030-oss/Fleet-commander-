@@ -5,6 +5,7 @@ on:
     branches:
       - main
       - agent/CHATGPT-1/FC-ANDROID-KOTLIN-01
+      - agent/CHATGPT-1/FC-LOCAL-VAULT-01
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"
