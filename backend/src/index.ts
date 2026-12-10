@@ -39,3 +39,5 @@ export { normalizeManualOfferInput } from './intelligence/manual-offer-intake.ts
 export type { ManualOfferInput, ManualOfferIntakeIssue, ManualOfferIntakeIssueCode, ManualOfferIntakeResult } from './intelligence/manual-offer-intake.ts';
 export { evaluateOffer } from './intelligence/offer-decision.ts';
 export type { ApprovedOfferPolicy, FareBasis, OfferConfidence, OfferDecision, OfferDecisionMetrics, OfferDecisionReason, OfferDecisionResult, OfferObservation, OfferSource } from './intelligence/offer-decision.ts';
+export { buildAdvisorGuidance } from './intelligence/advisor-guidance.ts';
+export type { AdvisorGuidanceInput, AdvisorGuidanceResult, AdvisorGuidanceCard, AdvisorEvidence, AdvisorShiftState, AdvisorDriverState, AdvisorSelfReportedFatigue } from './intelligence/advisor-guidance.ts';
