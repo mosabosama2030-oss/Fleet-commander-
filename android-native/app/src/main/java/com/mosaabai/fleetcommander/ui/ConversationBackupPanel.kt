@@ -210,7 +210,7 @@ fun ConversationBackupPanel(
                     )
                     TextButton(
                         onClick = { confirmDelete = true },
-                        enabled = enabled && !working && messages.isNotEmpty(),
+                        enabled = enabled && !working && (state.messages.isNotEmpty() || state.shiftSessions.isNotEmpty()),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("حذف كل البيانات المحلية من هذا الهاتف", color = Color(0xFFFF9A9A), fontSize = 11.sp)
