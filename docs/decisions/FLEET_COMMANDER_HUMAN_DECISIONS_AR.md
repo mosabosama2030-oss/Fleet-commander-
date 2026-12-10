@@ -4,7 +4,7 @@
 - **Issue:** [#81 — FC-SPEC-02](https://github.com/mosabosama2030-oss/Fleet-commander-/issues/81)
 - **Base:** `main` — `8ba4511629cb6f64e21ce9a7537c034cf77a9660`
 - **الحالة:** `PROPOSED_FOR_REVIEW` — سجل توثيقي لقرارات Human Director، وليس اعتمادًا لبوابات التنفيذ.
-- **آخر تحديث:** 2026-12-09
+- **آخر تحديث:** 2026-12-11
 - **تأكيد بشري إضافي:** MOSAAB أكد القرارات 11–15 جميعها باختيار C صراحة في 2026-12-09؛ هذا التحديث يثبتها ولا ينشئ قرارات جديدة.
 - **السلطة النهائية:** MOSAAB — Human Director.
 
@@ -97,12 +97,16 @@
 - المحرك المالي محجوب بقرار DEC-03 وأمثلة الشيفت غير المعتمدة.
 - لا يوجد دليل على مزود LLM حي مفعّل في `main`؛ بوابة الذكاء مصممة لتكون مغلقة افتراضيًا.
 
-### 3.3 مسارات Android المفتوحة — لا تُعامل كأنها مدمجة
+### 3.3 مسارات Android — الحالة الحية عند تحديث 2026-12-11
 
 | المسار | الحالة التي فُحصت | ما يثبته | ما لا يثبته |
 |---|---|---|---|
-| [PR #77 — Capacitor 8](https://github.com/mosabosama2030-oss/Fleet-commander-/pull/77) | OPEN، غير مدمج | بناء Debug APK نجح على GitHub Actions للرأس `d50b3aacc6b6d28282a0dc914341aa3f1dbc5b6e`؛ ملفاته تتضمن Android/Gradle وJava plugin وخدمة Accessibility | لا يطابق قرار Kotlin Native؛ لا يثبت اختبار جهاز فعلي أو تكامل Backend/Auth/DB؛ يعتمد Web UI داخل Capacitor |
-| [PR #79 — Expo](https://github.com/mosabosama2030-oss/Fleet-commander-/pull/79) | OPEN / DRAFT | واجهة Expo مستقلة؛ نص PR يذكر 11 اختبارًا ناجحًا ونجاح تصدير Android JS bundle | لا يثبت APK/AAB؛ الردود محلية ثابتة؛ لا LLM حي ولا Backend ولا تخزين دائم؛ لا يطابق قرار Kotlin Native |
+| [PR #84 — Android Native Kotlin](https://github.com/mosabosama2030-oss/Fleet-commander-/pull/84) | OPEN / Ready for Review؛ Auto-merge مفعّل وينتظر مراجعة مطلوبة | مشروع Kotlin + Jetpack Compose مستقل، واجهة RTL، قواعد محلية، STT on-device وTTS محلي مشروط؛ CI للرأس `e175773739321fdd60e1a84ffbee66b28ad83a11` نجح في الاختبارات وبناء Debug APK والتحقق ورفع Artifact | لم يُدمج بسبب قاعدة main التي تتطلب موافقة مراجِع آخر؛ لا اختبار تثبيت/صوت على جهاز فعلي |
+| [PR #86 — Local Vault](https://github.com/mosabosama2030-oss/Fleet-commander-/pull/86) | OPEN / DRAFT؛ يعتمد على #84 | تخزين محادثة محلي مشفر ونسخ يدوي مشفر؛ CI للرأس `80bd927f8f42a3d30a75089d189425a131ed105b` نجح | لا يثبت اختبار Android Keystore أو SAF على جهاز فعلي؛ لا مزامنة سحابية |
+| [PR #88 — Shift Clock](https://github.com/mosabosama2030-oss/Fleet-commander-/pull/88) | OPEN / DRAFT؛ يعتمد على #86 | إدارة الشيفت محليًا وحفظه ضمن ملف التطبيق المشفر؛ CI للرأس `9da0da28a2f1bd7d92fafd10b87bf91ca18801cf` نجح | لا يثبت اختبار استعادة الجهاز الفعلي أو واجهة Android على جهاز |
+| [PR #90 — Shift Insights](https://github.com/mosabosama2030-oss/Fleet-commander-/pull/90) | OPEN / DRAFT؛ يعتمد على #88 | سجل ومؤشرات وقت محلية فقط؛ إصلاح تحديث المؤشرات بالخلفية قيد التحقق على الرأس `f3ed1ee978c4c297fa0ab49ce30182047b6bbe56` | CI لهذا الرأس ما زال قيد التشغيل وقت التحديث؛ لا اختبار جهاز فعلي |
+| [PR #77 — Capacitor 8](https://github.com/mosabosama2030-oss/Fleet-commander-/pull/77) | CLOSED / Superseded | احتفظنا بالفرع كمصدر مرجعي محتمل لاستخراج وظائف مستقلة لاحقًا | ليس مسار Android المعتمد؛ لا تدمج خدمته أو WebView ضمن Kotlin دون مراجعة منفصلة |
+| [PR #79 — Expo](https://github.com/mosabosama2030-oss/Fleet-commander-/pull/79) | CLOSED / Superseded | احتفظنا بالفرع كمرجع تاريخي | لا يطابق قرار Kotlin Native |
 
 ### 3.4 دليل بناء APK على PR #77
 
