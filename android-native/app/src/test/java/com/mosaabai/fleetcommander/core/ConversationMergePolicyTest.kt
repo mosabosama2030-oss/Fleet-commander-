@@ -29,8 +29,8 @@ class ConversationMergePolicyTest {
         )
 
         assertEquals(2, merged.size)
-        assertEquals("النص المحلي", merged.first().text)
         assertEquals(importedNew.id, merged.first().id)
+        assertEquals("النص المحلي", merged.single { it.id == existing.id }.text)
         assertTrue(merged.any { it.id == existing.id })
     }
 
