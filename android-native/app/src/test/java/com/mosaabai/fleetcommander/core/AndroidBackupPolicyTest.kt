@@ -9,7 +9,9 @@ import javax.xml.parsers.DocumentBuilderFactory
 
 class AndroidBackupPolicyTest {
     private fun parse(path: String) =
-        DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(File(path))
+        DocumentBuilderFactory.newInstance().apply {
+            isNamespaceAware = true
+        }.newDocumentBuilder().parse(File(path))
 
     @Test
     fun manifestExplicitlyDisablesAutoBackupAndReferencesBothRuleSets() {
