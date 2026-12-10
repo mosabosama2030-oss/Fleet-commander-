@@ -190,7 +190,7 @@ fun ShiftClockPanel(
                     text = if (sessions.isEmpty()) {
                         "ابدأ الشيفت يدويًا عند بداية العمل. لا يتتبع التطبيق موقعك ولا يتصل بمنصات الرحلات."
                     } else {
-                        "آخر شيفت محفوظ: \${formatDuration(ShiftSessionPolicy.wallClockElapsedMillis(sessions.last(), nowEpochMillis))}."
+                        "آخر شيفت محفوظ: ${formatDuration(ShiftSessionPolicy.wallClockElapsedMillis(sessions.last(), nowEpochMillis))}."
                     },
                     color = Color(0xFF9CB0BC),
                     fontSize = 10.sp,
