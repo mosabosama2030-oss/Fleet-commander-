@@ -99,7 +99,7 @@ fun ShiftInsightsPanel(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
                                     Text(
-                                        "شيفت \${index + 1}",
+                                        "شيفت " + (index + 1),
                                         color = Color(0xFFEAF4F7),
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
@@ -115,13 +115,13 @@ fun ShiftInsightsPanel(
                                     )
                                 }
                                 Text(
-                                    "البداية: \${formatDate(session.startedAtEpochMillis)}",
+                                    "البداية: " + formatDate(session.startedAtEpochMillis),
                                     color = Color(0xFF9CB0BC),
                                     fontSize = 9.sp,
                                 )
                                 session.endedAtEpochMillis?.let { end ->
                                     Text(
-                                        "النهاية: \${formatDate(end)}",
+                                        "النهاية: " + formatDate(end),
                                         color = Color(0xFF9CB0BC),
                                         fontSize = 9.sp,
                                     )
