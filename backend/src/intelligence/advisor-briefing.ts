@@ -33,7 +33,6 @@ export interface AdvisorBriefingResult {
 type UnknownRecord = Record<string, unknown>;
 
 const INPUT_KEYS = ['driverState', 'shiftState', 'offer', 'selfReportedFatigue'] as const;
-const DRIVER_STATES = ['driving', 'parked', 'unknown'] as const;
 const SHIFT_STATES = ['not_started', 'active', 'paused', 'ended'] as const;
 const FATIGUE_LEVELS = ['okay', 'tired', 'very_tired'] as const;
 const PRIORITY_RANK: Readonly<Record<AdvisorPriority, number>> = {
@@ -155,6 +154,7 @@ function normalizeMetrics(value: unknown): OfferDecisionMetrics | null {
     || !isSafeInteger(record.knownContributionMinor, true)
     || !isSafeInteger(record.totalDistanceMeters)
     || !isSafeInteger(record.totalTimeSeconds)
+    || record.totalTimeSeconds <= 0
     || !isSafeInteger(record.knownContributionPerHourMinor, true)
     || record.metricBasis !== 'known-variable-contribution-only'
     || record.timeBasis !== 'pickup-plus-trip-eta-only') {
@@ -266,6 +266,14 @@ function normalizeOfferResult(value: unknown): ManualOfferAdvisorResult | null {
   const metrics = normalizeMetrics(result.metrics);
   if (!metrics) return null;
 
+  if (result.decision === 'accept'
+    && (reasons.length !== 1 || reasons[0] !== 'AT_OR_ABOVE_ACCEPT_FLOOR')) return null;
+  if (result.decision === 'skip'
+    && (reasons.length !== 1
+      || !['PICKUP_TIME_LIMIT', 'TOTAL_TIME_LIMIT', 'BELOW_SKIP_FLOOR'].includes(String(reasons[0])))) return null;
+  if (result.decision === 'wait'
+    && (reasons.length !== 1 || reasons[0] !== 'BETWEEN_DECISION_FLOORS')) return null;
+
   return {
     status: 'evaluated',
     result: {
@@ -285,7 +293,7 @@ type NormalizedInput =
 
 function normalizeInput(value: unknown): NormalizedInput {
   const record = copyOwnDataRecord(value, INPUT_KEYS);
-  if (!record) return { kind: 'safety', driverState: 'unknown' };
+  if (!record) return { kind: 'invalid' };
 
   if (record.driverState !== 'parked') {
     return {
