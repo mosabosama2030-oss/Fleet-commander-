@@ -24,7 +24,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * App-private conversation persistence.
+ * App-private conversation and shift-state persistence.
  *
  * The local file is encrypted with a non-exportable Android Keystore key.
  * Portable backups use a separate passphrase-derived key and are created only on user request.
@@ -83,7 +83,7 @@ class LocalConversationRepository(context: Context) {
     }
 
     /**
-     * Deletes the encrypted local conversation and its device-bound key.
+     * Deletes the encrypted local app state and its device-bound key.
      * Portable backup files created by the user are outside app storage and are not deleted.
      */
     fun clear() {
