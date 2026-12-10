@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -48,6 +49,7 @@ fun ConversationBackupPanel(
     onBusyChanged: (Boolean) -> Unit,
     onStatus: (String) -> Unit,
     onRestored: (List<ChatMessage>) -> Unit,
+    onDeleteHistory: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -55,6 +57,7 @@ fun ConversationBackupPanel(
     var passphrase by remember { mutableStateOf("") }
     var confirmation by remember { mutableStateOf("") }
     var working by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
 
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
@@ -205,9 +208,45 @@ fun ConversationBackupPanel(
                         fontSize = 10.sp,
                         lineHeight = 15.sp,
                     )
+                    TextButton(
+                        onClick = { confirmDelete = true },
+                        enabled = enabled && !working && messages.isNotEmpty(),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("حذف سجل المحادثة من هذا الهاتف", color = Color(0xFFFF9A9A), fontSize = 11.sp)
+                    }
                 }
             }
         }
+    }
+
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("حذف سجل المحادثة؟") },
+            text = {
+                Text(
+                    "سيُحذف السجل المشفر ومفتاحه من هذا الهاتف. ملفات النسخ الاحتياطية التي صدّرتها خارج التطبيق لن تُحذف، ويمكنك حذفها يدويًا من مدير الملفات.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        confirmDelete = false
+                        passphrase = ""
+                        confirmation = ""
+                        onDeleteHistory()
+                    },
+                ) {
+                    Text("حذف نهائي", color = Color(0xFFFF9A9A))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = false }) {
+                    Text("إلغاء")
+                }
+            },
+        )
     }
 }
 
