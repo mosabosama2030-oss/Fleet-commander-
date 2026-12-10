@@ -10,10 +10,9 @@ object ShiftSessionMergePolicy {
 
         val merged = LinkedHashMap<String, ShiftSession>(existing.size + imported.size)
         existing.forEach { merged[it.id] = it }
+        val importedIds = HashSet<String>(imported.size)
         imported.forEach { session ->
-            require(!merged.containsKey(session.id) || existing.any { it.id == session.id }) {
-                "Duplicate imported shift ID"
-            }
+            require(importedIds.add(session.id)) { "Duplicate imported shift ID" }
             merged.putIfAbsent(session.id, session)
         }
 
