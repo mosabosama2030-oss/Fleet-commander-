@@ -33,8 +33,7 @@ class LocalConversationRepository(context: Context) {
     private val atomicFile = AtomicFile(backingFile)
 
     fun load(): List<ChatMessage> {
-        val backupFile = File(backingFile.path + ".bak")
-        if (!backingFile.exists() && !backupFile.exists()) return emptyList()
+        if (!backingFile.exists() && !File(backingFile.path + ".bak").exists()) return emptyList()
 
         val envelope = atomicFile.openRead().use {
             readBounded(it, LOCAL_ENVELOPE_MAX_BYTES)
@@ -65,6 +64,18 @@ class LocalConversationRepository(context: Context) {
             throw error
         } finally {
             envelope.fill(0)
+        }
+    }
+
+    /**
+     * Deletes the encrypted local conversation and its device-bound key.
+     * Portable backup files created by the user are outside app storage and are not deleted.
+     */
+    fun clear() {
+        atomicFile.delete()
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        if (keyStore.containsAlias(KEY_ALIAS)) {
+            keyStore.deleteEntry(KEY_ALIAS)
         }
     }
 
