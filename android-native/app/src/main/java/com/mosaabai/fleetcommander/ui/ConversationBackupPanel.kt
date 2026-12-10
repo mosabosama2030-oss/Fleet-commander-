@@ -1,6 +1,5 @@
 package com.mosaabai.fleetcommander.ui
 
-import android.content.Context
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -60,7 +59,11 @@ fun ConversationBackupPanel(
     val exportLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
     ) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
+        if (uri == null) {
+            passphrase = ""
+            confirmation = ""
+            return@rememberLauncherForActivityResult
+        }
         val secret = passphrase.toCharArray()
         scope.launch {
             working = true
@@ -96,7 +99,11 @@ fun ConversationBackupPanel(
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri: Uri? ->
-        if (uri == null) return@rememberLauncherForActivityResult
+        if (uri == null) {
+            passphrase = ""
+            confirmation = ""
+            return@rememberLauncherForActivityResult
+        }
         val secret = passphrase.toCharArray()
         scope.launch {
             working = true
@@ -106,10 +113,13 @@ fun ConversationBackupPanel(
                     context.contentResolver.openInputStream(uri)?.use { readBounded(it) }
                         ?: throw IOException("Unable to read selected backup")
                 }
-                val restored = withContext(Dispatchers.IO) {
-                    repository.restoreBackup(archive, secret)
+                val restored = try {
+                    withContext(Dispatchers.IO) {
+                        repository.restoreBackup(archive, secret)
+                    }
+                } finally {
+                    archive.fill(0)
                 }
-                archive.fill(0)
                 onRestored(restored)
                 onStatus("تم استيراد النسخة ودمج الرسائل الجديدة دون حذف السجل الموجود.")
             } catch (_: BackupFormatException) {
@@ -128,7 +138,13 @@ fun ConversationBackupPanel(
 
     Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
         TextButton(
-            onClick = { expanded = !expanded },
+            onClick = {
+                expanded = !expanded
+                if (!expanded) {
+                    passphrase = ""
+                    confirmation = ""
+                }
+            },
             enabled = enabled && !working,
             modifier = Modifier.fillMaxWidth(),
         ) {
