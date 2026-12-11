@@ -34,7 +34,13 @@
 | PR #47 — AI provider adapters | CLOSED | مستبعد من المسار الحالي لأنه يضيف مزودين خارجيين؛ لا يُعامل كتنفيذ أو مصدر اختبارات على main |
 | PR #45 — voice boundaries | branch `agent/CHATGPT-1/FC-AI-02` @ `5260d3486a5cc8f9587355b80c679755cfb130b8` | TTL تأكيد الصوت 20s؛ CI Node 22/24 ناجح |
 | PR #52 — algorithm catalog | branch `agent/CHATGPT-1/FC-OSI-01` @ `74cb0f419fe32d7ad5eb26cb4294dc1df0e69600` | ALG-01.. و Waves؛ اتجاهات PROPOSED فقط |
-| PR #65 — offer decision kernel | branch `agent/CHATGPT-1/FC-ALG-01` @ `53068cc77b87ffa380bf5c75f16561ca964e19f6` | نواة حتمية محكومة بالسياسة؛ لا سياسة إنتاجية معتمدة |\n| PR #67 — manual intake | branch `agent/CHATGPT-1/FC-INTAKE-01` @ `4a810cab6ff570fedc10054c81eca523e8f9241f` | تطبيع يدوي صارم؛ لا التقاط شاشة أو إشعارات |\n| PR #70 — timestamp guard | branch `agent/CHATGPT-1/FC-TIMESTAMP-GUARD-01` @ `d49104d0639f62e3d70463e74762835425999974` | تحقق تاريخ ISO/Gregorian صارم |\n| PR #84 — Android Native | branch `agent/CHATGPT-1/FC-ANDROID-KOTLIN-01` @ `e175773739321fdd60e1a84ffbee66b28ad83a11` | Kotlin/Compose؛ CI ناجح؛ لا اختبار جهاز فعلي |\n| PR #86 — Local Vault | branch `agent/CHATGPT-1/FC-LOCAL-VAULT-01` @ `80bd927f8f42a3d30a75089d189425a131ed105b` | تخزين محلي مشفر؛ CI ناجح؛ اختبار Keystore الفعلي NOT_RUN |\n| PR #88 — Shift Clock | branch `agent/CHATGPT-1/FC-SHIFT-CLOCK-01` @ `628795c7f01a3fea7baac42d3bd1115ebd23658e` | إدارة شيفت محلية؛ CI ناجح؛ اختبار جهاز NOT_RUN |\n| PR #90 — Shift Insights | branch `agent/CHATGPT-1/FC-SHIFT-INSIGHTS-01` @ `f7005b6c4dc2061e3edef1c4b3bb5977e43417b9` | مؤشرات وقت فقط؛ CI ناجح؛ اختبار جهاز NOT_RUN |
+| PR #65 — offer decision kernel | branch `agent/CHATGPT-1/FC-ALG-01` @ `53068cc77b87ffa380bf5c75f16561ca964e19f6` | نواة حتمية محكومة بالسياسة؛ لا سياسة إنتاجية معتمدة |
+| PR #67 — manual intake | branch `agent/CHATGPT-1/FC-INTAKE-01` @ `4a810cab6ff570fedc10054c81eca523e8f9241f` | تطبيع يدوي صارم؛ لا التقاط شاشة أو إشعارات |
+| PR #70 — timestamp guard | branch `agent/CHATGPT-1/FC-TIMESTAMP-GUARD-01` @ `d49104d0639f62e3d70463e74762835425999974` | تحقق تاريخ ISO/Gregorian صارم |
+| PR #84 — Android Native | branch `agent/CHATGPT-1/FC-ANDROID-KOTLIN-01` @ `e175773739321fdd60e1a84ffbee66b28ad83a11` | Kotlin/Compose؛ CI ناجح؛ لا اختبار جهاز فعلي |
+| PR #86 — Local Vault | branch `agent/CHATGPT-1/FC-LOCAL-VAULT-01` @ `80bd927f8f42a3d30a75089d189425a131ed105b` | تخزين محلي مشفر؛ CI ناجح؛ اختبار Keystore الفعلي NOT_RUN |
+| PR #88 — Shift Clock | branch `agent/CHATGPT-1/FC-SHIFT-CLOCK-01` @ `628795c7f01a3fea7baac42d3bd1115ebd23658e` | إدارة شيفت محلية؛ CI ناجح؛ اختبار جهاز NOT_RUN |
+| PR #90 — Shift Insights | branch `agent/CHATGPT-1/FC-SHIFT-INSIGHTS-01` @ `f7005b6c4dc2061e3edef1c4b3bb5977e43417b9` | مؤشرات وقت فقط؛ CI ناجح؛ اختبار جهاز NOT_RUN |
 | CAPTAIN_INTELLIGENCE_ALGORITHMS_AR.md | main | ALG-01..17 design only |
 | backend/src/ai/* | main | Gateway DISABLED by default |
 
