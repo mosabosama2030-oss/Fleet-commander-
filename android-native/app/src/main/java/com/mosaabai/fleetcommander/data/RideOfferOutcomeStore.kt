@@ -13,7 +13,6 @@ import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
-import java.io.FileNotFoundException
 import java.io.IOException
 import java.io.InputStream
 import java.security.GeneralSecurityException
@@ -32,7 +31,7 @@ class RideOfferOutcomeStore(context: Context) {
 
     @Synchronized
     fun load(): List<RideOfferOutcome> {
-        if (hasAtomicFile(atomicFile)) {
+        if (hasAtomicFile(FILE_NAME)) {
             val envelope = atomicFile.openRead().use { readBounded(it) }
             val plain = decrypt(envelope)
             return try {
@@ -43,7 +42,7 @@ class RideOfferOutcomeStore(context: Context) {
             }
         }
 
-        if (!hasAtomicFile(legacyAtomicFile)) return emptyList()
+        if (!hasAtomicFile(LEGACY_FILE_NAME)) return emptyList()
 
         val legacyEnvelope = legacyAtomicFile.openRead().use { readBounded(it) }
         val legacyPlain = decryptLegacy(legacyEnvelope)
@@ -79,8 +78,8 @@ class RideOfferOutcomeStore(context: Context) {
         deleteKey(LEGACY_KEY_ALIAS)
     }
 
-    private fun hasAtomicFile(file: AtomicFile): Boolean {
-        val base = File(appContext.filesDir, if (file === atomicFile) FILE_NAME else LEGACY_FILE_NAME)
+    private fun hasAtomicFile(fileName: String): Boolean {
+        val base = File(appContext.filesDir, fileName)
         return base.exists() || File(base.path + ".bak").exists()
     }
 
