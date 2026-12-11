@@ -69,6 +69,7 @@ fun ProviderSettingsPanel(
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("أدخل مفتاح المزود ثم اختبره لجلب النماذج المتاحة لحسابك.") }
     var activeModelId by remember { mutableStateOf<String?>(null) }
+    var activeProvider by remember { mutableStateOf<LlmProvider?>(null) }
 
     LaunchedEffect(vault) {
         try {
@@ -82,6 +83,7 @@ fun ProviderSettingsPanel(
             }
             savedKey = !snapshot.keyFor(provider).isNullOrBlank()
             activeModelId = snapshot.activeModelId
+            activeProvider = snapshot.activeProvider
             onActiveConfigurationChanged(snapshot.toActiveConfiguration())
             status = if (snapshot.activeModelId != null) {
                 "النموذج المحفوظ: ${snapshot.activeModelName ?: snapshot.activeModelId}. أعد الاختبار لتحديث الكتالوج."
@@ -185,15 +187,17 @@ fun ProviderSettingsPanel(
                                             if (previousKey != null && previousKey != key) {
                                                 val updatedVault = withContext(Dispatchers.IO) { vault.load() }
                                                 activeModelId = updatedVault.activeModelId
+                                                activeProvider = updatedVault.activeProvider
                                                 onActiveConfigurationChanged(updatedVault.toActiveConfiguration())
                                             }
                                         } else {
                                             savedKey = true
                                         }
                                         catalog = found
+                                        val chatCount = ModelRecommendation.rank(found.models).size
                                         status = when {
-                                            found.models.isEmpty() -> "المفتاح صحيح، لكن المزود لم يُرجع نماذج محادثة متاحة لهذا الحساب."
-                                            else -> "نجح التحقق. عُثر على ${found.models.size} نموذج محادثة من أصل ${found.totalListed} نموذجًا في الكتالوج."
+                                            found.models.isEmpty() -> "نجح التحقق، لكن المزود لم يُرجع نماذج في الكتالوج لهذا المفتاح."
+                                            else -> "نجح التحقق. عُثر على ${found.totalListed} نموذجًا؛ منها ${chatCount} مرشحًا للمحادثة، والباقي لوظائف متخصصة أو غير معلنة."
                                         }
                                     }
                                 } catch (error: ProviderApiException) {
@@ -211,15 +215,16 @@ fun ProviderSettingsPanel(
                         Text(if (busy) "جارٍ الاتصال…" else "اختبر المفتاح واجلب الموديلات")
                     }
                     Text(
-                        "بعد نجاح اختبار المفتاح تظهر النماذج التي يدعمها مسار المحادثة. اختبار واعتماد نموذج بعينه يرسل طلبًا قصيرًا وقد يستهلك من حصة المزود.",
+                        "تظهر هنا كل النماذج التي أعادها المفتاح. يُميّز التطبيق نماذج المحادثة عن الصوت والتضمين والوظائف الأخرى؛ لا يمكن تفعيل نموذج غير محادثة في نافذة الدردشة. اختبار نموذج محادثة بعينه يرسل طلبًا قصيرًا وقد يستهلك من الحصة.",
                         color = Color(0xFFFFD38A),
                         fontSize = 10.sp,
                         lineHeight = 15.sp,
                     )
                     catalog?.let { result ->
-                        val recommended = ModelRecommendation.rank(result.models).firstOrNull()
+                        val chatModels = ModelRecommendation.rank(result.models)
+                        val recommended = chatModels.firstOrNull()
                         Text(
-                            "نماذج المحادثة المرشحة/المعلنة: ${result.models.size} — نماذج أخرى مستبعدة: ${result.excludedFromChat}",
+                            "كل النماذج التي أتاحها المفتاح: ${result.totalListed} — مرشحو المحادثة: ${chatModels.size} — وظائف أخرى: ${result.excludedFromChat}",
                             color = Color(0xFFEAF4F7),
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
@@ -227,9 +232,9 @@ fun ProviderSettingsPanel(
                         recommended?.let {
                             RecommendationCard(
                                 model = it,
-                                isActive = activeModelId == it.id,
+                                isActive = activeProvider == provider && activeModelId == it.id,
                                 busy = busy,
-                                onTestAndSelect = { testAndSelect(it, provider, vault, scope, { busy = it }, { status = it }, { activeModelId = it }, onActiveConfigurationChanged) },
+                                onTestAndSelect = { testAndSelect(it, provider, vault, scope, { busy = it }, { status = it }, { activeModelId = it }, { activeProvider = it }, onActiveConfigurationChanged) },
                             )
                         }
                         Column(
@@ -240,10 +245,10 @@ fun ProviderSettingsPanel(
                                 ModelRow(
                                     model = model,
                                     recommended = model.id == recommended?.id,
-                                    active = activeModelId == model.id,
+                                    active = activeProvider == provider && activeModelId == model.id,
                                     busy = busy,
                                     onTestAndSelect = {
-                                        testAndSelect(model, provider, vault, scope, { busy = it }, { status = it }, { activeModelId = it }, onActiveConfigurationChanged)
+                                        testAndSelect(model, provider, vault, scope, { busy = it }, { status = it }, { activeModelId = it }, { activeProvider = it }, onActiveConfigurationChanged)
                                     },
                                 )
                             }
@@ -266,6 +271,7 @@ fun ProviderSettingsPanel(
                                         catalog = null
                                         apiKeyInput = ""
                                         activeModelId = updatedVault.activeModelId
+                                        activeProvider = updatedVault.activeProvider
                                         onActiveConfigurationChanged(updatedVault.toActiveConfiguration())
                                         status = "تم حذف مفتاح ${provider.displayName} من هذا الهاتف."
                                     } catch (_: Exception) {
@@ -340,10 +346,18 @@ private fun ModelRow(
             }
             Button(
                 onClick = onTestAndSelect,
-                enabled = !active && !busy,
+                enabled = !active && !busy && model.active && model.catalogChatCompatible,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(if (active) "مفعّل" else "اختبار هذا النموذج واعتماده", fontSize = 10.sp)
+                Text(
+                    when {
+                        active -> "مفعّل"
+                        !model.active -> "غير نشط لدى المزود"
+                        !model.catalogChatCompatible -> "وظيفة متخصصة — ليست نموذج محادثة"
+                        else -> "اختبار هذا النموذج واعتماده"
+                    },
+                    fontSize = 10.sp,
+                )
             }
         }
     }
@@ -353,10 +367,11 @@ private fun ModelRow(
 private fun ModelMetadata(model: ProviderModel) {
     val capabilities = buildList {
         add(
-            if (model.provider == LlmProvider.GROQ && model.requiresSmokeTest) {
-                "مرشح دردشة — يحتاج اختبار API"
-            } else {
-                model.kind.arabicLabel
+            when {
+                !model.active -> "غير نشط لدى المزود"
+                model.provider == LlmProvider.GROQ && model.catalogChatCompatible ->
+                    "مرشح دردشة — يحتاج اختبار API"
+                else -> model.kind.arabicLabel
             },
         )
         model.contextWindow?.let { add("السياق ${"%,d".format(it)}") }
@@ -391,11 +406,13 @@ private fun testAndSelect(
     onBusy: (Boolean) -> Unit,
     onStatus: (String) -> Unit,
     onActiveModelIdChanged: (String?) -> Unit,
+    onActiveProviderChanged: (LlmProvider?) -> Unit,
     onActiveConfigurationChanged: (ActiveLlmConfiguration?) -> Unit,
 ) {
     scope.launch {
         onBusy(true)
         try {
+            require(model.active && model.catalogChatCompatible) { "هذا النموذج لا يعلن توافق المحادثة؛ لم نرسل إليه طلبًا." }
             val apiKey = withContext(Dispatchers.IO) { vault.load().keyFor(provider) }
                 ?: throw IllegalStateException("لا يوجد مفتاح محفوظ. اختبر المفتاح أولًا.")
             val response = withContext(Dispatchers.IO) {
@@ -406,6 +423,7 @@ private fun testAndSelect(
                 vault.selectModel(provider, model.id, model.displayName)
             }
             onActiveModelIdChanged(model.id)
+            onActiveProviderChanged(provider)
             onActiveConfigurationChanged(
                 ActiveLlmConfiguration(provider, model.id, model.displayName, apiKey),
             )
