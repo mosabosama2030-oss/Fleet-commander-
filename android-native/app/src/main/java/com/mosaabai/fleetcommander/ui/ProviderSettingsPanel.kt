@@ -205,7 +205,7 @@ fun ProviderSettingsPanel(
                     catalog?.let { result ->
                         val recommended = ModelRecommendation.rank(result.models).firstOrNull()
                         Text(
-                            "النماذج المتوافقة مع المحادثة: ${result.models.size} — المستبعدة لوظائف أخرى: ${result.excludedFromChat}",
+                            "نماذج المحادثة المرشحة/المعلنة: ${result.models.size} — نماذج أخرى مستبعدة: ${result.excludedFromChat}",
                             color = Color(0xFFEAF4F7),
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
@@ -214,6 +214,7 @@ fun ProviderSettingsPanel(
                             RecommendationCard(
                                 model = it,
                                 isActive = activeModelId == it.id,
+                                busy = busy,
                                 onTestAndSelect = { testAndSelect(it, provider, vault, scope, { busy = it }, { status = it }, { activeModelId = it }, onActiveConfigurationChanged) },
                             )
                         }
@@ -282,6 +283,7 @@ fun ProviderSettingsPanel(
 private fun RecommendationCard(
     model: ProviderModel,
     isActive: Boolean,
+    busy: Boolean,
     onTestAndSelect: () -> Unit,
 ) {
     Card(
@@ -294,7 +296,7 @@ private fun RecommendationCard(
             Text(model.id, color = Color(0xFFB7C8D1), fontSize = 9.sp)
             ModelMetadata(model)
             ModelRecommendationReasons(model)
-            Button(onClick = onTestAndSelect, enabled = !isActive, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = onTestAndSelect, enabled = !isActive && !busy, modifier = Modifier.fillMaxWidth()) {
                 Text(if (isActive) "هذا النموذج نشط" else "اختبر النموذج واعتمده")
             }
         }
@@ -338,7 +340,13 @@ private fun ModelRow(
 @Composable
 private fun ModelMetadata(model: ProviderModel) {
     val capabilities = buildList {
-        add(model.kind.arabicLabel)
+        add(
+            if (model.provider == LlmProvider.GROQ && model.requiresSmokeTest) {
+                "مرشح دردشة — يحتاج اختبار API"
+            } else {
+                model.kind.arabicLabel
+            },
+        )
         model.contextWindow?.let { add("السياق ${"%,d".format(it)}") }
         model.maxOutputTokens?.let { add("المخرجات ${"%,d".format(it)}") }
         if (model.thinkingSupported == true) add("Thinking")
