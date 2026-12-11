@@ -20,8 +20,8 @@ data class RideOutcomeEvaluation(
 
 /**
  * Validates manual outcome records and computes an operating result using the
- * driver's current fuel/efficiency/wear assumptions. Payout is entered AFTER
- * platform deductions, so no platform fee is subtracted here.
+ * the fuel/efficiency/wear assumptions snapshotted with that record. Payout
+ * is entered AFTER platform deductions, so no platform fee is subtracted here.
  */
 object RideOfferOutcomePolicy {
     fun validate(outcome: RideOfferOutcome) {
@@ -44,6 +44,10 @@ object RideOfferOutcomePolicy {
             }
         }
 
+        requireOptionalInRange(outcome.fuelPriceEgpPerLiterSnapshot, 0.01, 1_000.0, "Fuel price snapshot")
+        requireOptionalInRange(outcome.fuelEfficiencyKmPerLiterSnapshot, 0.1, 100.0, "Fuel efficiency snapshot")
+        requireOptionalInRange(outcome.vehicleReserveEgpPerKmSnapshot, 0.0, 500.0, "Vehicle reserve snapshot")
+
         if (outcome.status == RideOfferOutcomeStatus.COMPLETED) {
             requireInRange(outcome.actualDriverPayoutEgp, 0.0, 100_000.0, "Actual payout")
             requireInRange(outcome.actualTotalDistanceKm, 0.01, 600.0, "Actual distance")
@@ -54,7 +58,10 @@ object RideOfferOutcomePolicy {
                 outcome.actualDriverPayoutEgp == null &&
                     outcome.actualTotalDistanceKm == null &&
                     outcome.actualDurationMinutes == null &&
-                    outcome.actualOtherCostsEgp == null,
+                    outcome.actualOtherCostsEgp == null &&
+                    outcome.fuelPriceEgpPerLiterSnapshot == null &&
+                    outcome.fuelEfficiencyKmPerLiterSnapshot == null &&
+                    outcome.vehicleReserveEgpPerKmSnapshot == null,
             ) {
                 "Non-completed outcomes must not contain completed-trip financial values"
             }
@@ -137,6 +144,14 @@ object RideOfferOutcomePolicy {
             netVarianceEgp = netVariance?.round2(),
             hourlyVarianceEgp = hourlyVariance?.round2(),
         )
+    }
+
+    private fun requireOptionalInRange(value: Double?, min: Double, max: Double, label: String) {
+        if (value != null) {
+            require(value.isFinite() && value in min..max) {
+                "$label must be between $min and $max"
+            }
+        }
     }
 
     private fun requireInRange(value: Double?, min: Double, max: Double, label: String) {
