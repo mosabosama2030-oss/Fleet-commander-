@@ -297,7 +297,7 @@ fun FleetCommanderApp() {
                         credentialsResetToken = providerSettingsResetToken,
                     )
                     Spacer(Modifier.height(6.dp))
-                    RideOfferNotificationPanel()
+                    RideOfferNotificationPanel(resetToken = providerSettingsResetToken)
                     Spacer(Modifier.height(8.dp))
                     ShiftClockPanel(
                         repository = repository,
