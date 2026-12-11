@@ -1,0 +1,54 @@
+name: Build HTML to APK
+
+on: 
+  workflow_dispatch: # عشان تقدر تشغله يدوياً من زرار Run workflow
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: '18'
+
+      - name: Setup Java
+        uses: actions/setup-java@v3
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Install Capacitor
+        run: |
+          npm install @capacitor/cli @capacitor/core @capacitor/android
+          
+      - name: Initialize Capacitor Project
+        run: |
+          npx cap init "Fleet Commander Web" "com.fleet.commander.web" --web-dir="www"
+          mkdir -p www
+          
+      # هنا بننقل ملف الـ HTML بتاعك لمجلد www
+      # ملاحظة: هتحتاج ترفع ملف الـ HTML في المستودع وتسميه index.html
+      - name: Copy HTML to www folder
+        run: |
+          if [ -f "index.html" ]; then cp index.html www/; fi
+          if [ -f "fleet_commander_apk.zip.html" ]; then cp fleet_commander_apk.zip.html www/index.html; fi
+
+      - name: Add Android Platform
+        run: |
+          npx cap add android
+          
+      - name: Build APK
+        run: |
+          cd android
+          chmod +x gradlew
+          ./gradlew assembleDebug
+          
+      - name: Upload APK
+        uses: actions/upload-artifact@v3
+        with:
+          name: Fleet-Commander-Web-APK
+          path: android/app/build/outputs/apk/debug/app-debug.apk
