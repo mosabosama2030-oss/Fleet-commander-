@@ -342,7 +342,6 @@ private fun RideOfferProfitabilityPanel(
                     DecimalField("هدف الصافي ج/ساعة", profile.targetNetEgpPerHour, Modifier.fillMaxWidth(), resetKey = resetToken) {
                         updateProfile(profileStore, profile.copy(targetNetEgpPerHour = it)) { profile = it }
                     }
-                    }
                 }
             },
             confirmButton = {
