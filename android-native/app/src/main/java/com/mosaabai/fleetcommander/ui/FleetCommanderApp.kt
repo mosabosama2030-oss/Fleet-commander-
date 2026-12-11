@@ -540,7 +540,7 @@ private fun StatusNotice() {
         Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("حدود النسخة الحالية", color = Color(0xFFFFD38A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text(
-                "يمكن تفعيل LLM اختياريًا عبر Groq أو Gemini. لا يوجد اتصال بـ Uber أو DiDi أو GPS أو بيانات دخل وطلب حي، ولا ينفذ التطبيق قبول الرحلات أو النقر أو الأوامر.",
+                "يمكن تفعيل LLM اختياريًا عبر Groq أو Gemini، ويمكن تسجيل دخل الرحلات المكتملة يدويًا. لا يوجد اتصال API بـ Uber أو DiDi ولا سحب آلي للدخل أو GPS أو بيانات طلب حي؛ الرصيد المسجل قبل الوقود واستهلاك السيارة وليس صافي ربح، ولا ينفذ التطبيق قبول الرحلات أو النقر أو الأوامر.",
                 color = Color(0xFFE2D9CC),
                 fontSize = 11.sp,
                 lineHeight = 17.sp,
