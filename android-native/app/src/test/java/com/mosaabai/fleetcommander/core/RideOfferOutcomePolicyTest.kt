@@ -42,7 +42,7 @@ class RideOfferOutcomePolicyTest {
 
     @Test
     fun doesNotDeductPlatformCommissionFromDriverPayoutAgain() {
-        val result = RideOfferOutcomePolicy.calculate(completedOutcome(), profile)
+        val result = RideOfferOutcomePolicy.calculate(completedOutcome())
 
         // 250 EGP is explicitly the driver's post-platform payout:
         // 250 - (20 / 10 * 12) - (20 * 1.5) - 10 = 186.
@@ -90,6 +90,9 @@ class RideOfferOutcomePolicyTest {
             actualTotalDistanceKm = null,
             actualDurationMinutes = null,
             actualOtherCostsEgp = null,
+            fuelPriceEgpPerLiterSnapshot = null,
+            fuelEfficiencyKmPerLiterSnapshot = null,
+            vehicleReserveEgpPerKmSnapshot = null,
         )
 
         val result = RideOfferOutcomePolicy.calculate(skipped)
@@ -120,8 +123,10 @@ class RideOfferOutcomePolicyTest {
     fun rejectsInvalidTimeAndNonFiniteFinancialValues() {
         val invalidPayout = completedOutcome().copy(actualDriverPayoutEgp = Double.NaN)
         val invalidTime = completedOutcome().copy(recordedAtEpochMillis = 999L)
+        val invalidCostSnapshot = completedOutcome().copy(fuelPriceEgpPerLiterSnapshot = Double.NaN)
 
         assertTrue(runCatching { RideOfferOutcomePolicy.validate(invalidPayout) }.isFailure)
         assertTrue(runCatching { RideOfferOutcomePolicy.validate(invalidTime) }.isFailure)
+        assertTrue(runCatching { RideOfferOutcomePolicy.validate(invalidCostSnapshot) }.isFailure)
     }
 }
