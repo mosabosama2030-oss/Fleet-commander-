@@ -331,11 +331,11 @@ fun FleetCommanderApp() {
                                     mergedShifts = shiftSessions.toList(),
                                 )
                             } catch (_: IllegalArgumentException) {
-                                onComplete(false)
-                                rideOutcomes.toList()
+                                null
                             }
-                            if (updatedOutcomes.size != rideOutcomes.size + 1) {
-                                Unit
+                            if (updatedOutcomes == null) {
+                                storageStatus = "رفضنا نتيجة الرحلة بسبب تعارض أو بيانات غير صالحة."
+                                onComplete(false)
                             } else {
                                 storageBusy = true
                                 storageStatus = "جارٍ حفظ نتيجة الرحلة محليًا…"
