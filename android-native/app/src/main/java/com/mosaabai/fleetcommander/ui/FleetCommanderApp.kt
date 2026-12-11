@@ -62,6 +62,7 @@ import com.mosaabai.fleetcommander.core.ChatMessage
 import com.mosaabai.fleetcommander.core.FleetAppState
 import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.core.VoiceState
+import com.mosaabai.fleetcommander.data.DriverCostProfileStore
 import com.mosaabai.fleetcommander.data.LocalConversationRepository
 import com.mosaabai.fleetcommander.data.ProviderCredentialsVault
 import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
@@ -354,6 +355,7 @@ fun FleetCommanderApp() {
                                 try {
                                     withContext(Dispatchers.IO) {
                                         RideOfferInboxStore(context.applicationContext).clear()
+                                        DriverCostProfileStore(context.applicationContext).clear()
                                         ProviderCredentialsVault(context.applicationContext).clear()
                                         repository.clear()
                                     }
