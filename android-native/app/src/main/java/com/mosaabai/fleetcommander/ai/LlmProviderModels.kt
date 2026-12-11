@@ -11,6 +11,8 @@ enum class ModelKind(val arabicLabel: String) {
     TEXT_TO_SPEECH("تحويل نص إلى صوت"),
     EMBEDDING("تضمين وبحث دلالي"),
     MODERATION("سلامة وتصنيف"),
+    IMAGE_GENERATION("إنشاء صور"),
+    VIDEO_GENERATION("إنشاء فيديو"),
     OTHER("وظيفة متخصصة"),
 }
 
@@ -52,25 +54,24 @@ object ModelRecommendation {
         var result = 100
         val context = model.contextWindow ?: 0
         val output = model.maxOutputTokens ?: 0
+        // Operational profile: prioritize responsive chat with adequate, not maximal, context/output.
         result += when {
-            context >= 128_000 -> 20
-            context >= 32_000 -> 15
-            context >= 16_000 -> 10
-            context >= 8_000 -> 5
+            context >= 128_000 -> 15
+            context >= 32_000 -> 12
+            context >= 8_000 -> 8
             else -> 0
         }
         result += when {
-            output >= 16_000 -> 15
-            output >= 8_000 -> 12
+            output >= 8_000 -> 10
             output >= 4_000 -> 8
-            output >= 1_000 -> 4
+            output >= 1_000 -> 5
             else -> 0
         }
         val id = model.id.lowercase()
         val description = model.description.orEmpty().lowercase()
-        if (listOf("flash", "instant", "fast", "mini", "8b", "20b").any(id::contains)) result += 12
-        if (listOf("fast", "low latency", "real-time").any(description::contains)) result += 8
-        if (model.thinkingSupported == true) result += 5
+        if (listOf("flash", "instant", "fast", "mini", "8b").any(id::contains)) result += 18
+        if (listOf("fast", "low latency", "real-time").any(description::contains)) result += 10
+        if (model.thinkingSupported == true) result += 3
         return result
     }
 
@@ -85,12 +86,30 @@ object ModelRecommendation {
         model.maxOutputTokens?.let { reasons += "حد المخرجات: ${"%,d".format(it)} token" }
         if (model.thinkingSupported == true) reasons += "يدعم التفكير وفق بيانات المزود"
         if (model.id.lowercase().let { id ->
-                listOf("flash", "instant", "fast", "mini", "8b", "20b").any(id::contains)
+                listOf("flash", "instant", "fast", "mini", "8b").any(id::contains)
             }
         ) {
-            reasons += "ترشيح سرعة مبدئي مستنتج من فئة/اسم النموذج، وليس قياسًا فعليًا"
+            reasons += "ترشيح أولي للسرعة من فئة/اسم النموذج؛ ليس قياس زمن استجابة"
         }
+        reasons += "الأولوية التشغيلية: استجابة سريعة وسياق ومخرجات كافيان، لا أكبر رقم فقط"
+
         return reasons
+    }
+
+    fun geminiKind(modelId: String, displayName: String, methods: List<String>): ModelKind {
+        val id = modelId.lowercase()
+        val label = displayName.lowercase()
+        return when {
+            "embedcontent" in methods || "embedding" in id || "embedding" in label -> ModelKind.EMBEDDING
+            "transcribe" in id || "speech-to-text" in id || "transcribe" in label || "speech-to-text" in label ->
+                ModelKind.SPEECH_TO_TEXT
+            "text-to-speech" in id || "tts" in id || "text-to-speech" in label ->
+                ModelKind.TEXT_TO_SPEECH
+            "imagen" in id || "image generation" in label -> ModelKind.IMAGE_GENERATION
+            "veo" in id || "video generation" in label -> ModelKind.VIDEO_GENERATION
+            "generateContent" in methods -> ModelKind.CHAT
+            else -> ModelKind.OTHER
+        }
     }
 
     fun groqKind(modelId: String): ModelKind {
