@@ -64,6 +64,7 @@ import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.core.VoiceState
 import com.mosaabai.fleetcommander.data.LocalConversationRepository
 import com.mosaabai.fleetcommander.data.ProviderCredentialsVault
+import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
 import com.mosaabai.fleetcommander.voice.OnDeviceVoiceController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -294,6 +295,8 @@ fun FleetCommanderApp() {
                         onConfigurationReady = { llmConfigurationReady = true },
                         credentialsResetToken = providerSettingsResetToken,
                     )
+                    Spacer(Modifier.height(6.dp))
+                    RideOfferNotificationPanel()
                     Spacer(Modifier.height(8.dp))
                     ShiftClockPanel(
                         repository = repository,
@@ -350,6 +353,7 @@ fun FleetCommanderApp() {
                             scope.launch {
                                 try {
                                     withContext(Dispatchers.IO) {
+                                        RideOfferInboxStore(context.applicationContext).clear()
                                         ProviderCredentialsVault(context.applicationContext).clear()
                                         repository.clear()
                                     }
@@ -361,7 +365,7 @@ fun FleetCommanderApp() {
                                     draft = ""
                                     lastAssistantReply = ""
                                     storageReady = true
-                                    storageStatus = "تم حذف المحادثة والشيفتات ومفاتيح Groq/Gemini ومفاتيح التشفير المحلية. النسخ الخارجية لم تتأثر."
+                                    storageStatus = "تم حذف المحادثة والشيفتات وعروض الرحلات ومفاتيح Groq/Gemini ومفاتيح التشفير المحلية. النسخ الخارجية لم تتأثر."
                                 } catch (_: Exception) {
                                     storageStatus = "تعذر إكمال حذف كل البيانات؛ قد يكون الحذف جزئيًا. راجع مساحة التطبيق والخزنة قبل المتابعة."
                                 } finally {
