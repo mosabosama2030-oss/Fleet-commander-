@@ -9,9 +9,11 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,9 +26,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mosaabai.fleetcommander.core.DriverCostProfile
+import com.mosaabai.fleetcommander.core.RideOfferDecision
+import com.mosaabai.fleetcommander.core.RideOfferEvaluation
+import com.mosaabai.fleetcommander.core.RideOfferProfitabilityPolicy
+import com.mosaabai.fleetcommander.data.DriverCostProfileStore
 import com.mosaabai.fleetcommander.notifications.RideDistanceMeaning
 import com.mosaabai.fleetcommander.notifications.RideOfferEvent
 import com.mosaabai.fleetcommander.notifications.RideOfferEventBus
@@ -42,6 +51,7 @@ fun RideOfferNotificationPanel() {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember(context) { RideOfferInboxStore(context.applicationContext) }
+    val costProfileStore = remember(context) { DriverCostProfileStore(context.applicationContext) }
     var accessEnabled by remember { mutableStateOf(hasNotificationAccess(context)) }
     var events by remember { mutableStateOf<List<RideOfferEvent>>(emptyList()) }
     var status by remember { mutableStateOf("القراءة محلية ومحدودة بإشعارات تطبيقي السائق فقط.") }
@@ -122,6 +132,7 @@ fun RideOfferNotificationPanel() {
             }
             events.firstOrNull()?.let { event ->
                 LatestOffer(event)
+                RideOfferProfitabilityPanel(event, costProfileStore)
             } ?: Text("لم تُرصد عروض بعد.", color = Color(0xFF9CB0BC), fontSize = 10.sp)
             Text(status, color = Color(0xFF9CB0BC), fontSize = 9.sp, lineHeight = 13.sp)
         }
@@ -162,6 +173,217 @@ private fun LatestOffer(event: RideOfferEvent) {
         )
     }
 }
+
+@Composable
+private fun RideOfferProfitabilityPanel(
+    event: RideOfferEvent,
+    profileStore: DriverCostProfileStore,
+) {
+    var profile by remember(profileStore) { mutableStateOf(profileStore.load()) }
+    var expanded by remember(event.id) { mutableStateOf(!profile.isReadyForCalculation()) }
+    var pickupDistance by remember(event.id) {
+        mutableStateOf(
+            if (event.distanceMeaning == RideDistanceMeaning.TO_PICKUP) {
+                event.distanceKm?.toString().orEmpty()
+            } else "",
+        )
+    }
+    var tripDistance by remember(event.id) {
+        mutableStateOf(
+            if (event.distanceMeaning == RideDistanceMeaning.TRIP) {
+                event.distanceKm?.toString().orEmpty()
+            } else "",
+        )
+    }
+
+    val evaluation = remember(event.id, profile, pickupDistance, tripDistance) {
+        RideOfferProfitabilityPolicy.evaluate(
+            event = event,
+            profile = profile,
+            pickupDistanceKm = pickupDistance.toDoubleOrNull(),
+            tripDistanceKm = tripDistance.toDoubleOrNull(),
+        )
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text("تقييم الجدوى الأولي", color = Color(0xFFEAF4F7), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "إخفاء الإعدادات" else "تكاليفي", fontSize = 9.sp)
+            }
+        }
+
+        if (expanded) {
+            Text(
+                "أدخل افتراضات سيارتك والمنصة مرة واحدة. تُحفظ محليًا على الهاتف، ويمكن تعديلها لاحقًا.",
+                color = Color(0xFFB7C8D1),
+                fontSize = 9.sp,
+                lineHeight = 14.sp,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                DecimalField("الوقود جنيه/لتر", profile.fuelPriceEgpPerLiter, Modifier.weight(1f)) {
+                    updateProfile(profileStore, profile.copy(fuelPriceEgpPerLiter = it)) { profile = it }
+                }
+                DecimalField("كم لكل لتر", profile.fuelEfficiencyKmPerLiter, Modifier.weight(1f)) {
+                    updateProfile(profileStore, profile.copy(fuelEfficiencyKmPerLiter = it)) { profile = it }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                DecimalField("عمولة/خصم %", profile.platformFeePercent, Modifier.weight(1f)) {
+                    updateProfile(profileStore, profile.copy(platformFeePercent = it)) { profile = it }
+                }
+                DecimalField("استهلاك وصيانة ج/كم", profile.vehicleReserveEgpPerKm, Modifier.weight(1f)) {
+                    updateProfile(profileStore, profile.copy(vehicleReserveEgpPerKm = it)) { profile = it }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                DecimalField("متوسط السرعة كم/س", profile.averageSpeedKmh, Modifier.weight(1f)) {
+                    updateProfile(profileStore, profile.copy(averageSpeedKmh = it)) { profile = it }
+                }
+                DecimalField("وصول وانتظار بالدقائق", profile.pickupAndWaitBufferMinutes, Modifier.weight(1f)) {
+                    updateProfile(profileStore, profile.copy(pickupAndWaitBufferMinutes = it)) { profile = it }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                DecimalField("مصاريف أخرى للرحلة ج", profile.otherTripCostEgp, Modifier.weight(1f)) {
+                    updateProfile(profileStore, profile.copy(otherTripCostEgp = it)) { profile = it }
+                }
+                DecimalField("هدف الصافي ج/ساعة", profile.targetNetEgpPerHour, Modifier.weight(1f)) {
+                    updateProfile(profileStore, profile.copy(targetNetEgpPerHour = it)) { profile = it }
+                }
+            }
+        }
+
+        Text(
+            "أدخل مسافتي الوصول للراكب والرحلة نفسها. لن نعتبر المسافة غير المعرّفة أنها إحدى المسافتين.",
+            color = Color(0xFFFFD38A),
+            fontSize = 9.sp,
+            lineHeight = 14.sp,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            DecimalField("إلى الراكب كم", pickupDistance, Modifier.weight(1f)) {
+                pickupDistance = it?.toString().orEmpty()
+            }
+            DecimalField("مع الراكب كم", tripDistance, Modifier.weight(1f)) {
+                tripDistance = it?.toString().orEmpty()
+            }
+        }
+        EvaluationSummary(evaluation)
+        Text(
+            "تقدير وليس قرار قبول: يفترض ثبات المدخلات ومتوسط السرعة، ولا يعرف الزحام الفعلي أو وقت الانتظار الحقيقي أو العودة الفارغة أو الإلغاءات. أضف رسوم الطرق/الانتظار ضمن المصاريف الأخرى. القرار النهائي لك.",
+            color = Color(0xFF9CB0BC),
+            fontSize = 8.sp,
+            lineHeight = 12.sp,
+        )
+    }
+}
+
+@Composable
+private fun DecimalField(
+    label: String,
+    value: Double?,
+    modifier: Modifier = Modifier,
+    onValueChange: (Double?) -> Unit,
+) {
+    DecimalField(label, value?.toString().orEmpty(), modifier) { text ->
+        onValueChange(text.toDoubleOrNull()?.takeIf { it.isFinite() })
+    }
+}
+
+@Composable
+private fun DecimalField(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier,
+    onValueChange: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        modifier = modifier,
+        label = { Text(label, fontSize = 8.sp, maxLines = 1) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        textStyle = TextStyle(color = Color(0xFFEAF4F7), fontSize = 11.sp),
+        shape = RoundedCornerShape(11.dp),
+    )
+}
+
+@Composable
+private fun EvaluationSummary(evaluation: RideOfferEvaluation) {
+    val decisionColor = when (evaluation.decision) {
+        RideOfferDecision.INSUFFICIENT_DATA -> Color(0xFFFFD38A)
+        RideOfferDecision.NEGATIVE_NET -> Color(0xFFFF8B8B)
+        RideOfferDecision.BELOW_TARGET -> Color(0xFFFFC078)
+        RideOfferDecision.MEETS_TARGET_FOR_REVIEW -> Color(0xFF8FE6C0)
+    }
+    val heading = when (evaluation.decision) {
+        RideOfferDecision.INSUFFICIENT_DATA -> "الحساب متوقف — بيانات ناقصة"
+        RideOfferDecision.NEGATIVE_NET -> "صافي التقدير سالب"
+        RideOfferDecision.BELOW_TARGET -> "أقل من هدفك الساعي"
+        RideOfferDecision.MEETS_TARGET_FOR_REVIEW -> "حقق هدفك الحسابي — يحتاج مراجعتك"
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(heading, color = decisionColor, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+        if (!evaluation.isCalculated) {
+            Text(
+                "المطلوب: ${evaluation.missingInputs.joinToString("، ").ifBlank { "أجرة مؤكدة ومسافتان واضحتان" }}",
+                color = Color(0xFFEAF4F7),
+                fontSize = 9.sp,
+                lineHeight = 14.sp,
+            )
+        } else {
+            Text(
+                "الأجرة ${money(evaluation.grossFareEgp)} − خصم المنصة ${money(evaluation.platformFeeEgp)} − الوقود ${money(evaluation.fuelCostEgp)} − الصيانة/الاستهلاك ${money(evaluation.vehicleReserveEgp)} − الإضافي ${money(evaluation.otherTripCostEgp)}",
+                color = Color(0xFFB7C8D1),
+                fontSize = 9.sp,
+                lineHeight = 14.sp,
+            )
+            Text(
+                "صافي تقديري: ${money(evaluation.estimatedNetEgp)} ج · ${money(evaluation.estimatedNetPerHourEgp)} ج/ساعة",
+                color = Color(0xFFEAF4F7),
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+            )
+            Text(
+                "المسافة ${number(evaluation.totalDistanceKm)} كم · الوقت ${number(evaluation.estimatedDurationMinutes)} دقيقة · هدفك ${money(evaluation.targetNetEgpPerHour)} ج/ساعة",
+                color = Color(0xFFB7C8D1),
+                fontSize = 9.sp,
+            )
+        }
+    }
+}
+
+private fun updateProfile(
+    store: DriverCostProfileStore,
+    profile: DriverCostProfile,
+    onUpdated: (DriverCostProfile) -> Unit,
+) {
+    store.save(profile)
+    onUpdated(profile)
+}
+
+private fun DriverCostProfile.isReadyForCalculation(): Boolean =
+    fuelPriceEgpPerLiter != null &&
+        fuelEfficiencyKmPerLiter != null &&
+        platformFeePercent != null &&
+        vehicleReserveEgpPerKm != null &&
+        averageSpeedKmh != null &&
+        pickupAndWaitBufferMinutes != null &&
+        otherTripCostEgp != null &&
+        targetNetEgpPerHour != null
+
+private fun money(value: Double?): String =
+    value?.let { String.format(Locale.US, "%.2f", it) } ?: "—"
+
+private fun number(value: Double?): String =
+    value?.let { String.format(Locale.US, "%.1f", it) } ?: "—"
 
 private fun distanceMeaningLabel(meaning: RideDistanceMeaning): String = when (meaning) {
     RideDistanceMeaning.UNKNOWN -> " · معنى المسافة غير محدد"
