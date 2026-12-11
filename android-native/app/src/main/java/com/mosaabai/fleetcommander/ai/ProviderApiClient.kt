@@ -124,18 +124,16 @@ object ProviderApiClient {
                 }).trim()
                 if (id.isEmpty()) continue
                 val methods = item.optStringList("supportedGenerationMethods")
-                val chatCompatible = "generateContent" in methods
+                val displayName = item.optString("displayName").ifBlank { id }
+                val kind = ModelRecommendation.geminiKind(id, displayName, methods)
+                val chatCompatible = kind == ModelKind.CHAT && "generateContent" in methods
                 all += ProviderModel(
                     provider = LlmProvider.GEMINI,
                     id = id,
-                    displayName = item.optString("displayName").ifBlank { id },
+                    displayName = displayName,
                     description = item.optStringOrNull("description"),
                     owner = "Google",
-                    kind = when {
-                        chatCompatible -> ModelKind.CHAT
-                        "embedContent" in methods -> ModelKind.EMBEDDING
-                        else -> ModelKind.OTHER
-                    },
+                    kind = kind,
                     active = true,
                     contextWindow = item.optPositiveInt("inputTokenLimit"),
                     maxOutputTokens = item.optPositiveInt("outputTokenLimit"),
