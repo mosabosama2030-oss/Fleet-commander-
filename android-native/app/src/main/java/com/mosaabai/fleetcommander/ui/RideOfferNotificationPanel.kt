@@ -41,11 +41,13 @@ import com.mosaabai.fleetcommander.core.RideOfferDecision
 import com.mosaabai.fleetcommander.core.RideOfferEvaluation
 import com.mosaabai.fleetcommander.core.RideOfferProfitabilityPolicy
 import com.mosaabai.fleetcommander.data.DriverCostProfileStore
+import com.mosaabai.fleetcommander.core.LocalizedDecimalInput
 import com.mosaabai.fleetcommander.notifications.RideDistanceMeaning
 import com.mosaabai.fleetcommander.notifications.RideOfferEvent
 import com.mosaabai.fleetcommander.notifications.RideOfferEventBus
 import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
 import com.mosaabai.fleetcommander.notifications.RideOfferNotificationListenerService
+import com.mosaabai.fleetcommander.notifications.RideProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -212,10 +214,10 @@ private fun RideOfferProfitabilityPanel(
         RideOfferProfitabilityPolicy.evaluate(
             event = event,
             profile = profile,
-            pickupDistanceKm = parseDecimalInput(pickupDistance),
-            tripDistanceKm = parseDecimalInput(tripDistance),
+            pickupDistanceKm = LocalizedDecimalInput.parse(pickupDistance),
+            tripDistanceKm = LocalizedDecimalInput.parse(tripDistance),
             fareAmountBasis = fareAmountBasis,
-            emptyRepositionDistanceKm = parseDecimalInput(repositionDistance),
+            emptyRepositionDistanceKm = LocalizedDecimalInput.parse(repositionDistance),
         )
     }
 
@@ -234,7 +236,7 @@ private fun RideOfferProfitabilityPanel(
         }
 
         Text(
-            if (profile.isReadyForCalculation(fareAmountBasis)) "افتراضات التكلفة المطلوبة محفوظة محليًا." else "أكمل افتراضات التكلفة وحدد طبيعة مبلغ العرض لإظهار الصافي.",
+            if (profile.isReadyForCalculation(fareAmountBasis, event.provider)) "افتراضات التكلفة المطلوبة محفوظة محليًا." else "أكمل افتراضات التكلفة وحدد طبيعة مبلغ العرض لإظهار الصافي.",
             color = Color(0xFFB7C8D1),
             fontSize = 9.sp,
         )
@@ -314,28 +316,32 @@ private fun RideOfferProfitabilityPanel(
                         }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        DecimalField("عمولة/خصم %", profile.platformFeePercent, Modifier.weight(1f)) {
-                            updateProfile(profileStore, profile.copy(platformFeePercent = it)) { profile = it }
+                        DecimalField("عمولة Uber %", profile.uberPlatformFeePercent, Modifier.weight(1f), resetKey = resetToken) {
+                            updateProfile(profileStore, profile.copy(uberPlatformFeePercent = it)) { profile = it }
                         }
-                        DecimalField("استهلاك وصيانة ج/كم", profile.vehicleReserveEgpPerKm, Modifier.weight(1f)) {
+                        DecimalField("عمولة DiDi %", profile.didiPlatformFeePercent, Modifier.weight(1f), resetKey = resetToken) {
+                            updateProfile(profileStore, profile.copy(didiPlatformFeePercent = it)) { profile = it }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DecimalField("استهلاك وصيانة ج/كم", profile.vehicleReserveEgpPerKm, Modifier.weight(1f), resetKey = resetToken) {
                             updateProfile(profileStore, profile.copy(vehicleReserveEgpPerKm = it)) { profile = it }
                         }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        DecimalField("متوسط السرعة كم/س", profile.averageSpeedKmh, Modifier.weight(1f)) {
+                        DecimalField("متوسط السرعة كم/س", profile.averageSpeedKmh, Modifier.weight(1f), resetKey = resetToken) {
                             updateProfile(profileStore, profile.copy(averageSpeedKmh = it)) { profile = it }
                         }
-                        DecimalField("وصول وانتظار بالدقائق", profile.pickupAndWaitBufferMinutes, Modifier.weight(1f)) {
-                            updateProfile(profileStore, profile.copy(pickupAndWaitBufferMinutes = it)) { profile = it }
-                        }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        DecimalField("مصاريف أخرى للرحلة ج", profile.otherTripCostEgp, Modifier.weight(1f)) {
+                        DecimalField("انتظار/توقف إضافي بالدقائق", profile.additionalWaitBufferMinutes, Modifier.weight(1f), resetKey = resetToken) {
+                            updateProfile(profileStore, profile.copy(additionalWaitBufferMinutes = it)) { profile = it }
+                        }
+                        DecimalField("مصاريف أخرى للرحلة ج", profile.otherTripCostEgp, Modifier.weight(1f), resetKey = resetToken) {
                             updateProfile(profileStore, profile.copy(otherTripCostEgp = it)) { profile = it }
                         }
-                        DecimalField("هدف الصافي ج/ساعة", profile.targetNetEgpPerHour, Modifier.weight(1f)) {
-                            updateProfile(profileStore, profile.copy(targetNetEgpPerHour = it)) { profile = it }
-                        }
+                    }
+                    DecimalField("هدف الصافي ج/ساعة", profile.targetNetEgpPerHour, Modifier.fillMaxWidth(), resetKey = resetToken) {
+                        updateProfile(profileStore, profile.copy(targetNetEgpPerHour = it)) { profile = it }
+                    }
                     }
                 }
             },
@@ -354,11 +360,25 @@ private fun DecimalField(
     label: String,
     value: Double?,
     modifier: Modifier = Modifier,
+    resetKey: Int = 0,
     onValueChange: (Double?) -> Unit,
 ) {
-    DecimalField(label, value?.toString().orEmpty(), modifier) { text ->
-        onValueChange(parseDecimalInput(text))
-    }
+    // Keep the raw edit buffer while the parsed numeric value is persisted.
+    // Reformatting Double on every keystroke breaks decimal entry and cursor position.
+    var text by remember(label, resetKey) { mutableStateOf(value?.toString().orEmpty()) }
+    OutlinedTextField(
+        value = text,
+        onValueChange = { updated ->
+            text = updated
+            onValueChange(LocalizedDecimalInput.parse(updated))
+        },
+        modifier = modifier,
+        label = { Text(label, fontSize = 8.sp, maxLines = 1) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        textStyle = TextStyle(color = Color(0xFFEAF4F7), fontSize = 11.sp),
+        shape = RoundedCornerShape(11.dp),
+    )
 }
 
 @Composable
@@ -410,10 +430,15 @@ private fun EvaluationSummary(evaluation: RideOfferEvaluation) {
             )
         } else {
             Text(
-                "الأجرة ${money(evaluation.grossFareEgp)} − $platformFeeLabel ${money(evaluation.platformFeeEgp)} − الوقود ${money(evaluation.fuelCostEgp)} − الصيانة/الاستهلاك ${money(evaluation.vehicleReserveEgp)} − الإضافي ${money(evaluation.otherTripCostEgp)}",
+                "الأجرة ${money(evaluation.fareAmountEgp)} − $platformFeeLabel ${money(evaluation.platformFeeEgp)} − الوقود ${money(evaluation.fuelCostEgp)} − الصيانة/الاستهلاك ${money(evaluation.vehicleReserveEgp)} − الإضافي ${money(evaluation.otherTripCostEgp)}",
                 color = Color(0xFFB7C8D1),
                 fontSize = 9.sp,
                 lineHeight = 14.sp,
+            )
+            Text(
+                "إجمالي تكلفة التشغيل: ${money(evaluation.totalOperatingCostEgp)} ج",
+                color = Color(0xFFB7C8D1),
+                fontSize = 9.sp,
             )
             Text(
                 "صافي تقديري: ${money(evaluation.estimatedNetEgp)} ج · ${money(evaluation.estimatedNetPerHourEgp)} ج/ساعة",
@@ -439,31 +464,24 @@ private fun updateProfile(
     onUpdated(profile)
 }
 
-private fun DriverCostProfile.isReadyForCalculation(fareBasis: FareAmountBasis): Boolean =
+private fun DriverCostProfile.isReadyForCalculation(
+    fareBasis: FareAmountBasis,
+    provider: RideProvider,
+): Boolean =
     fareBasis != FareAmountBasis.UNCONFIRMED &&
         fuelPriceEgpPerLiter != null &&
         fuelEfficiencyKmPerLiter != null &&
-        (fareBasis != FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE || platformFeePercent != null) &&
+        (fareBasis != FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE ||
+            when (provider) {
+                RideProvider.UBER -> uberPlatformFeePercent != null
+                RideProvider.DIDI -> didiPlatformFeePercent != null
+            }) &&
         vehicleReserveEgpPerKm != null &&
         averageSpeedKmh != null &&
-        pickupAndWaitBufferMinutes != null &&
+        additionalWaitBufferMinutes != null &&
         otherTripCostEgp != null &&
         targetNetEgpPerHour != null
 
-private fun parseDecimalInput(value: String): Double? {
-    val normalized = buildString(value.length) {
-        value.trim().forEach { char ->
-            when (char) {
-                in '٠'..'٩' -> append('0' + (char - '٠'))
-                in '۰'..'۹' -> append('0' + (char - '۰'))
-                '٫', ',' -> append('.')
-                '٬', ' ' -> Unit
-                else -> append(char)
-            }
-        }
-    }
-    return normalized.toDoubleOrNull()?.takeIf { it.isFinite() }
-}
 
 private fun money(value: Double?): String =
     value?.let { String.format(Locale.US, "%.2f", it) } ?: "—"
