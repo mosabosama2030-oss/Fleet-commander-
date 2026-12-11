@@ -168,6 +168,7 @@ fun ShiftEarningsPanel(
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("المبلغ هو المستحق الذي وصل للسائق بعد خصم المنصة، وليس السعر الإجمالي قبل العمولة.", fontSize = 10.sp)
                     Text("أدخل إجمالي الكيلومترات التي قطعتها من التحرك لاستلام الراكب حتى نهاية التوصيل.", color = Color(0xFFB7C8D1), fontSize = 9.sp)
+                    Text("احسب المدة من قبول الطلب حتى إكمال التوصيل، دون وقت انتظارك الشخصي بعد انتهاء الرحلة.", color = Color(0xFFB7C8D1), fontSize = 9.sp)
                     Text("سجّل فور انتهاء الرحلة؛ وقت الانتهاء المسجل هو ساعة الجهاز عند الحفظ.", color = Color(0xFFFFD38A), fontSize = 9.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
