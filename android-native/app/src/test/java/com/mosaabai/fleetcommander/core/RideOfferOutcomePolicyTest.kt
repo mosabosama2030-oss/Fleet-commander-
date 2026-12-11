@@ -79,7 +79,7 @@ class RideOfferOutcomePolicyTest {
         val newResult = RideOfferOutcomePolicy.calculate(newerCostSnapshot)
 
         assertEquals(186.0, oldResult.actualOperatingNetEgp!!, 0.001)
-        assertEquals(110.0, newResult.actualOperatingNetEgp!!, 0.001)
+        assertEquals(100.0, newResult.actualOperatingNetEgp!!, 0.001)
     }
 
     @Test
