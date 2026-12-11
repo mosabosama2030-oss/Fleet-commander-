@@ -47,7 +47,7 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 @Composable
-fun RideOfferNotificationPanel() {
+fun RideOfferNotificationPanel(resetToken: Int = 0) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember(context) { RideOfferInboxStore(context.applicationContext) }
@@ -56,7 +56,7 @@ fun RideOfferNotificationPanel() {
     var events by remember { mutableStateOf<List<RideOfferEvent>>(emptyList()) }
     var status by remember { mutableStateOf("القراءة محلية ومحدودة بإشعارات تطبيقي السائق فقط.") }
 
-    LaunchedEffect(store) {
+    LaunchedEffect(store, resetToken) {
         runCatching { withContext(Dispatchers.IO) { store.load() } }
             .onSuccess { events = it }
             .onFailure { status = "تعذر فتح سجل عروض الرحلات المشفر." }
@@ -132,7 +132,7 @@ fun RideOfferNotificationPanel() {
             }
             events.firstOrNull()?.let { event ->
                 LatestOffer(event)
-                RideOfferProfitabilityPanel(event, costProfileStore)
+                RideOfferProfitabilityPanel(event, costProfileStore, resetToken)
             } ?: Text("لم تُرصد عروض بعد.", color = Color(0xFF9CB0BC), fontSize = 10.sp)
             Text(status, color = Color(0xFF9CB0BC), fontSize = 9.sp, lineHeight = 13.sp)
         }
@@ -178,17 +178,18 @@ private fun LatestOffer(event: RideOfferEvent) {
 private fun RideOfferProfitabilityPanel(
     event: RideOfferEvent,
     profileStore: DriverCostProfileStore,
+    resetToken: Int,
 ) {
-    var profile by remember(profileStore) { mutableStateOf(profileStore.load()) }
-    var expanded by remember(event.id) { mutableStateOf(!profile.isReadyForCalculation()) }
-    var pickupDistance by remember(event.id) {
+    var profile by remember(profileStore, resetToken) { mutableStateOf(profileStore.load()) }
+    var expanded by remember(event.id, resetToken) { mutableStateOf(!profile.isReadyForCalculation()) }
+    var pickupDistance by remember(event.id, resetToken) {
         mutableStateOf(
             if (event.distanceMeaning == RideDistanceMeaning.TO_PICKUP) {
                 event.distanceKm?.toString().orEmpty()
             } else "",
         )
     }
-    var tripDistance by remember(event.id) {
+    var tripDistance by remember(event.id, resetToken) {
         mutableStateOf(
             if (event.distanceMeaning == RideDistanceMeaning.TRIP) {
                 event.distanceKm?.toString().orEmpty()
