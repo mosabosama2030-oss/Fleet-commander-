@@ -36,6 +36,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mosaabai.fleetcommander.core.DriverCostProfile
+import com.mosaabai.fleetcommander.core.FareAmountBasis
 import com.mosaabai.fleetcommander.core.RideOfferDecision
 import com.mosaabai.fleetcommander.core.RideOfferEvaluation
 import com.mosaabai.fleetcommander.core.RideOfferProfitabilityPolicy
@@ -200,13 +201,21 @@ private fun RideOfferProfitabilityPanel(
             } else "",
         )
     }
+    var repositionDistance by remember(event.id, resetToken) { mutableStateOf("") }
+    var fareAmountBasis by remember(event.id, resetToken) {
+        mutableStateOf(FareAmountBasis.UNCONFIRMED)
+    }
 
-    val evaluation = remember(event.id, profile, pickupDistance, tripDistance) {
+    val evaluation = remember(
+        event.id, profile, pickupDistance, tripDistance, repositionDistance, fareAmountBasis,
+    ) {
         RideOfferProfitabilityPolicy.evaluate(
             event = event,
             profile = profile,
-            pickupDistanceKm = pickupDistance.toDoubleOrNull(),
-            tripDistanceKm = tripDistance.toDoubleOrNull(),
+            pickupDistanceKm = parseDecimalInput(pickupDistance),
+            tripDistanceKm = parseDecimalInput(tripDistance),
+            fareAmountBasis = fareAmountBasis,
+            emptyRepositionDistanceKm = parseDecimalInput(repositionDistance),
         )
     }
 
@@ -225,7 +234,7 @@ private fun RideOfferProfitabilityPanel(
         }
 
         Text(
-            if (profile.isReadyForCalculation()) "افتراضات التكلفة محفوظة محليًا." else "أكمل افتراضات التكلفة لإظهار صافي تقديري.",
+            if (profile.isReadyForCalculation(fareAmountBasis)) "افتراضات التكلفة المطلوبة محفوظة محليًا." else "أكمل افتراضات التكلفة وحدد طبيعة مبلغ العرض لإظهار الصافي.",
             color = Color(0xFFB7C8D1),
             fontSize = 9.sp,
         )
@@ -236,17 +245,44 @@ private fun RideOfferProfitabilityPanel(
             fontSize = 9.sp,
             lineHeight = 14.sp,
         )
+        Text(
+            "ما طبيعة مبلغ الإشعار؟ لا نستطيع معرفة إن كان قبل خصم المنصة أو مستحق السائق بعد الخصم.",
+            color = Color(0xFFFFD38A),
+            fontSize = 9.sp,
+            lineHeight = 14.sp,
+        )
         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            DecimalField("إلى الراكب كم", pickupDistance, Modifier.weight(1f)) {
-                pickupDistance = it?.toString().orEmpty()
+            Button(
+                onClick = { fareAmountBasis = FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE },
+                modifier = Modifier.weight(1f),
+                enabled = fareAmountBasis != FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE,
+            ) {
+                Text("إجمالي قبل الخصم", fontSize = 8.sp)
             }
-            DecimalField("مع الراكب كم", tripDistance, Modifier.weight(1f)) {
-                tripDistance = it?.toString().orEmpty()
+            Button(
+                onClick = { fareAmountBasis = FareAmountBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE },
+                modifier = Modifier.weight(1f),
+                enabled = fareAmountBasis != FareAmountBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE,
+            ) {
+                Text("مستحق السائق بعد الخصم", fontSize = 8.sp)
             }
         }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            DecimalField("إلى الراكب كم", pickupDistance, Modifier.weight(1f)) {
+                pickupDistance = it
+            }
+            DecimalField("مع الراكب كم", tripDistance, Modifier.weight(1f)) {
+                tripDistance = it
+            }
+        }
+        DecimalField(
+            "تحرك فارغ بعد التوصيل كم (اكتب 0 صراحةً إن لم تحتسبه)",
+            repositionDistance,
+            Modifier.fillMaxWidth(),
+        ) { repositionDistance = it }
         EvaluationSummary(evaluation)
         Text(
-            "تقدير وليس قرار قبول: يفترض ثبات المدخلات ومتوسط السرعة، ولا يعرف الزحام الفعلي أو وقت الانتظار الحقيقي أو العودة الفارغة أو الإلغاءات. أضف رسوم الطرق/الانتظار ضمن المصاريف الأخرى. القرار النهائي لك.",
+            "تقدير وليس قرار قبول: اخترت أنت أساس الأجرة، ويشمل حساب المسافة التحرك الفارغ الذي أدخلته. يفترض متوسط السرعة ووقت الانتظار المدخلين، ولا يعرف الزحام أو الإلغاءات أو أي مصروف لم تُدخله. راجع تفاصيل العرض والقرار النهائي لك.",
             color = Color(0xFF9CB0BC),
             fontSize = 8.sp,
             lineHeight = 12.sp,
@@ -321,7 +357,7 @@ private fun DecimalField(
     onValueChange: (Double?) -> Unit,
 ) {
     DecimalField(label, value?.toString().orEmpty(), modifier) { text ->
-        onValueChange(text.toDoubleOrNull()?.takeIf { it.isFinite() })
+        onValueChange(parseDecimalInput(text))
     }
 }
 
@@ -398,15 +434,31 @@ private fun updateProfile(
     onUpdated(profile)
 }
 
-private fun DriverCostProfile.isReadyForCalculation(): Boolean =
-    fuelPriceEgpPerLiter != null &&
+private fun DriverCostProfile.isReadyForCalculation(fareBasis: FareAmountBasis): Boolean =
+    fareBasis != FareAmountBasis.UNCONFIRMED &&
+        fuelPriceEgpPerLiter != null &&
         fuelEfficiencyKmPerLiter != null &&
-        platformFeePercent != null &&
+        (fareBasis != FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE || platformFeePercent != null) &&
         vehicleReserveEgpPerKm != null &&
         averageSpeedKmh != null &&
         pickupAndWaitBufferMinutes != null &&
         otherTripCostEgp != null &&
         targetNetEgpPerHour != null
+
+private fun parseDecimalInput(value: String): Double? {
+    val normalized = buildString(value.length) {
+        value.trim().forEach { char ->
+            when (char) {
+                in '٠'..'٩' -> append('0' + (char - '٠'))
+                in '۰'..'۹' -> append('0' + (char - '۰'))
+                '٫', ',' -> append('.')
+                '٬', ' ' -> Unit
+                else -> append(char)
+            }
+        }
+    }
+    return normalized.toDoubleOrNull()?.takeIf { it.isFinite() }
+}
 
 private fun money(value: Double?): String =
     value?.let { String.format(Locale.US, "%.2f", it) } ?: "—"
