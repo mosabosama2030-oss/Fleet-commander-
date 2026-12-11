@@ -55,6 +55,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mosaabai.fleetcommander.ai.LlmChatTurn
+import com.mosaabai.fleetcommander.ai.ProviderApiClient
+import com.mosaabai.fleetcommander.ai.ProviderApiException
 import com.mosaabai.fleetcommander.core.AssistantPolicy
 import com.mosaabai.fleetcommander.core.ChatMessage
 import com.mosaabai.fleetcommander.core.FleetAppState
@@ -87,6 +90,7 @@ fun FleetCommanderApp() {
     var storageReady by remember { mutableStateOf(false) }
     var storageBusy by remember { mutableStateOf(false) }
     var storageStatus by remember { mutableStateOf("جارٍ فتح الذاكرة المحلية المشفرة…") }
+    var activeLlmConfiguration by remember { mutableStateOf<ActiveLlmConfiguration?>(null) }
 
     val voiceController = remember(context) {
         OnDeviceVoiceController(
@@ -142,32 +146,87 @@ fun FleetCommanderApp() {
         val clean = draft.trim()
         if (clean.isNotEmpty() && storageReady && !storageBusy) {
             val previous = messages.toList()
+            val selectedLlm = activeLlmConfiguration
             val now = System.currentTimeMillis()
-            val response = AssistantPolicy.reply(clean)
-            val updated = previous + listOf(
-                ChatMessage(UUID.randomUUID().toString(), clean, true, now),
-                ChatMessage(UUID.randomUUID().toString(), response, false, now + 1L),
-            )
+            val userMessage = ChatMessage(UUID.randomUUID().toString(), clean, true, now)
+            val userOnly = previous + userMessage
             messages.clear()
-            messages.addAll(updated)
+            messages.addAll(userOnly)
             draft = ""
-            lastAssistantReply = response
             storageBusy = true
-            storageStatus = "جارٍ حفظ المحادثة على الجهاز…"
+            storageStatus = if (selectedLlm == null) {
+                "جارٍ إعداد الرد المحلي وحفظه…"
+            } else {
+                "جارٍ إرسال الرسالة إلى ${selectedLlm.provider.displayName}…"
+            }
             scope.launch {
+                try {
+                    // Persist the user's prompt before sending it outside the device.
+                    withContext(Dispatchers.IO) {
+                        repository.saveState(FleetAppState(userOnly, shiftSessions.toList()))
+                    }
+                } catch (_: Exception) {
+                    messages.clear()
+                    messages.addAll(previous)
+                    draft = clean
+                    storageReady = false
+                    storageBusy = false
+                    storageStatus = "فشل حفظ رسالتك محليًا؛ لم نرسلها إلى أي مزود."
+                    return@launch
+                }
+
+                var response = ""
+                var providerResponseSucceeded = true
+                try {
+                    response = withContext(Dispatchers.IO) {
+                        if (selectedLlm == null) {
+                            AssistantPolicy.reply(clean)
+                        } else {
+                            ProviderApiClient.generateReply(
+                                provider = selectedLlm.provider,
+                                apiKey = selectedLlm.apiKey,
+                                modelId = selectedLlm.modelId,
+                                history = previous.takeLast(8).map {
+                                    LlmChatTurn(fromCaptain = it.fromCaptain, text = it.text)
+                                },
+                                userText = clean,
+                            )
+                        }
+                    }.take(20_000)
+                } catch (error: ProviderApiException) {
+                    providerResponseSucceeded = false
+                    response = error.message ?: "تعذر الوصول إلى مزود الذكاء. لم يتم تنفيذ أي إجراء."
+                } catch (_: Exception) {
+                    providerResponseSucceeded = false
+                    response = "تعذر إكمال طلب الذكاء. تحقق من الاتصال وإعدادات النموذج؛ لم يتم تنفيذ أي إجراء."
+                }
+
+                val assistantMessage = ChatMessage(
+                    UUID.randomUUID().toString(),
+                    response,
+                    false,
+                    now + 1L,
+                )
+                val updated = userOnly + assistantMessage
                 try {
                     withContext(Dispatchers.IO) {
                         repository.saveState(FleetAppState(updated, shiftSessions.toList()))
                     }
-                    storageStatus = "تم حفظ المحادثة محليًا بنجاح."
+                    messages.clear()
+                    messages.addAll(updated)
+                    lastAssistantReply = response
+                    storageStatus = if (selectedLlm == null) {
+                        "تم حفظ الرد المحلي على الجهاز."
+                    } else {
+                        providerResponseStorageStatus(selectedLlm.provider.displayName, providerResponseSucceeded)
+                    }
                 } catch (_: Exception) {
                     messages.clear()
-                    messages.addAll(previous)
+                    messages.addAll(userOnly)
                     lastAssistantReply = previous.lastOrNull { !it.fromCaptain }?.text
                         ?: "لا يوجد رد سابق محفوظ."
-                    draft = clean
                     storageReady = false
-                    storageStatus = "فشل الحفظ. أوقفنا الكتابة لحماية السجل الحالي من الاستبدال."
+                    storageStatus = "حُفظ سؤالك، لكن تعذر حفظ رد المساعد؛ أوقفنا الكتابة لحماية السجل."
                 } finally {
                     storageBusy = false
                 }
@@ -199,6 +258,10 @@ fun FleetCommanderApp() {
                     CommanderHero(voiceState = voiceState)
                     Spacer(Modifier.height(12.dp))
                     StatusNotice()
+                    Spacer(Modifier.height(6.dp))
+                    ProviderSettingsPanel(
+                        onActiveConfigurationChanged = { activeLlmConfiguration = it },
+                    )
                     Spacer(Modifier.height(8.dp))
                     ShiftClockPanel(
                         repository = repository,
@@ -291,7 +354,7 @@ fun FleetCommanderApp() {
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                     )
                     Text(
-                        text = "البيانات محفوظة على هذا الهاتف فقط. لا توجد مزامنة سحابية أو بيانات تشغيل حية.",
+                        text = "سجل المحادثة محلي. عند تفعيل LLM تُرسل الرسائل إلى المزود الذي اخترته مباشرة؛ لا توجد مزامنة Fleet Commander سحابية.",
                         color = Muted,
                         fontSize = 9.sp,
                         textAlign = TextAlign.Center,
@@ -387,7 +450,7 @@ private fun StatusNotice() {
         Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("حدود النسخة الحالية", color = Color(0xFFFFD38A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text(
-                "لا يوجد اتصال بـ Uber أو DiDi أو GPS أو بيانات دخل وطلب حي. لا توجد قرارات قبول رحلات أو تنفيذ أوامر في هذه المرحلة.",
+                "يمكن تفعيل LLM اختياريًا عبر Groq أو Gemini. لا يوجد اتصال بـ Uber أو DiDi أو GPS أو بيانات دخل وطلب حي، ولا ينفذ التطبيق قبول الرحلات أو النقر أو الأوامر.",
                 color = Color(0xFFE2D9CC),
                 fontSize = 11.sp,
                 lineHeight = 17.sp,
