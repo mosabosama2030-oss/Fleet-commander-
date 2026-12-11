@@ -28,21 +28,37 @@ import javax.crypto.spec.GCMParameterSpec
 class RideOfferOutcomeStore(context: Context) {
     private val appContext = context.applicationContext
     private val atomicFile = AtomicFile(File(appContext.filesDir, FILE_NAME))
+    private val legacyAtomicFile = AtomicFile(File(appContext.filesDir, LEGACY_FILE_NAME))
 
     @Synchronized
     fun load(): List<RideOfferOutcome> {
-        val envelope = try {
-            atomicFile.openRead().use { readBounded(it) }
-        } catch (_: FileNotFoundException) {
-            return emptyList()
+        if (hasAtomicFile(atomicFile)) {
+            val envelope = atomicFile.openRead().use { readBounded(it) }
+            val plain = decrypt(envelope)
+            return try {
+                decode(plain)
+            } finally {
+                plain.fill(0)
+                envelope.fill(0)
+            }
         }
-        val plain = decrypt(envelope)
-        return try {
-            decode(plain)
+
+        if (!hasAtomicFile(legacyAtomicFile)) return emptyList()
+
+        val legacyEnvelope = legacyAtomicFile.openRead().use { readBounded(it) }
+        val legacyPlain = decryptLegacy(legacyEnvelope)
+        val migrated = try {
+            decodeLegacy(legacyPlain)
         } finally {
-            plain.fill(0)
-            envelope.fill(0)
+            legacyPlain.fill(0)
+            legacyEnvelope.fill(0)
         }
+
+        // Keep the old file/key until the v2 file is durably written.
+        write(migrated)
+        legacyAtomicFile.delete()
+        deleteKey(LEGACY_KEY_ALIAS)
+        return migrated
     }
 
     /** Upserts by offer ID so a corrected result replaces, rather than duplicates, the record. */
@@ -58,8 +74,19 @@ class RideOfferOutcomeStore(context: Context) {
     @Synchronized
     fun clear() {
         atomicFile.delete()
+        legacyAtomicFile.delete()
+        deleteKey(KEY_ALIAS)
+        deleteKey(LEGACY_KEY_ALIAS)
+    }
+
+    private fun hasAtomicFile(file: AtomicFile): Boolean {
+        val base = File(appContext.filesDir, if (file === atomicFile) FILE_NAME else LEGACY_FILE_NAME)
+        return base.exists() || File(base.path + ".bak").exists()
+    }
+
+    private fun deleteKey(alias: String) {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS)
+        if (keyStore.containsAlias(alias)) keyStore.deleteEntry(alias)
     }
 
     private fun write(outcomes: List<RideOfferOutcome>) {
@@ -151,6 +178,85 @@ class RideOfferOutcomeStore(context: Context) {
                 }
             }
         }
+
+    /** Decodes FCOU v1 records, which predate immutable cost-assumption snapshots. */
+    private fun decodeLegacy(plain: ByteArray): List<RideOfferOutcome> =
+        DataInputStream(ByteArrayInputStream(plain)).use { data ->
+            val count = data.readInt()
+            if (count !in 0..MAX_OUTCOMES) {
+                throw IOException("Legacy ride-outcome store has an invalid record count")
+            }
+            buildList(count) {
+                repeat(count) {
+                    val outcome = RideOfferOutcome(
+                        offerId = data.readUTF().take(MAX_ID_CHARS),
+                        provider = enumValue<RideProvider>(data.readUTF()),
+                        offerReceivedAtEpochMillis = data.readLong(),
+                        status = enumValue<RideOfferOutcomeStatus>(data.readUTF()),
+                        recordedAtEpochMillis = data.readLong(),
+                        actualDriverPayoutEgp = readNullableDouble(data),
+                        actualTotalDistanceKm = readNullableDouble(data),
+                        actualDurationMinutes = readNullableDouble(data),
+                        actualOtherCostsEgp = readNullableDouble(data),
+                        fuelPriceEgpPerLiterSnapshot = null,
+                        fuelEfficiencyKmPerLiterSnapshot = null,
+                        vehicleReserveEgpPerKmSnapshot = null,
+                        estimatedNetEgp = readNullableDouble(data),
+                        estimatedNetPerHourEgp = readNullableDouble(data),
+                    )
+                    try {
+                        RideOfferOutcomePolicy.validate(outcome)
+                    } catch (error: IllegalArgumentException) {
+                        throw IOException("Legacy ride-outcome store contains an invalid record", error)
+                    }
+                    add(outcome)
+                }
+                if (data.available() != 0) {
+                    throw IOException("Legacy ride-outcome store contains trailing data")
+                }
+                if (map { it.offerId }.toSet().size != size) {
+                    throw IOException("Legacy ride-outcome store contains duplicate offer IDs")
+                }
+            }
+        }
+
+    private fun decryptLegacy(envelope: ByteArray): ByteArray {
+        if (envelope.size < LEGACY_HEADER.size + NONCE_BYTES + 16 ||
+            envelope.size > MAX_FILE_BYTES
+        ) {
+            throw IOException("Legacy ride-outcome store has an invalid size")
+        }
+        val storedHeader = envelope.copyOfRange(0, LEGACY_HEADER.size)
+        if (!storedHeader.contentEquals(LEGACY_HEADER)) {
+            throw IOException("Legacy ride-outcome store format is unsupported")
+        }
+        val nonce = envelope.copyOfRange(LEGACY_HEADER.size, LEGACY_HEADER.size + NONCE_BYTES)
+        val encrypted = envelope.copyOfRange(LEGACY_HEADER.size + NONCE_BYTES, envelope.size)
+        return try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(
+                Cipher.DECRYPT_MODE,
+                getExistingKey(LEGACY_KEY_ALIAS),
+                GCMParameterSpec(TAG_BITS, nonce),
+            )
+            cipher.updateAAD(LEGACY_HEADER)
+            cipher.doFinal(encrypted)
+        } catch (error: AEADBadTagException) {
+            throw IOException("Legacy ride-outcome store integrity check failed", error)
+        } catch (error: GeneralSecurityException) {
+            throw IOException("Unable to decrypt legacy ride-outcome store", error)
+        } finally {
+            storedHeader.fill(0)
+            nonce.fill(0)
+            encrypted.fill(0)
+        }
+    }
+
+    private fun getExistingKey(alias: String): SecretKey {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        return keyStore.getKey(alias, null) as? SecretKey
+            ?: throw IOException("Legacy ride-outcome encryption key is unavailable")
+    }
 
     private fun encrypt(plain: ByteArray): ByteArray {
         val nonce = ByteArray(NONCE_BYTES).also(java.security.SecureRandom()::nextBytes)
@@ -244,13 +350,16 @@ class RideOfferOutcomeStore(context: Context) {
 
     companion object {
         private const val FILE_NAME = "fleet-commander-ride-outcomes-v2.enc"
+        private const val LEGACY_FILE_NAME = "fleet-commander-ride-outcomes-v1.enc"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "fleet_commander_ride_outcomes_aes_v2"
+        private const val LEGACY_KEY_ALIAS = "fleet_commander_ride_outcomes_aes_v1"
         private const val NONCE_BYTES = 12
         private const val TAG_BITS = 128
         private const val MAX_OUTCOMES = 200
         private const val MAX_ID_CHARS = 128
         private const val MAX_FILE_BYTES = 128 * 1024
         private val HEADER = byteArrayOf(0x46, 0x43, 0x4F, 0x55, 0x02) // FCOU v2
+        private val LEGACY_HEADER = byteArrayOf(0x46, 0x43, 0x4F, 0x55, 0x01) // FCOU v1
     }
 }
