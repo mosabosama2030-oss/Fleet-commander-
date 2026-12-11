@@ -44,8 +44,12 @@ class ProviderCredentialsVault(context: Context) {
 
     @Synchronized
     fun load(): ProviderVaultSnapshot {
-        if (!atomicFile.baseFile.exists()) return ProviderVaultSnapshot()
-        val envelope = atomicFile.openRead().use { readBounded(it) }
+        // AtomicFile.openRead restores a valid backup after an interrupted replacement.
+        val envelope = try {
+            atomicFile.openRead().use { readBounded(it) }
+        } catch (_: java.io.FileNotFoundException) {
+            return ProviderVaultSnapshot()
+        }
         val plain = decrypt(envelope)
         return try {
             decode(plain)
