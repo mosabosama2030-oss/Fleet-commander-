@@ -31,6 +31,8 @@ import com.mosaabai.fleetcommander.core.RideOutcomeRules
 import com.mosaabai.fleetcommander.core.ShiftEarningsInsightsPolicy
 import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.notifications.RideProvider
+import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 import java.util.UUID
 
@@ -44,6 +46,10 @@ fun ShiftEarningsPanel(
     val activeShift = sessions.singleOrNull { it.endedAtEpochMillis == null }
     val selectedShift = activeShift ?: sessions.maxByOrNull { it.startedAtEpochMillis }
     val now = System.currentTimeMillis()
+    val selectedOutcomes = remember(outcomes, selectedShift?.id) {
+        outcomes.filter { it.shiftId == selectedShift?.id }
+            .sortedWith(compareByDescending<RideOutcome> { it.completedAtEpochMillis }.thenByDescending { it.id })
+    }
     val summary = remember(sessions, outcomes, now, selectedShift?.id) {
         selectedShift?.let { selected ->
             ShiftEarningsInsightsPolicy.summarize(sessions, outcomes, now)
@@ -96,6 +102,27 @@ fun ShiftEarningsPanel(
                 summary.payoutPerActiveShiftHourEgp?.let {
                     EarningsMetric("المستحق لكل ساعة شيفت فعلية", money(it) + " ج/ساعة")
                 }
+                if (selectedOutcomes.isNotEmpty()) {
+                    Text("آخر الرحلات المسجلة", color = Color(0xFF42E6D0), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    selectedOutcomes.take(5).forEach { outcome ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                "${outcome.provider.displayName} · ${SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date(outcome.completedAtEpochMillis))}",
+                                color = Color(0xFFB7C8D1),
+                                fontSize = 9.sp,
+                            )
+                            Text(
+                                "${money(outcome.driverPayoutEgp)} ج · ${number(outcome.actualDistanceKm)} كم",
+                                color = Color(0xFFEAF4F7),
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                    }
+                }
             } else {
                 Text("لا توجد نتائج رحلات مسجلة لهذا الشيفت بعد.", color = Color(0xFFB7C8D1), fontSize = 10.sp)
             }
@@ -138,6 +165,7 @@ fun ShiftEarningsPanel(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("المبلغ هو المستحق الذي وصل للسائق بعد خصم المنصة، وليس السعر الإجمالي قبل العمولة.", fontSize = 10.sp)
+                    Text("أدخل إجمالي الكيلومترات التي قطعتها من التحرك لاستلام الراكب حتى نهاية التوصيل.", color = Color(0xFFB7C8D1), fontSize = 9.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { provider = RideProvider.UBER },
