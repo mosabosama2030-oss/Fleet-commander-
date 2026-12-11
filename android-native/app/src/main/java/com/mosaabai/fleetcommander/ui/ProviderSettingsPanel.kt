@@ -197,7 +197,7 @@ fun ProviderSettingsPanel(
                                         val chatCount = ModelRecommendation.rank(found.models).size
                                         status = when {
                                             found.models.isEmpty() -> "نجح التحقق، لكن المزود لم يُرجع نماذج في الكتالوج لهذا المفتاح."
-                                            else -> "نجح التحقق. عُثر على ${found.totalListed} نموذجًا؛ منها ${chatCount} مرشحًا للمحادثة، والباقي لوظائف متخصصة أو غير معلنة."
+                                            else -> "نجح التحقق. عُثر على ${found.totalListed} نموذجًا؛ منها ${chatCount} مرشحًا للمحادثة، والباقي وظائف متخصصة أو غير نشط."
                                         }
                                     }
                                 } catch (error: ProviderApiException) {
@@ -224,7 +224,7 @@ fun ProviderSettingsPanel(
                         val chatModels = ModelRecommendation.rank(result.models)
                         val recommended = chatModels.firstOrNull()
                         Text(
-                            "كل النماذج التي أتاحها المفتاح: ${result.totalListed} — مرشحو المحادثة: ${chatModels.size} — وظائف أخرى: ${result.excludedFromChat}",
+                            "كل النماذج التي أتاحها المفتاح: ${result.totalListed} — مرشحو المحادثة: ${chatModels.size} — خارج الدردشة: ${result.excludedFromChat}",
                             color = Color(0xFFEAF4F7),
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
@@ -285,8 +285,14 @@ fun ProviderSettingsPanel(
                         }
                     }
                     Text(
-                        "المفتاح يُرسل مباشرة إلى Groq أو Google Gemini عند الاختبار، ولا يمر عبر خادم Fleet Commander. رسائل المحادثة ستُرسل إلى المزود المختار عند استخدام LLM. قد تُطبق حدود أو رسوم حسب خطة حسابك.",
+                        "المفتاح يُرسل مباشرة إلى Groq أو Google Gemini عند الاختبار؛ ورسائلك تُرسل إلى المزود عند استعمال LLM. قد تُطبق حدود أو رسوم حسب الخطة.",
                         color = Color(0xFF9CB0BC),
+                        fontSize = 9.sp,
+                        lineHeight = 14.sp,
+                    )
+                    Text(
+                        "تنبيه أمني: التشفير يحمي المفتاح وهو مخزّن، لكنه يُستخدم داخل تطبيق الهاتف ويمكن استخراجه من جهاز مخترق. Google لا توصي بتعريض مفاتيح Gemini داخل تطبيقات الهاتف للإنتاج؛ الأكثر أمانًا خادم وسيط خاص. استخدم هذه الوصلة المباشرة على جهاز شخصي موثوق ولا توزّع APK بمفاتيح مستخدمين.",
+                        color = Color(0xFFFFD38A),
                         fontSize = 9.sp,
                         lineHeight = 14.sp,
                     )
