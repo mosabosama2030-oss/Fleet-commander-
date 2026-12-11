@@ -88,7 +88,6 @@ class FleetAppStateMergePolicyTest {
             ShiftSessionMergePolicy.merge(emptyList(), listOf(localShift, localShift))
         }
     }
-}
 
 
     @Test
@@ -110,3 +109,4 @@ class FleetAppStateMergePolicyTest {
             )
         }
     }
+}
