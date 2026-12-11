@@ -24,6 +24,10 @@ data class RideOfferOutcome(
     /** Actual elapsed minutes from accepting the offer through completion. */
     val actualDurationMinutes: Double? = null,
     val actualOtherCostsEgp: Double? = null,
+    /** Cost assumptions captured when this outcome was recorded; historical results never change with later settings edits. */
+    val fuelPriceEgpPerLiterSnapshot: Double? = null,
+    val fuelEfficiencyKmPerLiterSnapshot: Double? = null,
+    val vehicleReserveEgpPerKmSnapshot: Double? = null,
     /** Estimate snapshot at the time the driver records the outcome. */
     val estimatedNetEgp: Double? = null,
     val estimatedNetPerHourEgp: Double? = null,
