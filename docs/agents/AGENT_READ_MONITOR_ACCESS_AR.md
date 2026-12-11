@@ -118,7 +118,7 @@
 
 | Role ID | GitHub username / App ID | Read | Write/Push branch | Monitor event | Merge gate | Payment gate |
 |---|---|---|---|---|---|---|
-| CHATGPT-1 | UNKNOWN | public repo | UNKNOWN | UNKNOWN | policy only | policy only |
+| CHATGPT-1 | UNKNOWN | public repo | UNKNOWN | UNKNOWN | delegated for current PR batch only | policy only |
 | CHATGPT-2 | UNKNOWN | public repo | UNKNOWN | UNKNOWN | policy only | policy only |
 | CLAUDE-1 | UNKNOWN | public repo | UNKNOWN | UNKNOWN | policy only | policy only |
 | CLAUDE-2 | UNKNOWN | public repo | UNKNOWN | UNKNOWN | policy only | policy only |
