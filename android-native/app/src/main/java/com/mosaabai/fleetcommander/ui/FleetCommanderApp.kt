@@ -160,6 +160,21 @@ fun FleetCommanderApp() {
                 "جارٍ إرسال الرسالة إلى ${selectedLlm.provider.displayName}…"
             }
             scope.launch {
+                try {
+                    // Persist the user's prompt before sending it outside the device.
+                    withContext(Dispatchers.IO) {
+                        repository.saveState(FleetAppState(userOnly, shiftSessions.toList()))
+                    }
+                } catch (_: Exception) {
+                    messages.clear()
+                    messages.addAll(previous)
+                    draft = clean
+                    storageReady = false
+                    storageBusy = false
+                    storageStatus = "فشل حفظ رسالتك محليًا؛ لم نرسلها إلى أي مزود."
+                    return@launch
+                }
+
                 var response = ""
                 try {
                     response = withContext(Dispatchers.IO) {
@@ -206,12 +221,11 @@ fun FleetCommanderApp() {
                     }
                 } catch (_: Exception) {
                     messages.clear()
-                    messages.addAll(previous)
+                    messages.addAll(userOnly)
                     lastAssistantReply = previous.lastOrNull { !it.fromCaptain }?.text
                         ?: "لا يوجد رد سابق محفوظ."
-                    draft = clean
                     storageReady = false
-                    storageStatus = "فشل الحفظ. أوقفنا الكتابة لحماية السجل الحالي من الاستبدال."
+                    storageStatus = "حُفظ سؤالك، لكن تعذر حفظ رد المساعد؛ أوقفنا الكتابة لحماية السجل."
                 } finally {
                     storageBusy = false
                 }
