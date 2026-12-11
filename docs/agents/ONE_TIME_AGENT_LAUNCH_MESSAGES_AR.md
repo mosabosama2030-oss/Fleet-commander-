@@ -11,7 +11,7 @@ https://github.com/mosabosama2030-oss/Fleet-commander-/tree/main
 مقترح تحديث الصلاحيات:
 https://github.com/mosabosama2030-oss/Fleet-commander-/pull/60
 
-سياسة PR #60 ما زالت OPEN / DRAFT ولم تُدمج في `main`. راجع مصفوفتها على فرع `docs/agent-read-monitor-access` عند تكليفك بمراجعة هذا التغيير، ولا تعتبر ACL أو صلاحيات المزود الفعلية مفعلة قبل ربط الهوية واختبارها.
+سياسة PR #60 ما زالت OPEN / READY FOR REVIEW ولم تُدمج في `main`. راجع مصفوفتها على فرع `docs/agent-read-monitor-access` عند تكليفك بمراجعة هذا التغيير، ولا تعتبر ACL أو صلاحيات المزود الفعلية مفعلة قبل ربط الهوية واختبارها.
 
 أرسل الرسالة المطابقة لكل حساب مرة واحدة مع رابط المستودع. يجب أن يعرف كل حساب Role ID الخاص به؛ لا تطلب من النموذج تخمين هل هو الحساب الأول أم الثاني.
 
