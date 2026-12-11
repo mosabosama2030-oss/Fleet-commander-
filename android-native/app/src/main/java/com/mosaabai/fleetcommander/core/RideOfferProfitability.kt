@@ -18,6 +18,12 @@ data class DriverCostProfile(
     val targetNetEgpPerHour: Double? = null,
 )
 
+enum class FareAmountBasis {
+    UNCONFIRMED,
+    GROSS_BEFORE_PLATFORM_FEE,
+    DRIVER_PAYOUT_AFTER_PLATFORM_FEE,
+}
+
 enum class RideOfferDecision {
     INSUFFICIENT_DATA,
     NEGATIVE_NET,
@@ -27,6 +33,7 @@ enum class RideOfferDecision {
 
 data class RideOfferEvaluation(
     val decision: RideOfferDecision,
+    val fareAmountBasis: FareAmountBasis = FareAmountBasis.UNCONFIRMED,
     val missingInputs: List<String> = emptyList(),
     val grossFareEgp: Double? = null,
     val platformFeeEgp: Double? = null,
@@ -34,6 +41,7 @@ data class RideOfferEvaluation(
     val vehicleReserveEgp: Double? = null,
     val otherTripCostEgp: Double? = null,
     val totalDistanceKm: Double? = null,
+    val repositionDistanceKm: Double? = null,
     val estimatedDurationMinutes: Double? = null,
     val estimatedNetEgp: Double? = null,
     val estimatedNetPerHourEgp: Double? = null,
@@ -53,20 +61,29 @@ object RideOfferProfitabilityPolicy {
         profile: DriverCostProfile,
         pickupDistanceKm: Double?,
         tripDistanceKm: Double?,
+        fareAmountBasis: FareAmountBasis = FareAmountBasis.UNCONFIRMED,
+        emptyRepositionDistanceKm: Double? = null,
     ): RideOfferEvaluation {
         val missing = mutableListOf<String>()
 
         val fare = event.fareAmount.validPositive("أجرة الرحلة", missing)
         if (event.currency != "EGP") missing += "تأكيد أن الأجرة بالجنيه المصري (EGP)"
+        if (fareAmountBasis == FareAmountBasis.UNCONFIRMED) {
+            missing += "حدد هل المبلغ إجمالي قبل خصم المنصة أم مستحق السائق بعد الخصم"
+        }
 
         val fuelPrice = profile.fuelPriceEgpPerLiter.validPositive("سعر الوقود جنيه/لتر", missing)
         val efficiency = profile.fuelEfficiencyKmPerLiter.validPositive("كفاءة السيارة كم/لتر", missing)
-        val commission = profile.platformFeePercent.validRange(
-            label = "نسبة خصم المنصة 0–100%",
-            min = 0.0,
-            max = 100.0,
-            missing = missing,
-        )
+        val commission = when (fareAmountBasis) {
+            FareAmountBasis.UNCONFIRMED -> null
+            FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE -> profile.platformFeePercent.validRange(
+                label = "نسبة خصم المنصة 0–100%",
+                min = 0.0,
+                max = 100.0,
+                missing = missing,
+            )
+            FareAmountBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE -> 0.0
+        }
         val reserve = profile.vehicleReserveEgpPerKm.validRange(
             label = "احتياطي صيانة/استهلاك جنيه/كم",
             min = 0.0,
@@ -105,18 +122,27 @@ object RideOfferProfitabilityPolicy {
             max = 300.0,
             missing = missing,
         )
+        val reposition = emptyRepositionDistanceKm.validRange(
+            label = "مسافة التحرك الفارغ بعد التوصيل كم (اكتب 0 صراحةً إن لم تحتسبها)",
+            min = 0.0,
+            max = 250.0,
+            missing = missing,
+        )
 
-        val totalDistance = if (pickup != null && trip != null) pickup + trip else null
+        val totalDistance = if (pickup != null && trip != null && reposition != null) {
+            pickup + trip + reposition
+        } else null
         if (totalDistance != null && (!totalDistance.isFinite() || totalDistance > 400.0)) {
             missing += "إجمالي مسافة لا يتجاوز 400 كم"
         }
 
         if (missing.isNotEmpty() || fare == null || fuelPrice == null || efficiency == null ||
             commission == null || reserve == null || averageSpeed == null || waitBuffer == null ||
-            otherCost == null || target == null || totalDistance == null
+            otherCost == null || target == null || totalDistance == null || reposition == null
         ) {
             return RideOfferEvaluation(
                 decision = RideOfferDecision.INSUFFICIENT_DATA,
+                fareAmountBasis = fareAmountBasis,
                 missingInputs = missing.distinct(),
                 targetNetEgpPerHour = target,
             )
@@ -129,6 +155,7 @@ object RideOfferProfitabilityPolicy {
         if (!durationMinutes.isFinite() || durationMinutes <= 0.0) {
             return RideOfferEvaluation(
                 decision = RideOfferDecision.INSUFFICIENT_DATA,
+                fareAmountBasis = fareAmountBasis,
                 missingInputs = listOf("زمن تقديري صالح للرحلة"),
                 targetNetEgpPerHour = target,
             )
@@ -139,6 +166,7 @@ object RideOfferProfitabilityPolicy {
         if (!net.isFinite() || !netPerHour.isFinite()) {
             return RideOfferEvaluation(
                 decision = RideOfferDecision.INSUFFICIENT_DATA,
+                fareAmountBasis = fareAmountBasis,
                 missingInputs = listOf("مدخلات حسابية ضمن الحدود"),
                 targetNetEgpPerHour = target,
             )
@@ -152,12 +180,14 @@ object RideOfferProfitabilityPolicy {
 
         return RideOfferEvaluation(
             decision = decision,
+            fareAmountBasis = fareAmountBasis,
             grossFareEgp = fare.round2(),
             platformFeeEgp = platformFeeCost.round2(),
             fuelCostEgp = fuelCost.round2(),
             vehicleReserveEgp = reserveCost.round2(),
             otherTripCostEgp = otherCost.round2(),
             totalDistanceKm = totalDistance.round2(),
+            repositionDistanceKm = reposition.round2(),
             estimatedDurationMinutes = durationMinutes.round2(),
             estimatedNetEgp = net.round2(),
             estimatedNetPerHourEgp = netPerHour.round2(),
