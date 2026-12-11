@@ -1,0 +1,240 @@
+package com.mosaabai.fleetcommander.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mosaabai.fleetcommander.core.LocalizedDecimalInput
+import com.mosaabai.fleetcommander.core.RideOutcome
+import com.mosaabai.fleetcommander.core.RideOutcomeRules
+import com.mosaabai.fleetcommander.core.ShiftEarningsInsightsPolicy
+import com.mosaabai.fleetcommander.core.ShiftSession
+import com.mosaabai.fleetcommander.notifications.RideProvider
+import java.util.Locale
+import java.util.UUID
+
+@Composable
+fun ShiftEarningsPanel(
+    sessions: List<ShiftSession>,
+    outcomes: List<RideOutcome>,
+    enabled: Boolean,
+    onSaveOutcome: (RideOutcome, (Boolean) -> Unit) -> Unit,
+) {
+    val activeShift = sessions.singleOrNull { it.endedAtEpochMillis == null }
+    val selectedShift = activeShift ?: sessions.maxByOrNull { it.startedAtEpochMillis }
+    val now = System.currentTimeMillis()
+    val summary = remember(sessions, outcomes, now, selectedShift?.id) {
+        selectedShift?.let { selected ->
+            ShiftEarningsInsightsPolicy.summarize(sessions, outcomes, now)
+                .shiftsNewestFirst.firstOrNull { it.shiftId == selected.id }
+        }
+    }
+
+    var dialogVisible by remember { mutableStateOf(false) }
+    var provider by remember { mutableStateOf(RideProvider.UBER) }
+    var payout by remember { mutableStateOf("") }
+    var distance by remember { mutableStateOf("") }
+    var duration by remember { mutableStateOf("") }
+    var expenses by remember { mutableStateOf("0") }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var saveToken by remember { mutableStateOf(0) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF10212D)),
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                "سجل دخل الرحلات المكتملة",
+                color = Color(0xFFEAF4F7),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+            )
+            Text(
+                when {
+                    activeShift == null && selectedShift == null -> "ابدأ شيفتًا أولًا لتسجيل نتائج الرحلات."
+                    activeShift == null -> "لا يوجد شيفت مفتوح. يعرض هذا القسم آخر شيفت محفوظ."
+                    activeShift.pauseStartedAtEpochMillis != null -> "الشيفت في استراحة. استأنفه قبل تسجيل رحلة جديدة."
+                    else -> "الشيفت الحالي: يمكن تسجيل الرحلة بعد انتهائها وظهور مستحق السائق."
+                },
+                color = Color(0xFFB7C8D1),
+                fontSize = 10.sp,
+            )
+
+            if (summary != null) {
+                MetricRow("الرحلات المسجلة", summary.rideCount.toString())
+                MetricRow("مستحق السائق بعد خصم المنصة", money(summary.driverPayoutTotalEgp) + " ج")
+                MetricRow("المصاريف الإضافية المدخلة", money(summary.additionalExpensesTotalEgp) + " ج")
+                MetricRow("الرصيد قبل الوقود والصيانة", money(summary.balanceBeforeFuelAndWearEgp) + " ج")
+                MetricRow("المسافة الفعلية المسجلة", number(summary.actualDistanceTotalKm) + " كم")
+                MetricRow("وقت الرحلات المسجل", number(summary.actualTripDurationTotalMinutes) + " دقيقة")
+                summary.payoutPerActiveShiftHourEgp?.let {
+                    MetricRow("المستحق لكل ساعة شيفت فعلية", money(it) + " ج/ساعة")
+                }
+            } else {
+                Text("لا توجد نتائج رحلات مسجلة لهذا الشيفت بعد.", color = Color(0xFFB7C8D1), fontSize = 10.sp)
+            }
+
+            Text(
+                "الرصيد المعروض = مستحق السائق − المصاريف الإضافية التي أدخلتها فقط. لا يخصم الوقود أو استهلاك السيارة، لذلك ليس صافي الربح.",
+                color = Color(0xFFFFD38A),
+                fontSize = 9.sp,
+                lineHeight = 14.sp,
+            )
+            Text(
+                "التسجيل يدوي من تفاصيل الرحلة المكتملة؛ لا نسحب الدخل من Uber أو DiDi، ولا نستخدم GPS.",
+                color = Color(0xFF9CB0BC),
+                fontSize = 9.sp,
+            )
+
+            Button(
+                onClick = {
+                    provider = RideProvider.UBER
+                    payout = ""
+                    distance = ""
+                    duration = ""
+                    expenses = "0"
+                    error = null
+                    saveToken++
+                    dialogVisible = true
+                },
+                enabled = enabled && activeShift != null &&
+                    activeShift.pauseStartedAtEpochMillis == null && !saving,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("تسجيل رحلة مكتملة")
+            }
+        }
+    }
+
+    if (dialogVisible && activeShift != null) {
+        AlertDialog(
+            onDismissRequest = { if (!saving) dialogVisible = false },
+            title = { Text("تسجيل نتيجة رحلة مكتملة") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Text("المبلغ هو المستحق الذي وصل للسائق بعد خصم المنصة، وليس السعر الإجمالي قبل العمولة.", fontSize = 10.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = { provider = RideProvider.UBER },
+                            enabled = !saving && provider != RideProvider.UBER,
+                            modifier = Modifier.weight(1f),
+                        ) { Text("Uber") }
+                        Button(
+                            onClick = { provider = RideProvider.DIDI },
+                            enabled = !saving && provider != RideProvider.DIDI,
+                            modifier = Modifier.weight(1f),
+                        ) { Text("DiDi") }
+                    }
+                    OutcomeField("مستحق السائق بعد الخصم (جنيه)", payout, { payout = it }, !saving)
+                    OutcomeField("إجمالي المسافة الفعلية كم", distance, { distance = it }, !saving)
+                    OutcomeField("مدة الرحلة الفعلية بالدقائق", duration, { duration = it }, !saving)
+                    OutcomeField("مصاريف إضافية لهذه الرحلة (جنيه)", expenses, { expenses = it }, !saving)
+                    if (error != null) {
+                        Text(error.orEmpty(), color = Color(0xFFFF9A9A), fontSize = 10.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = enabled && !saving,
+                    onClick = {
+                        val parsedPayout = LocalizedDecimalInput.parse(payout)
+                        val parsedDistance = LocalizedDecimalInput.parse(distance)
+                        val parsedDuration = LocalizedDecimalInput.parse(duration)
+                        val parsedExpenses = LocalizedDecimalInput.parse(expenses)
+                        if (parsedPayout == null || parsedDistance == null ||
+                            parsedDuration == null || parsedExpenses == null
+                        ) {
+                            error = "أدخل قيمًا رقمية صحيحة في كل الحقول. أدخل صفرًا صراحةً للمصاريف غير الموجودة."
+                        } else {
+                            val outcome = RideOutcome(
+                                id = UUID.randomUUID().toString(),
+                                shiftId = activeShift.id,
+                                provider = provider,
+                                completedAtEpochMillis = System.currentTimeMillis(),
+                                driverPayoutEgp = parsedPayout,
+                                actualDistanceKm = parsedDistance,
+                                actualDurationMinutes = parsedDuration,
+                                additionalExpenseEgp = parsedExpenses,
+                            )
+                            try {
+                                RideOutcomeRules.validate(outcome, activeShift)
+                                saving = true
+                                error = null
+                                onSaveOutcome(outcome) { saved ->
+                                    saving = false
+                                    if (saved) {
+                                        dialogVisible = false
+                                        payout = ""
+                                        distance = ""
+                                        duration = ""
+                                        expenses = "0"
+                                    } else {
+                                        error = "تعذر حفظ الرحلة محليًا. لم نضفها إلى السجل."
+                                    }
+                                }
+                            } catch (validation: IllegalArgumentException) {
+                                error = validation.message ?: "راجع القيم المدخلة."
+                            }
+                        }
+                    },
+                ) {
+                    Text(if (saving) "جارٍ الحفظ…" else "حفظ الرحلة")
+                }
+            },
+            dismissButton = {
+                TextButton(enabled = !saving, onClick = { dialogVisible = false }) {
+                    Text("إلغاء")
+                }
+            },
+        )
+    }
+}
+
+@Composable
+private fun OutcomeField(
+    label: String,
+    value: String,
+    onChange: (String) -> Unit,
+    enabled: Boolean,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onChange,
+        modifier = Modifier.fillMaxWidth(),
+        label = { Text(label, fontSize = 9.sp) },
+        singleLine = true,
+        enabled = enabled,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+    )
+}
+
+private fun money(value: Double): String = String.format(Locale.US, "%.2f", value)
+private fun number(value: Double): String = String.format(Locale.US, "%.1f", value)
