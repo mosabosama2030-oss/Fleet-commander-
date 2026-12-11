@@ -165,6 +165,9 @@ fun FleetCommanderApp() {
             val now = System.currentTimeMillis()
             val userMessage = ChatMessage(UUID.randomUUID().toString(), clean, true, now)
             val userOnly = previous + userMessage
+            // Snapshot Compose state on the main thread before background persistence.
+            val shiftSnapshot = shiftSessions.toList()
+            val outcomeSnapshot = rideOutcomes.toList()
             messages.clear()
             messages.addAll(userOnly)
             draft = ""
@@ -179,7 +182,7 @@ fun FleetCommanderApp() {
                 try {
                     // Persist the user's prompt before sending it outside the device.
                     withContext(Dispatchers.IO) {
-                        repository.saveState(FleetAppState(userOnly, shiftSessions.toList(), rideOutcomes.toList()))
+                        repository.saveState(FleetAppState(userOnly, shiftSnapshot, outcomeSnapshot))
                     }
                 } catch (_: Exception) {
                     messages.clear()
@@ -227,7 +230,7 @@ fun FleetCommanderApp() {
                 val updated = userOnly + assistantMessage
                 try {
                     withContext(Dispatchers.IO) {
-                        repository.saveState(FleetAppState(updated, shiftSessions.toList(), rideOutcomes.toList()))
+                        repository.saveState(FleetAppState(updated, shiftSnapshot, outcomeSnapshot))
                     }
                     messages.clear()
                     messages.addAll(updated)
@@ -337,6 +340,9 @@ fun FleetCommanderApp() {
                                 storageStatus = "رفضنا نتيجة الرحلة بسبب تعارض أو بيانات غير صالحة."
                                 onComplete(false)
                             } else {
+                                // Snapshot Compose lists before switching to the IO dispatcher.
+                                val messageSnapshot = messages.toList()
+                                val shiftSnapshot = shiftSessions.toList()
                                 storageBusy = true
                                 storageStatus = "جارٍ حفظ نتيجة الرحلة محليًا…"
                                 scope.launch {
@@ -344,8 +350,8 @@ fun FleetCommanderApp() {
                                         withContext(Dispatchers.IO) {
                                             repository.saveState(
                                                 FleetAppState(
-                                                    messages = messages.toList(),
-                                                    shiftSessions = shiftSessions.toList(),
+                                                    messages = messageSnapshot,
+                                                    shiftSessions = shiftSnapshot,
                                                     rideOutcomes = updatedOutcomes,
                                                 ),
                                             )
