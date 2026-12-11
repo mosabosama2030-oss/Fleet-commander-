@@ -40,6 +40,7 @@ import com.mosaabai.fleetcommander.core.FareAmountBasis
 import com.mosaabai.fleetcommander.core.RideOfferDecision
 import com.mosaabai.fleetcommander.core.RideOfferOutcomePolicy
 import com.mosaabai.fleetcommander.core.RideOfferEvaluation
+import com.mosaabai.fleetcommander.core.RideOfferOutcomeLedgerPolicy
 import com.mosaabai.fleetcommander.core.RideOfferProfitabilityPolicy
 import com.mosaabai.fleetcommander.data.DriverCostProfileStore
 import com.mosaabai.fleetcommander.data.RideOfferOutcomeStore
@@ -116,6 +117,9 @@ fun RideOfferNotificationPanel(resetToken: Int = 0) {
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
             )
+            if (outcomes.isNotEmpty()) {
+                RideOfferOutcomeLedgerSummaryPanel(outcomes)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     onClick = {
@@ -202,6 +206,50 @@ fun RideOfferNotificationPanel(resetToken: Int = 0) {
             } ?: Text("لم تُرصد عروض بعد.", color = Color(0xFF9CB0BC), fontSize = 10.sp)
             Text(status, color = Color(0xFF9CB0BC), fontSize = 9.sp, lineHeight = 13.sp)
         }
+    }
+}
+
+@Composable
+private fun RideOfferOutcomeLedgerSummaryPanel(outcomes: List<RideOfferOutcome>) {
+    val summary = remember(outcomes) {
+        RideOfferOutcomeLedgerPolicy.summarize(outcomes)
+    }
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
+        Text(
+            "ملخص النتائج المسجلة",
+            color = Color(0xFF42E6D0),
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp,
+        )
+        Text(
+            "سجلات: ${summary.totalRecordedCount} · مكتملة: ${summary.completedCount} · متخطاة: ${summary.skippedCount} · ملغاة: ${summary.cancelledCount}",
+            color = Color(0xFFB7C8D1),
+            fontSize = 9.sp,
+        )
+        if (summary.calculatedCount > 0) {
+            Text(
+                "صافي التشغيل المجمع: ${money(summary.actualOperatingNetTotalEgp)} ج · المتوسط الساعي الموزون: ${money(summary.weightedNetPerHourEgp)} ج/ساعة",
+                color = Color(0xFFEAF4F7),
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+            )
+        }
+        if (summary.incompleteCompletedCount > 0) {
+            Text(
+                "رحلات مكتملة لم يكتمل حسابها: ${summary.incompleteCompletedCount} — افتراضات التكلفة التاريخية ناقصة.",
+                color = Color(0xFFFFD38A),
+                fontSize = 8.sp,
+            )
+        }
+        Text(
+            "هذا مجموع العروض التي سجلت نتائجها فقط، وليس حسابًا كاملاً للوردية ولا يشمل الرحلات غير المسجلة.",
+            color = Color(0xFF8197A3),
+            fontSize = 8.sp,
+            lineHeight = 12.sp,
+        )
     }
 }
 
