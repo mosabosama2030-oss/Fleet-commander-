@@ -97,6 +97,9 @@ class RideOfferOutcomeStore(context: Context) {
                     writeNullableDouble(data, outcome.actualTotalDistanceKm)
                     writeNullableDouble(data, outcome.actualDurationMinutes)
                     writeNullableDouble(data, outcome.actualOtherCostsEgp)
+                    writeNullableDouble(data, outcome.fuelPriceEgpPerLiterSnapshot)
+                    writeNullableDouble(data, outcome.fuelEfficiencyKmPerLiterSnapshot)
+                    writeNullableDouble(data, outcome.vehicleReserveEgpPerKmSnapshot)
                     writeNullableDouble(data, outcome.estimatedNetEgp)
                     writeNullableDouble(data, outcome.estimatedNetPerHourEgp)
                 }
@@ -127,6 +130,9 @@ class RideOfferOutcomeStore(context: Context) {
                         actualTotalDistanceKm = readNullableDouble(data),
                         actualDurationMinutes = readNullableDouble(data),
                         actualOtherCostsEgp = readNullableDouble(data),
+                        fuelPriceEgpPerLiterSnapshot = readNullableDouble(data),
+                        fuelEfficiencyKmPerLiterSnapshot = readNullableDouble(data),
+                        vehicleReserveEgpPerKmSnapshot = readNullableDouble(data),
                         estimatedNetEgp = readNullableDouble(data),
                         estimatedNetPerHourEgp = readNullableDouble(data),
                     )
@@ -237,14 +243,14 @@ class RideOfferOutcomeStore(context: Context) {
         }
 
     companion object {
-        private const val FILE_NAME = "fleet-commander-ride-outcomes-v1.enc"
+        private const val FILE_NAME = "fleet-commander-ride-outcomes-v2.enc"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
-        private const val KEY_ALIAS = "fleet_commander_ride_outcomes_aes_v1"
+        private const val KEY_ALIAS = "fleet_commander_ride_outcomes_aes_v2"
         private const val NONCE_BYTES = 12
         private const val TAG_BITS = 128
         private const val MAX_OUTCOMES = 200
         private const val MAX_ID_CHARS = 128
         private const val MAX_FILE_BYTES = 128 * 1024
-        private val HEADER = byteArrayOf(0x46, 0x43, 0x4F, 0x55, 0x01) // FCOU v1
+        private val HEADER = byteArrayOf(0x46, 0x43, 0x4F, 0x55, 0x02) // FCOU v2
     }
 }
