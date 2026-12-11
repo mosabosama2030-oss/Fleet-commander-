@@ -58,6 +58,7 @@ fun ShiftEarningsPanel(
     }
 
     var dialogVisible by remember { mutableStateOf(false) }
+    var dialogShiftId by remember { mutableStateOf<String?>(null) }
     var provider by remember { mutableStateOf(RideProvider.UBER) }
     var payout by remember { mutableStateOf("") }
     var distance by remember { mutableStateOf("") }
@@ -147,6 +148,7 @@ fun ShiftEarningsPanel(
                     duration = ""
                     expenses = "0"
                     error = null
+                    dialogShiftId = activeShift?.id
                     dialogVisible = true
                 },
                 enabled = enabled && activeShift != null &&
@@ -158,7 +160,7 @@ fun ShiftEarningsPanel(
         }
     }
 
-    if (dialogVisible && activeShift != null) {
+    if (dialogVisible && activeShift != null && dialogShiftId == activeShift.id) {
         AlertDialog(
             onDismissRequest = { if (!saving) dialogVisible = false },
             title = { Text("تسجيل نتيجة رحلة مكتملة") },
@@ -166,6 +168,7 @@ fun ShiftEarningsPanel(
                 Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Text("المبلغ هو المستحق الذي وصل للسائق بعد خصم المنصة، وليس السعر الإجمالي قبل العمولة.", fontSize = 10.sp)
                     Text("أدخل إجمالي الكيلومترات التي قطعتها من التحرك لاستلام الراكب حتى نهاية التوصيل.", color = Color(0xFFB7C8D1), fontSize = 9.sp)
+                    Text("سجّل فور انتهاء الرحلة؛ وقت الانتهاء المسجل هو ساعة الجهاز عند الحفظ.", color = Color(0xFFFFD38A), fontSize = 9.sp)
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Button(
                             onClick = { provider = RideProvider.UBER },
@@ -191,6 +194,9 @@ fun ShiftEarningsPanel(
                 TextButton(
                     enabled = enabled && !saving,
                     onClick = {
+                        if (activeShift.pauseStartedAtEpochMillis != null) {
+                            error = "لا يمكن تسجيل رحلة أثناء استراحة الشيفت. استأنف الشيفت أولًا."
+                        } else {
                         val parsedPayout = LocalizedDecimalInput.parse(payout)
                         val parsedDistance = LocalizedDecimalInput.parse(distance)
                         val parsedDuration = LocalizedDecimalInput.parse(duration)
@@ -229,6 +235,7 @@ fun ShiftEarningsPanel(
                             } catch (validation: IllegalArgumentException) {
                                 error = validation.message ?: "راجع القيم المدخلة."
                             }
+                        }
                         }
                     },
                 ) {
