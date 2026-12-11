@@ -206,12 +206,14 @@ fun FleetCommanderApp() {
                         sessions = shiftSessions.toList(),
                         enabled = storageReady && !storageBusy,
                         onBusyChanged = { storageBusy = it },
-                        onSessionsChanged = { updated -> 
+                        onSessionsChanged = { updated ->
                             shiftSessions.clear()
                             shiftSessions.addAll(updated)
                         },
                         onStatus = { storageStatus = it },
                     )
+                    Spacer(Modifier.height(8.dp))
+                    ShiftInsightsPanel(sessions = shiftSessions.toList())
                     Spacer(Modifier.height(8.dp))
                     LazyColumn(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
