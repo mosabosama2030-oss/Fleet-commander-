@@ -394,6 +394,11 @@ private fun EvaluationSummary(evaluation: RideOfferEvaluation) {
         RideOfferDecision.BELOW_TARGET -> "أقل من هدفك الساعي"
         RideOfferDecision.MEETS_TARGET_FOR_REVIEW -> "حقق هدفك الحسابي — يحتاج مراجعتك"
     }
+    val platformFeeLabel = when (evaluation.fareAmountBasis) {
+        FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE -> "خصم المنصة"
+        FareAmountBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE -> "المنصة مخصومة مسبقًا"
+        FareAmountBasis.UNCONFIRMED -> "خصم المنصة غير محدد"
+    }
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         Text(heading, color = decisionColor, fontWeight = FontWeight.Bold, fontSize = 10.sp)
         if (!evaluation.isCalculated) {
@@ -405,7 +410,7 @@ private fun EvaluationSummary(evaluation: RideOfferEvaluation) {
             )
         } else {
             Text(
-                "الأجرة ${money(evaluation.grossFareEgp)} − خصم المنصة ${money(evaluation.platformFeeEgp)} − الوقود ${money(evaluation.fuelCostEgp)} − الصيانة/الاستهلاك ${money(evaluation.vehicleReserveEgp)} − الإضافي ${money(evaluation.otherTripCostEgp)}",
+                "الأجرة ${money(evaluation.grossFareEgp)} − $platformFeeLabel ${money(evaluation.platformFeeEgp)} − الوقود ${money(evaluation.fuelCostEgp)} − الصيانة/الاستهلاك ${money(evaluation.vehicleReserveEgp)} − الإضافي ${money(evaluation.otherTripCostEgp)}",
                 color = Color(0xFFB7C8D1),
                 fontSize = 9.sp,
                 lineHeight = 14.sp,
@@ -417,7 +422,7 @@ private fun EvaluationSummary(evaluation: RideOfferEvaluation) {
                 fontSize = 11.sp,
             )
             Text(
-                "المسافة ${number(evaluation.totalDistanceKm)} كم · الوقت ${number(evaluation.estimatedDurationMinutes)} دقيقة · هدفك ${money(evaluation.targetNetEgpPerHour)} ج/ساعة",
+                "المسافة ${number(evaluation.totalDistanceKm)} كم (منها ${number(evaluation.repositionDistanceKm)} كم تحرك فارغ) · الوقت ${number(evaluation.estimatedDurationMinutes)} دقيقة · هدفك ${money(evaluation.targetNetEgpPerHour)} ج/ساعة",
                 color = Color(0xFFB7C8D1),
                 fontSize = 9.sp,
             )
