@@ -5,6 +5,7 @@ import com.mosaabai.fleetcommander.notifications.RideOfferEvent
 import com.mosaabai.fleetcommander.notifications.RideOfferParseStatus
 import com.mosaabai.fleetcommander.notifications.RideProvider
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -42,6 +43,8 @@ class RideOfferProfitabilityPolicyTest {
             profile = profile,
             pickupDistanceKm = 6.0,
             tripDistanceKm = 12.0,
+            fareAmountBasis = FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE,
+            emptyRepositionDistanceKm = 0.0,
         )
 
         assertTrue(result.isCalculated)
@@ -64,7 +67,10 @@ class RideOfferProfitabilityPolicyTest {
             platformFeePercent = 80.0,
             vehicleReserveEgpPerKm = 10.0,
         )
-        val result = RideOfferProfitabilityPolicy.evaluate(event, costlyProfile, 6.0, 12.0)
+        val result = RideOfferProfitabilityPolicy.evaluate(
+            event, costlyProfile, 6.0, 12.0,
+            FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE, 0.0,
+        )
 
         assertEquals(RideOfferDecision.NEGATIVE_NET, result.decision)
         assertTrue(result.estimatedNetEgp!! < 0.0)
@@ -73,7 +79,10 @@ class RideOfferProfitabilityPolicyTest {
     @Test
     fun flagsPositiveRideBelowHourlyTarget() {
         val highTarget = profile.copy(targetNetEgpPerHour = 10_000.0)
-        val result = RideOfferProfitabilityPolicy.evaluate(event, highTarget, 6.0, 12.0)
+        val result = RideOfferProfitabilityPolicy.evaluate(
+            event, highTarget, 6.0, 12.0,
+            FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE, 0.0,
+        )
 
         assertEquals(RideOfferDecision.BELOW_TARGET, result.decision)
         assertTrue(result.estimatedNetEgp!! > 0.0)
@@ -83,9 +92,18 @@ class RideOfferProfitabilityPolicyTest {
     fun refusesToCalculateWhenFareCurrencyOrDistancesAreUnknown() {
         val noCurrency = event.copy(currency = null)
         val noFare = event.copy(fareAmount = null)
-        val missingDistance = RideOfferProfitabilityPolicy.evaluate(event, profile, null, 12.0)
-        val missingFare = RideOfferProfitabilityPolicy.evaluate(noFare, profile, 6.0, 12.0)
-        val missingCurrency = RideOfferProfitabilityPolicy.evaluate(noCurrency, profile, 6.0, 12.0)
+        val missingDistance = RideOfferProfitabilityPolicy.evaluate(
+            event, profile, null, 12.0,
+            FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE, 0.0,
+        )
+        val missingFare = RideOfferProfitabilityPolicy.evaluate(
+            noFare, profile, 6.0, 12.0,
+            FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE, 0.0,
+        )
+        val missingCurrency = RideOfferProfitabilityPolicy.evaluate(
+            noCurrency, profile, 6.0, 12.0,
+            FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE, 0.0,
+        )
 
         assertEquals(RideOfferDecision.INSUFFICIENT_DATA, missingDistance.decision)
         assertEquals(RideOfferDecision.INSUFFICIENT_DATA, missingFare.decision)
@@ -100,7 +118,10 @@ class RideOfferProfitabilityPolicyTest {
             platformFeePercent = Double.NaN,
             averageSpeedKmh = 0.0,
         )
-        val result = RideOfferProfitabilityPolicy.evaluate(event, incomplete, 6.0, 12.0)
+        val result = RideOfferProfitabilityPolicy.evaluate(
+            event, incomplete, 6.0, 12.0,
+            FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE, 0.0,
+        )
 
         assertEquals(RideOfferDecision.INSUFFICIENT_DATA, result.decision)
         assertTrue(result.missingInputs.size >= 3)
@@ -113,10 +134,60 @@ class RideOfferProfitabilityPolicyTest {
             unknown,
             profile,
             pickupDistanceKm = null,
-            tripDistanceKm = unknown.distanceKm,
+            tripDistanceKm = null,
+            fareAmountBasis = FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE,
+            emptyRepositionDistanceKm = 0.0,
         )
 
         assertEquals(RideOfferDecision.INSUFFICIENT_DATA, result.decision)
         assertTrue(result.missingInputs.any { it.contains("الوصول للراكب") })
+        assertTrue(result.missingInputs.any { it.contains("مع الراكب") })
+    }
+
+    @Test
+    fun requiresTheFareBasisToAvoidDoubleDeductingPlatformFees() {
+        val unconfirmed = RideOfferProfitabilityPolicy.evaluate(
+            event, profile, 6.0, 12.0,
+            FareAmountBasis.UNCONFIRMED, 0.0,
+        )
+        assertEquals(RideOfferDecision.INSUFFICIENT_DATA, unconfirmed.decision)
+        assertTrue(unconfirmed.missingInputs.any { it.contains("طبيعة") })
+    }
+
+    @Test
+    fun doesNotDeductPlatformFeeTwiceWhenFareIsDriverPayout() {
+        val noPlatformSetting = profile.copy(platformFeePercent = null)
+        val result = RideOfferProfitabilityPolicy.evaluate(
+            event, noPlatformSetting, 6.0, 12.0,
+            FareAmountBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE, 0.0,
+        )
+
+        assertEquals(RideOfferDecision.MEETS_TARGET_FOR_REVIEW, result.decision)
+        assertEquals(0.0, result.platformFeeEgp!!, 0.001)
+        assertEquals(186.4, result.estimatedNetEgp!!, 0.001)
+        assertEquals(279.6, result.estimatedNetPerHourEgp!!, 0.001)
+    }
+
+    @Test
+    fun requiresExplicitEmptyRepositionDistanceAndIncludesItInCostAndTime() {
+        val missingReposition = RideOfferProfitabilityPolicy.evaluate(
+            event, profile, 6.0, 12.0,
+            FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE, null,
+        )
+        assertEquals(RideOfferDecision.INSUFFICIENT_DATA, missingReposition.decision)
+        assertTrue(missingReposition.missingInputs.any { it.contains("التحرك الفارغ") })
+
+        val withReposition = RideOfferProfitabilityPolicy.evaluate(
+            event, profile, 6.0, 12.0,
+            FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE, 4.0,
+        )
+        assertEquals(22.0, withReposition.totalDistanceKm!!, 0.001)
+        assertEquals(4.0, withReposition.repositionDistanceKm!!, 0.001)
+        assertEquals(26.4, withReposition.fuelCostEgp!!, 0.001)
+        assertEquals(33.0, withReposition.vehicleReserveEgp!!, 0.001)
+        assertEquals(48.0, withReposition.estimatedDurationMinutes!!, 0.001)
+        assertEquals(127.6, withReposition.estimatedNetEgp!!, 0.001)
+        assertEquals(159.5, withReposition.estimatedNetPerHourEgp!!, 0.001)
+        assertEquals(RideOfferDecision.BELOW_TARGET, withReposition.decision)
     }
 }
