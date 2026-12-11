@@ -450,8 +450,8 @@ private fun RideOfferOutcomePanel(
         mutableStateOf("")
     }
 
-    val actualEvaluation = remember(savedOutcome, profile) {
-        savedOutcome?.let { RideOfferOutcomePolicy.calculate(it, profile) }
+    val actualEvaluation = remember(savedOutcome) {
+        savedOutcome?.let(RideOfferOutcomePolicy::calculate)
     }
 
     fun saveStatus(status: RideOfferOutcomeStatus) {
@@ -622,6 +622,9 @@ private fun RideOfferOutcomePanel(
                             actualTotalDistanceKm = parseDecimalInput(distanceText),
                             actualDurationMinutes = parseDecimalInput(durationText),
                             actualOtherCostsEgp = parseDecimalInput(otherCostsText),
+                            fuelPriceEgpPerLiterSnapshot = profile.fuelPriceEgpPerLiter,
+                            fuelEfficiencyKmPerLiterSnapshot = profile.fuelEfficiencyKmPerLiter,
+                            vehicleReserveEgpPerKmSnapshot = profile.vehicleReserveEgpPerKm,
                             estimatedNetEgp = evaluation.estimatedNetEgp.takeIf { evaluation.isCalculated },
                             estimatedNetPerHourEgp = evaluation.estimatedNetPerHourEgp.takeIf { evaluation.isCalculated },
                         )
