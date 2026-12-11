@@ -60,6 +60,8 @@ import com.mosaabai.fleetcommander.core.assistantOrbModeFor
 import com.mosaabai.fleetcommander.core.AssistantPolicy
 import com.mosaabai.fleetcommander.core.ChatMessage
 import com.mosaabai.fleetcommander.core.FleetAppState
+import com.mosaabai.fleetcommander.core.RideOutcome
+import com.mosaabai.fleetcommander.core.RideOutcomeMergePolicy
 import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.core.VoiceState
 import com.mosaabai.fleetcommander.data.DriverCostProfileStore
@@ -90,6 +92,7 @@ fun FleetCommanderApp() {
     var lastAssistantReply by remember { mutableStateOf("أنا القائد المحلي. البيانات التشغيلية والذكاء الحي غير متصلين في هذه النسخة.") }
     val messages = remember { mutableStateListOf<ChatMessage>() }
     val shiftSessions = remember { mutableStateListOf<ShiftSession>() }
+    val rideOutcomes = remember { mutableStateListOf<RideOutcome>() }
     var storageReady by remember { mutableStateOf(false) }
     var storageBusy by remember { mutableStateOf(false) }
     var storageStatus by remember { mutableStateOf("جارٍ فتح الذاكرة المحلية المشفرة…") }
@@ -125,7 +128,7 @@ fun FleetCommanderApp() {
                 listOf(
                     ChatMessage(
                         id = UUID.randomUUID().toString(),
-                        text = "أنا معاك في تنظيم الشيفت. سجل المحادثة وسجل الشيفت محفوظان محليًا، لكن بيانات الرحلات والدخل والطلب الحي لسه مش متصلة.",
+                        text = "أنا معاك في تنظيم الشيفت. المحادثة والشيفت ونتائج الرحلات التي تسجلها يدويًا محفوظة محليًا؛ لا نسحب الدخل أو الطلب الحي من المنصات.",
                         fromCaptain = false,
                         createdAtEpochMillis = System.currentTimeMillis(),
                     ),
@@ -142,6 +145,8 @@ fun FleetCommanderApp() {
             messages.addAll(initial)
             shiftSessions.clear()
             shiftSessions.addAll(stored.shiftSessions)
+            rideOutcomes.clear()
+            rideOutcomes.addAll(stored.rideOutcomes)
             lastAssistantReply = initial.lastOrNull { !it.fromCaptain }?.text
                 ?: "لا يوجد رد سابق محفوظ."
             storageReady = true
@@ -174,7 +179,7 @@ fun FleetCommanderApp() {
                 try {
                     // Persist the user's prompt before sending it outside the device.
                     withContext(Dispatchers.IO) {
-                        repository.saveState(FleetAppState(userOnly, shiftSessions.toList()))
+                        repository.saveState(FleetAppState(userOnly, shiftSessions.toList(), rideOutcomes.toList()))
                     }
                 } catch (_: Exception) {
                     messages.clear()
@@ -222,7 +227,7 @@ fun FleetCommanderApp() {
                 val updated = userOnly + assistantMessage
                 try {
                     withContext(Dispatchers.IO) {
-                        repository.saveState(FleetAppState(updated, shiftSessions.toList()))
+                        repository.saveState(FleetAppState(updated, shiftSessions.toList(), rideOutcomes.toList()))
                     }
                     messages.clear()
                     messages.addAll(updated)
@@ -304,6 +309,7 @@ fun FleetCommanderApp() {
                         repository = repository,
                         messages = messages.toList(),
                         sessions = shiftSessions.toList(),
+                        rideOutcomes = rideOutcomes.toList(),
                         enabled = storageReady && !storageBusy,
                         onBusyChanged = { storageBusy = it },
                         onSessionsChanged = { updated ->
@@ -311,6 +317,52 @@ fun FleetCommanderApp() {
                             shiftSessions.addAll(updated)
                         },
                         onStatus = { storageStatus = it },
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    ShiftEarningsPanel(
+                        sessions = shiftSessions.toList(),
+                        outcomes = rideOutcomes.toList(),
+                        enabled = storageReady && !storageBusy,
+                        onSaveOutcome = { outcome, onComplete ->
+                            val updatedOutcomes = try {
+                                RideOutcomeMergePolicy.merge(
+                                    existing = rideOutcomes.toList(),
+                                    imported = listOf(outcome),
+                                    mergedShifts = shiftSessions.toList(),
+                                )
+                            } catch (_: IllegalArgumentException) {
+                                onComplete(false)
+                                rideOutcomes.toList()
+                            }
+                            if (updatedOutcomes.size != rideOutcomes.size + 1) {
+                                Unit
+                            } else {
+                                storageBusy = true
+                                storageStatus = "جارٍ حفظ نتيجة الرحلة محليًا…"
+                                scope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            repository.saveState(
+                                                FleetAppState(
+                                                    messages = messages.toList(),
+                                                    shiftSessions = shiftSessions.toList(),
+                                                    rideOutcomes = updatedOutcomes,
+                                                ),
+                                            )
+                                        }
+                                        rideOutcomes.clear()
+                                        rideOutcomes.addAll(updatedOutcomes)
+                                        storageStatus = "تم حفظ نتيجة الرحلة داخل سجل الشيفت المشفر."
+                                        onComplete(true)
+                                    } catch (_: Exception) {
+                                        storageStatus = "فشل حفظ نتيجة الرحلة؛ لم نعتمدها في السجل."
+                                        onComplete(false)
+                                    } finally {
+                                        storageBusy = false
+                                    }
+                                }
+                            }
+                        },
                     )
                     Spacer(Modifier.height(8.dp))
                     ShiftInsightsPanel(sessions = shiftSessions.toList())
@@ -337,6 +389,7 @@ fun FleetCommanderApp() {
                         state = FleetAppState(
                             messages = messages.toList(),
                             shiftSessions = shiftSessions.toList(),
+                            rideOutcomes = rideOutcomes.toList(),
                         ),
                         enabled = storageReady && !storageBusy,
                         onBusyChanged = { storageBusy = it },
@@ -346,6 +399,8 @@ fun FleetCommanderApp() {
                             messages.addAll(restored.messages)
                             shiftSessions.clear()
                             shiftSessions.addAll(restored.shiftSessions)
+                            rideOutcomes.clear()
+                            rideOutcomes.addAll(restored.rideOutcomes)
                             lastAssistantReply = restored.messages.lastOrNull { !it.fromCaptain }?.text
                                 ?: "لا يوجد رد سابق محفوظ."
                         },
@@ -366,10 +421,11 @@ fun FleetCommanderApp() {
                                     providerSettingsResetToken++
                                     messages.clear()
                                     shiftSessions.clear()
+                                    rideOutcomes.clear()
                                     draft = ""
                                     lastAssistantReply = ""
                                     storageReady = true
-                                    storageStatus = "تم حذف المحادثة والشيفتات وعروض الرحلات ومفاتيح Groq/Gemini ومفاتيح التشفير المحلية. النسخ الخارجية لم تتأثر."
+                                    storageStatus = "تم حذف المحادثة والشيفتات ونتائج الرحلات وعروض الإشعارات ومفاتيح Groq/Gemini ومفاتيح التشفير المحلية. النسخ الخارجية لم تتأثر."
                                 } catch (_: Exception) {
                                     storageStatus = "تعذر إكمال حذف كل البيانات؛ قد يكون الحذف جزئيًا. راجع مساحة التطبيق والخزنة قبل المتابعة."
                                 } finally {
