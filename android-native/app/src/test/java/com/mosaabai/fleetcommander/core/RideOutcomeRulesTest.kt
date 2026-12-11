@@ -61,6 +61,25 @@ class RideOutcomeRulesTest {
     }
 
     @Test
+    fun rejectsTripCompletionInsideAnOpenShiftPause() {
+        val pausedShift = ShiftSession(
+            id = "00000000-0000-0000-0000-000000000403",
+            startedAtEpochMillis = 100L,
+            endedAtEpochMillis = null,
+            accumulatedPauseMillis = 0L,
+            pauseStartedAtEpochMillis = 700L,
+            lastTransitionAtEpochMillis = 700L,
+        )
+        val priorTrip = record.copy(shiftId = pausedShift.id, completedAtEpochMillis = 650L)
+        val duringPause = record.copy(shiftId = pausedShift.id, completedAtEpochMillis = 701L)
+
+        RideOutcomeRules.validate(priorTrip, pausedShift)
+        assertThrows(IllegalArgumentException::class.java) {
+            RideOutcomeRules.validate(duringPause, pausedShift)
+        }
+    }
+
+    @Test
     fun rejectsDuplicateOutcomeIds() {
         val duplicate = record.copy(shiftId = shift.id)
         assertThrows(IllegalArgumentException::class.java) {
