@@ -196,7 +196,6 @@ class RideOfferProfitabilityPolicyTest {
         assertEquals(159.5, withReposition.estimatedNetPerHourEgp!!, 0.001)
         assertEquals(RideOfferDecision.BELOW_TARGET, withReposition.decision)
     }
-}
 
 
     @Test
@@ -236,3 +235,4 @@ class RideOfferProfitabilityPolicyTest {
 
         assertEquals(RideOfferDecision.MEETS_TARGET_FOR_REVIEW, result.decision)
     }
+}
