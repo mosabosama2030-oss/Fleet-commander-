@@ -12,7 +12,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,13 +23,18 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mosaabai.fleetcommander.core.ChatMessage
 import com.mosaabai.fleetcommander.core.FleetAppState
 import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.core.ShiftSessionPolicy
 import com.mosaabai.fleetcommander.data.LocalConversationRepository
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -47,11 +52,42 @@ fun ShiftClockPanel(
     val scope = rememberCoroutineScope()
     var nowEpochMillis by remember { mutableStateOf(System.currentTimeMillis()) }
 
-    // Foreground-only display refresh; persisted timestamps restore the duration after restart.
-    LaunchedEffect(Unit) {
-        while (true) {
-            nowEpochMillis = System.currentTimeMillis()
-            delay(1_000L)
+    // Refresh only while the Activity is visible; stop the ticker in the background.
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner, scope) {
+        var ticker: Job? = null
+
+        fun startTicker() {
+            if (ticker?.isActive == true) return
+            ticker = scope.launch {
+                while (isActive) {
+                    nowEpochMillis = System.currentTimeMillis()
+                    delay(1_000L)
+                }
+            }
+        }
+
+        fun stopTicker() {
+            ticker?.cancel()
+            ticker = null
+        }
+
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> startTicker()
+                Lifecycle.Event.ON_STOP -> stopTicker()
+                else -> Unit
+            }
+        }
+
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            startTicker()
+        }
+
+        onDispose {
+            stopTicker()
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
