@@ -42,7 +42,7 @@ class RideOfferNotificationListenerService : NotificationListenerService() {
             title = title,
             body = body,
             receivedAtEpochMillis = sbn.postTime,
-            stableId = fingerprint(sbn.key),
+            stableId = fingerprint(sbn.key, sbn.postTime),
         ) ?: return
 
         serviceScope.launch {
@@ -59,8 +59,8 @@ class RideOfferNotificationListenerService : NotificationListenerService() {
         super.onDestroy()
     }
 
-    private fun fingerprint(notificationKey: String): String =
+    private fun fingerprint(notificationKey: String, postedAtEpochMillis: Long): String =
         MessageDigest.getInstance("SHA-256")
-            .digest(notificationKey.toByteArray(Charsets.UTF_8))
-            .joinToString("") { byte -> "%02x".format(byte) }
+            .digest((notificationKey + "|" + postedAtEpochMillis).toByteArray(Charsets.UTF_8))
+            .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
 }
