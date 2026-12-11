@@ -7,9 +7,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -181,7 +185,7 @@ private fun RideOfferProfitabilityPanel(
     resetToken: Int,
 ) {
     var profile by remember(profileStore, resetToken) { mutableStateOf(profileStore.load()) }
-    var expanded by remember(event.id, resetToken) { mutableStateOf(!profile.isReadyForCalculation()) }
+    var showProfileDialog by remember(event.id, resetToken) { mutableStateOf(false) }
     var pickupDistance by remember(event.id, resetToken) {
         mutableStateOf(
             if (event.distanceMeaning == RideDistanceMeaning.TO_PICKUP) {
@@ -215,51 +219,16 @@ private fun RideOfferProfitabilityPanel(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text("تقييم الجدوى الأولي", color = Color(0xFFEAF4F7), fontWeight = FontWeight.Bold, fontSize = 11.sp)
-            TextButton(onClick = { expanded = !expanded }) {
-                Text(if (expanded) "إخفاء الإعدادات" else "تكاليفي", fontSize = 9.sp)
+            TextButton(onClick = { showProfileDialog = true }) {
+                Text("إعداد التكاليف", fontSize = 9.sp)
             }
         }
 
-        if (expanded) {
-            Text(
-                "أدخل افتراضات سيارتك والمنصة مرة واحدة. تُحفظ محليًا على الهاتف، ويمكن تعديلها لاحقًا.",
-                color = Color(0xFFB7C8D1),
-                fontSize = 9.sp,
-                lineHeight = 14.sp,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                DecimalField("الوقود جنيه/لتر", profile.fuelPriceEgpPerLiter, Modifier.weight(1f)) {
-                    updateProfile(profileStore, profile.copy(fuelPriceEgpPerLiter = it)) { profile = it }
-                }
-                DecimalField("كم لكل لتر", profile.fuelEfficiencyKmPerLiter, Modifier.weight(1f)) {
-                    updateProfile(profileStore, profile.copy(fuelEfficiencyKmPerLiter = it)) { profile = it }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                DecimalField("عمولة/خصم %", profile.platformFeePercent, Modifier.weight(1f)) {
-                    updateProfile(profileStore, profile.copy(platformFeePercent = it)) { profile = it }
-                }
-                DecimalField("استهلاك وصيانة ج/كم", profile.vehicleReserveEgpPerKm, Modifier.weight(1f)) {
-                    updateProfile(profileStore, profile.copy(vehicleReserveEgpPerKm = it)) { profile = it }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                DecimalField("متوسط السرعة كم/س", profile.averageSpeedKmh, Modifier.weight(1f)) {
-                    updateProfile(profileStore, profile.copy(averageSpeedKmh = it)) { profile = it }
-                }
-                DecimalField("وصول وانتظار بالدقائق", profile.pickupAndWaitBufferMinutes, Modifier.weight(1f)) {
-                    updateProfile(profileStore, profile.copy(pickupAndWaitBufferMinutes = it)) { profile = it }
-                }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                DecimalField("مصاريف أخرى للرحلة ج", profile.otherTripCostEgp, Modifier.weight(1f)) {
-                    updateProfile(profileStore, profile.copy(otherTripCostEgp = it)) { profile = it }
-                }
-                DecimalField("هدف الصافي ج/ساعة", profile.targetNetEgpPerHour, Modifier.weight(1f)) {
-                    updateProfile(profileStore, profile.copy(targetNetEgpPerHour = it)) { profile = it }
-                }
-            }
-        }
+        Text(
+            if (profile.isReadyForCalculation()) "افتراضات التكلفة محفوظة محليًا." else "أكمل افتراضات التكلفة لإظهار صافي تقديري.",
+            color = Color(0xFFB7C8D1),
+            fontSize = 9.sp,
+        )
 
         Text(
             "أدخل مسافتي الوصول للراكب والرحلة نفسها. لن نعتبر المسافة غير المعرّفة أنها إحدى المسافتين.",
@@ -283,6 +252,65 @@ private fun RideOfferProfitabilityPanel(
             lineHeight = 12.sp,
         )
     }
+    if (showProfileDialog) {
+        AlertDialog(
+            onDismissRequest = { showProfileDialog = false },
+            title = { Text("إعداد تكاليف السيارة والمنصة") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .heightIn(max = 440.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Text(
+                        "اكتب القيم التي تعرفها. أدخل صفرًا صراحةً للبنود التي لا تنطبق؛ لا يضع المحرك افتراضات مالية من عنده.",
+                        color = Color(0xFFB7C8D1),
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DecimalField("الوقود جنيه/لتر", profile.fuelPriceEgpPerLiter, Modifier.weight(1f)) {
+                            updateProfile(profileStore, profile.copy(fuelPriceEgpPerLiter = it)) { profile = it }
+                        }
+                        DecimalField("كم لكل لتر", profile.fuelEfficiencyKmPerLiter, Modifier.weight(1f)) {
+                            updateProfile(profileStore, profile.copy(fuelEfficiencyKmPerLiter = it)) { profile = it }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DecimalField("عمولة/خصم %", profile.platformFeePercent, Modifier.weight(1f)) {
+                            updateProfile(profileStore, profile.copy(platformFeePercent = it)) { profile = it }
+                        }
+                        DecimalField("استهلاك وصيانة ج/كم", profile.vehicleReserveEgpPerKm, Modifier.weight(1f)) {
+                            updateProfile(profileStore, profile.copy(vehicleReserveEgpPerKm = it)) { profile = it }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DecimalField("متوسط السرعة كم/س", profile.averageSpeedKmh, Modifier.weight(1f)) {
+                            updateProfile(profileStore, profile.copy(averageSpeedKmh = it)) { profile = it }
+                        }
+                        DecimalField("وصول وانتظار بالدقائق", profile.pickupAndWaitBufferMinutes, Modifier.weight(1f)) {
+                            updateProfile(profileStore, profile.copy(pickupAndWaitBufferMinutes = it)) { profile = it }
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        DecimalField("مصاريف أخرى للرحلة ج", profile.otherTripCostEgp, Modifier.weight(1f)) {
+                            updateProfile(profileStore, profile.copy(otherTripCostEgp = it)) { profile = it }
+                        }
+                        DecimalField("هدف الصافي ج/ساعة", profile.targetNetEgpPerHour, Modifier.weight(1f)) {
+                            updateProfile(profileStore, profile.copy(targetNetEgpPerHour = it)) { profile = it }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showProfileDialog = false }) {
+                    Text("تم")
+                }
+            },
+        )
+    }
+
 }
 
 @Composable
