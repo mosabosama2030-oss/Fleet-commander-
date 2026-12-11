@@ -35,7 +35,7 @@ object RideOfferOutcomeLedgerPolicy {
 
         val totalNet = calculated.sumOf { it.second.actualOperatingNetEgp ?: 0.0 }
         val totalMinutes = calculated.sumOf { it.first.actualDurationMinutes ?: 0.0 }
-        val finiteNet = totalNet.takeIf { it.isFinite() }
+        val finiteNet = totalNet.takeIf { calculated.isNotEmpty() && it.isFinite() }
         val finiteMinutes = totalMinutes.takeIf { it.isFinite() && it > 0.0 }
         val weightedPerHour = if (finiteNet != null && finiteMinutes != null) {
             finiteNet * 60.0 / finiteMinutes
