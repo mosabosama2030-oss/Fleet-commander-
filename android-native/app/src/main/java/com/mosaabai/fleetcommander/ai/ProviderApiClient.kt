@@ -88,10 +88,14 @@ object ProviderApiClient {
                 requiresSmokeTest = kind == ModelKind.CHAT,
             )
         }
-        val chatModels = ModelRecommendation.rank(all)
+        val orderedModels = all.sortedWith(
+            compareByDescending<ProviderModel> { it.catalogChatCompatible }
+                .thenByDescending { it.active }
+                .thenBy { it.id },
+        )
         return ProviderCatalog(
             provider = LlmProvider.GROQ,
-            models = chatModels,
+            models = orderedModels,
             totalListed = all.size,
             excludedFromChat = all.count { !it.catalogChatCompatible },
         )
@@ -127,7 +131,11 @@ object ProviderApiClient {
                     displayName = item.optString("displayName").ifBlank { id },
                     description = item.optStringOrNull("description"),
                     owner = "Google",
-                    kind = if (chatCompatible) ModelKind.CHAT else ModelKind.OTHER,
+                    kind = when {
+                        chatCompatible -> ModelKind.CHAT
+                        "embedContent" in methods -> ModelKind.EMBEDDING
+                        else -> ModelKind.OTHER
+                    },
                     active = true,
                     contextWindow = item.optPositiveInt("inputTokenLimit"),
                     maxOutputTokens = item.optPositiveInt("outputTokenLimit"),
@@ -141,10 +149,14 @@ object ProviderApiClient {
             pageCount += 1
         } while (nextPageToken != null && pageCount < 10)
 
-        val chatModels = ModelRecommendation.rank(all)
+        val orderedModels = all.sortedWith(
+            compareByDescending<ProviderModel> { it.catalogChatCompatible }
+                .thenBy { it.kind.name }
+                .thenBy { it.id },
+        )
         return ProviderCatalog(
             provider = LlmProvider.GEMINI,
-            models = chatModels,
+            models = orderedModels,
             totalListed = all.size,
             excludedFromChat = all.count { !it.catalogChatCompatible },
         )
