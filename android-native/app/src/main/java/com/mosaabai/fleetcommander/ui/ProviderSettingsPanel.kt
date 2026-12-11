@@ -57,6 +57,8 @@ data class ActiveLlmConfiguration(
 @Composable
 fun ProviderSettingsPanel(
     onActiveConfigurationChanged: (ActiveLlmConfiguration?) -> Unit,
+    onConfigurationReady: () -> Unit = {},
+    credentialsResetToken: Int = 0,
 ) {
     val context = LocalContext.current
     val vault = remember(context) { ProviderCredentialsVault(context.applicationContext) }
@@ -71,7 +73,12 @@ fun ProviderSettingsPanel(
     var activeModelId by remember { mutableStateOf<String?>(null) }
     var activeProvider by remember { mutableStateOf<LlmProvider?>(null) }
 
-    LaunchedEffect(vault) {
+    LaunchedEffect(vault, credentialsResetToken) {
+        apiKeyInput = ""
+        catalog = null
+        savedKey = false
+        activeModelId = null
+        activeProvider = null
         try {
             val snapshot = withContext(Dispatchers.IO) { vault.load() }
             provider = snapshot.activeProvider ?: if (!snapshot.groqApiKey.isNullOrBlank()) {
@@ -85,12 +92,18 @@ fun ProviderSettingsPanel(
             activeModelId = snapshot.activeModelId
             activeProvider = snapshot.activeProvider
             onActiveConfigurationChanged(snapshot.toActiveConfiguration())
+            onConfigurationReady()
             status = if (snapshot.activeModelId != null) {
                 "النموذج المحفوظ: ${snapshot.activeModelName ?: snapshot.activeModelId}. أعد الاختبار لتحديث الكتالوج."
             } else {
                 "يمكن حفظ مفتاح Groq وGemini كلٌ على حدة. المفاتيح لا تدخل في النسخ الاحتياطية."
             }
         } catch (_: Exception) {
+            savedKey = false
+            activeModelId = null
+            activeProvider = null
+            onActiveConfigurationChanged(null)
+            onConfigurationReady()
             status = "تعذر فتح خزنة المفاتيح المشفرة. لم نعد ضبطها تلقائيًا."
         }
     }

@@ -7,6 +7,7 @@ on:
       - agent/CHATGPT-1/FC-ANDROID-KOTLIN-01
       - agent/CHATGPT-1/FC-LOCAL-VAULT-01
       - agent/CHATGPT-1/FC-SHIFT-CLOCK-01
+      - agent/CHATGPT-1/FC-LLM-PROVIDER-CATALOG-01
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"
@@ -17,6 +18,7 @@ on:
       - agent/CHATGPT-1/FC-LOCAL-VAULT-01
       - agent/CHATGPT-1/FC-SHIFT-CLOCK-01
       - agent/CHATGPT-1/FC-SHIFT-INSIGHTS-01
+      - agent/CHATGPT-1/FC-LLM-VOICE-RECONCILE-01
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"
