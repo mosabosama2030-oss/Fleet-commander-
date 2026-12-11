@@ -151,7 +151,7 @@ object RideOfferProfitabilityPolicy {
 
         if (missing.isNotEmpty() || fare == null || fuelPrice == null || efficiency == null ||
             commission == null || reserve == null || averageSpeed == null || waitBuffer == null ||
-            otherCost == null || target == null || totalDistance == null || reposition == null
+            otherCost == null || target == null || pickup == null || trip == null || totalDistance == null || reposition == null
         ) {
             return RideOfferEvaluation(
                 decision = RideOfferDecision.INSUFFICIENT_DATA,
