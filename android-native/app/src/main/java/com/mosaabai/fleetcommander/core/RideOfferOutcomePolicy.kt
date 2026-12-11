@@ -39,7 +39,7 @@ object RideOfferOutcomePolicy {
             outcome.estimatedNetEgp,
             outcome.estimatedNetPerHourEgp,
         ).filterNotNull().forEach { value ->
-            require(value.isFinite() && value in -1_000_000.0..1_000_000.0) {
+            require(value.isFinite() && value in -1_000_000_000.0..1_000_000_000.0) {
                 "Estimated values must be finite and bounded"
             }
         }
