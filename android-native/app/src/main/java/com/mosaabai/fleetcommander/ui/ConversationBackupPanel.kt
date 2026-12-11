@@ -81,7 +81,7 @@ fun ConversationBackupPanel(
                             ?: throw IOException("Unable to open selected backup destination")
                         output.use { it.write(archive) }
                     }
-                    onStatus("تم إنشاء نسخة احتياطية مشفرة للمحادثة والشيفتات. احتفظ بكلمة المرور في مكان آمن.")
+                    onStatus("تم إنشاء نسخة احتياطية مشفرة للمحادثة والشيفتات ونتائج الرحلات. احتفظ بكلمة المرور في مكان آمن.")
                 } finally {
                     archive.fill(0)
                 }
@@ -124,7 +124,7 @@ fun ConversationBackupPanel(
                     archive.fill(0)
                 }
                 onRestored(restored)
-                onStatus("تم استيراد النسخة ودمج المحادثات والشيفتات دون حذف السجل المحلي.")
+                onStatus("تم استيراد النسخة ودمج المحادثات والشيفتات ونتائج الرحلات دون حذف السجل المحلي.")
             } catch (_: BackupFormatException) {
                 onStatus("كلمة المرور غير صحيحة أو ملف النسخة تالف. لم تتغير بياناتك.")
             } catch (_: Exception) {
@@ -162,7 +162,7 @@ fun ConversationBackupPanel(
                     modifier = Modifier.padding(13.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("المحادثة وسجل الشيفتات محفوظان محليًا داخل التطبيق ومشفّران بمفتاح Android Keystore.", color = Color(0xFFEAF4F7), fontSize = 11.sp)
+                    Text("المحادثة والشيفتات ونتائج الرحلات اليدوية محفوظة محليًا داخل التطبيق ومشفّرة بمفتاح Android Keystore.", color = Color(0xFFEAF4F7), fontSize = 11.sp)
                     OutlinedTextField(
                         value = passphrase,
                         onValueChange = { passphrase = it.take(ConversationBackupCrypto.MAX_PASSPHRASE_LENGTH) },
@@ -188,7 +188,7 @@ fun ConversationBackupPanel(
                             onClick = { exportLauncher.launch("fleet-commander-backup.fcbak") },
                             enabled = enabled && !working &&
                                 passphrase.length >= ConversationBackupCrypto.MIN_PASSPHRASE_LENGTH &&
-                                passphrase == confirmation && (state.messages.isNotEmpty() || state.shiftSessions.isNotEmpty()),
+                                passphrase == confirmation && (state.messages.isNotEmpty() || state.shiftSessions.isNotEmpty() || state.rideOutcomes.isNotEmpty()),
                             modifier = Modifier.weight(1f),
                         ) {
                             Text("تصدير مشفّر", fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -210,7 +210,7 @@ fun ConversationBackupPanel(
                     )
                     TextButton(
                         onClick = { confirmDelete = true },
-                        enabled = enabled && !working && (state.messages.isNotEmpty() || state.shiftSessions.isNotEmpty()),
+                        enabled = enabled && !working && (state.messages.isNotEmpty() || state.shiftSessions.isNotEmpty() || state.rideOutcomes.isNotEmpty()),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text("حذف كل البيانات المحلية من هذا الهاتف", color = Color(0xFFFF9A9A), fontSize = 11.sp)
@@ -226,7 +226,7 @@ fun ConversationBackupPanel(
             title = { Text("حذف كل البيانات المحلية؟") },
             text = {
                 Text(
-                    "سيُحذف سجل المحادثة وسجل الشيفتات المشفر ومفتاحهما من هذا الهاتف. ملفات النسخ الاحتياطية التي صدّرتها خارج التطبيق لن تُحذف، ويمكنك حذفها يدويًا من مدير الملفات.",
+                    "سيُحذف سجل المحادثة والشيفتات ونتائج الرحلات المشفر ومفتاحها من هذا الهاتف. ملفات النسخ الاحتياطية التي صدّرتها خارج التطبيق لن تُحذف، ويمكنك حذفها يدويًا من مدير الملفات.",
                 )
             },
             confirmButton = {
