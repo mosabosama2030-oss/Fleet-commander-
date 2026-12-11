@@ -26,7 +26,35 @@ class ModelRecommendationTest {
     }
 
     @Test
-    fun recommendationPrefersLongContextUsefulOutputAndFastFamilyHint() {
+    fun geminiCatalogMethodsAndModelFamiliesExposeSpecializedCapabilities() {
+        assertEquals(
+            ModelKind.CHAT,
+            ModelRecommendation.geminiKind("gemini-3.8-flash", "Gemini Flash", listOf("generateContent")),
+        )
+        assertEquals(
+            ModelKind.TEXT_TO_SPEECH,
+            ModelRecommendation.geminiKind("gemini-3.8-flash-tts", "Gemini TTS", listOf("generateContent")),
+        )
+        assertEquals(
+            ModelKind.EMBEDDING,
+            ModelRecommendation.geminiKind("gemini-embedding", "Embedding", listOf("embedContent")),
+        )
+        assertEquals(
+            ModelKind.IMAGE_GENERATION,
+            ModelRecommendation.geminiKind("imagen-4", "Imagen", listOf("predict")),
+        )
+        assertEquals(
+            ModelKind.VIDEO_GENERATION,
+            ModelRecommendation.geminiKind("veo-3", "Veo", listOf("predictLongRunning")),
+        )
+        assertEquals(
+            ModelKind.SPEECH_TO_TEXT,
+            ModelRecommendation.geminiKind("gemini-transcribe", "Transcribe", emptyList()),
+        )
+    }
+
+    @Test
+    fun recommendationPrefersLowLatencyFamilyWithAdequateContextAndOutput() {
         val small = model(
             id = "small-instruct",
             context = 8_192,
