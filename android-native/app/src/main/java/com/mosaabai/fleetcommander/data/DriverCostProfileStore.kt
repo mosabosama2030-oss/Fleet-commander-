@@ -13,10 +13,11 @@ class DriverCostProfileStore(context: Context) {
     fun load(): DriverCostProfile = DriverCostProfile(
         fuelPriceEgpPerLiter = preferences.number(KEY_FUEL_PRICE),
         fuelEfficiencyKmPerLiter = preferences.number(KEY_FUEL_EFFICIENCY),
-        platformFeePercent = preferences.number(KEY_PLATFORM_FEE),
+        uberPlatformFeePercent = preferences.number(KEY_UBER_PLATFORM_FEE),
+        didiPlatformFeePercent = preferences.number(KEY_DIDI_PLATFORM_FEE),
         vehicleReserveEgpPerKm = preferences.number(KEY_VEHICLE_RESERVE),
         averageSpeedKmh = preferences.number(KEY_AVERAGE_SPEED),
-        pickupAndWaitBufferMinutes = preferences.number(KEY_WAIT_BUFFER),
+        additionalWaitBufferMinutes = preferences.number(KEY_ADDITIONAL_WAIT),
         otherTripCostEgp = preferences.number(KEY_OTHER_COST),
         targetNetEgpPerHour = preferences.number(KEY_TARGET_NET_PER_HOUR),
     )
@@ -25,10 +26,11 @@ class DriverCostProfileStore(context: Context) {
         preferences.edit()
             .writeNumber(KEY_FUEL_PRICE, profile.fuelPriceEgpPerLiter)
             .writeNumber(KEY_FUEL_EFFICIENCY, profile.fuelEfficiencyKmPerLiter)
-            .writeNumber(KEY_PLATFORM_FEE, profile.platformFeePercent)
+            .writeNumber(KEY_UBER_PLATFORM_FEE, profile.uberPlatformFeePercent)
+            .writeNumber(KEY_DIDI_PLATFORM_FEE, profile.didiPlatformFeePercent)
             .writeNumber(KEY_VEHICLE_RESERVE, profile.vehicleReserveEgpPerKm)
             .writeNumber(KEY_AVERAGE_SPEED, profile.averageSpeedKmh)
-            .writeNumber(KEY_WAIT_BUFFER, profile.pickupAndWaitBufferMinutes)
+            .writeNumber(KEY_ADDITIONAL_WAIT, profile.additionalWaitBufferMinutes)
             .writeNumber(KEY_OTHER_COST, profile.otherTripCostEgp)
             .writeNumber(KEY_TARGET_NET_PER_HOUR, profile.targetNetEgpPerHour)
             .apply()
@@ -53,10 +55,11 @@ class DriverCostProfileStore(context: Context) {
         private const val PREFERENCES_NAME = "fleet_commander_driver_cost_profile_v1"
         private const val KEY_FUEL_PRICE = "fuel_price_egp_per_liter"
         private const val KEY_FUEL_EFFICIENCY = "fuel_efficiency_km_per_liter"
-        private const val KEY_PLATFORM_FEE = "platform_fee_percent"
+        private const val KEY_UBER_PLATFORM_FEE = "uber_platform_fee_percent"
+        private const val KEY_DIDI_PLATFORM_FEE = "didi_platform_fee_percent"
         private const val KEY_VEHICLE_RESERVE = "vehicle_reserve_egp_per_km"
         private const val KEY_AVERAGE_SPEED = "average_speed_kmh"
-        private const val KEY_WAIT_BUFFER = "pickup_wait_buffer_minutes"
+        private const val KEY_ADDITIONAL_WAIT = "additional_wait_buffer_minutes"
         private const val KEY_OTHER_COST = "other_trip_cost_egp"
         private const val KEY_TARGET_NET_PER_HOUR = "target_net_egp_per_hour"
     }
