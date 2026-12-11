@@ -34,10 +34,12 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,8 +56,14 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mosaabai.fleetcommander.core.AssistantPolicy
+import com.mosaabai.fleetcommander.core.ChatMessage
 import com.mosaabai.fleetcommander.core.VoiceState
+import com.mosaabai.fleetcommander.data.LocalConversationRepository
 import com.mosaabai.fleetcommander.voice.OnDeviceVoiceController
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.UUID
 
 private val Night = Color(0xFF07121B)
 private val Panel = Color(0xFF10212D)
@@ -63,25 +71,20 @@ private val Teal = Color(0xFF42E6D0)
 private val Violet = Color(0xFF8C7CFF)
 private val Muted = Color(0xFF9CB0BC)
 
-private data class ChatMessage(val id: Int, val text: String, val fromCaptain: Boolean)
 
 @Composable
 fun FleetCommanderApp() {
     val context = LocalContext.current
+    val repository = remember(context) { LocalConversationRepository(context.applicationContext) }
+    val scope = rememberCoroutineScope()
     var voiceState by remember { mutableStateOf(VoiceState.IDLE) }
     var draft by remember { mutableStateOf("") }
-    var lastAssistantReply by remember {
-        mutableStateOf("أنا القائد المحلي. البيانات التشغيلية والذكاء الحي غير متصلين في هذه النسخة.")
-    }
-    val messages = remember {
-        mutableStateListOf(
-            ChatMessage(
-                id = 1,
-                text = "أنا معاك في تنظيم الشيفت. أقدر أستقبل سؤالك نصًا أو صوتًا، لكن بيانات الرحلات والدخل والطلب الحي لسه مش متصلة.",
-                fromCaptain = false,
-            ),
-        )
-    }
+    var lastAssistantReply by remember { mutableStateOf("أنا القائد المحلي. البيانات التشغيلية والذكاء الحي غير متصلين في هذه النسخة.") }
+    val messages = remember { mutableStateListOf<ChatMessage>() }
+    var storageReady by remember { mutableStateOf(false) }
+    var storageBusy by remember { mutableStateOf(false) }
+    var storageStatus by remember { mutableStateOf("جارٍ فتح الذاكرة المحلية المشفرة…") }
+
     val voiceController = remember(context) {
         OnDeviceVoiceController(
             context = context,
@@ -98,14 +101,68 @@ fun FleetCommanderApp() {
         if (granted) voiceController.startListening() else voiceState = VoiceState.PERMISSION_DENIED
     }
 
+    LaunchedEffect(repository) {
+        try {
+            val stored = withContext(Dispatchers.IO) { repository.load() }
+            val initial = if (stored.isEmpty()) {
+                listOf(
+                    ChatMessage(
+                        id = UUID.randomUUID().toString(),
+                        text = "أنا معاك في تنظيم الشيفت. سجل المحادثة محفوظ محليًا على جهازك، لكن بيانات الرحلات والدخل والطلب الحي لسه مش متصلة.",
+                        fromCaptain = false,
+                        createdAtEpochMillis = System.currentTimeMillis(),
+                    ),
+                )
+            } else {
+                stored
+            }
+            if (stored.isEmpty()) {
+                withContext(Dispatchers.IO) { repository.save(initial) }
+            }
+            messages.clear()
+            messages.addAll(initial)
+            lastAssistantReply = initial.lastOrNull { !it.fromCaptain }?.text
+                ?: "لا يوجد رد سابق محفوظ."
+            storageReady = true
+            storageStatus = "تم تحميل سجل المحادثة المحلي المشفر."
+        } catch (_: Exception) {
+            storageReady = false
+            storageStatus = "تعذر فتح السجل المحلي أو التحقق من سلامته. لم نبدأ سجلًا جديدًا حتى لا نستبدل بياناتك."
+        }
+    }
+
     val sendMessage: () -> Unit = {
         val clean = draft.trim()
-        if (clean.isNotEmpty()) {
-            messages.add(ChatMessage(messages.size + 1, clean, true))
+        if (clean.isNotEmpty() && storageReady && !storageBusy) {
+            val previous = messages.toList()
+            val now = System.currentTimeMillis()
             val response = AssistantPolicy.reply(clean)
-            messages.add(ChatMessage(messages.size + 1, response, false))
-            lastAssistantReply = response
+            val updated = previous + listOf(
+                ChatMessage(UUID.randomUUID().toString(), clean, true, now),
+                ChatMessage(UUID.randomUUID().toString(), response, false, now + 1L),
+            )
+            messages.clear()
+            messages.addAll(updated)
             draft = ""
+            lastAssistantReply = response
+            storageBusy = true
+            storageStatus = "جارٍ حفظ المحادثة على الجهاز…"
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { repository.save(updated) }
+                    storageStatus = "تم حفظ المحادثة محليًا بنجاح."
+                } catch (_: Exception) {
+                    messages.clear()
+                    messages.addAll(previous)
+                    lastAssistantReply = previous.lastOrNull { !it.fromCaptain }?.text
+                        ?: "لا يوجد رد سابق محفوظ."
+                    draft = clean
+                    storageReady = false
+                    storageStatus = "فشل الحفظ. أوقفنا الكتابة لحماية السجل الحالي من الاستبدال."
+                } finally {
+                    storageBusy = false
+                }
+            }
         }
     }
 
@@ -133,7 +190,7 @@ fun FleetCommanderApp() {
                     CommanderHero(voiceState = voiceState)
                     Spacer(Modifier.height(12.dp))
                     StatusNotice()
-                    Spacer(Modifier.height(12.dp))
+                    Spacer(Modifier.height(8.dp))
                     LazyColumn(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -142,18 +199,49 @@ fun FleetCommanderApp() {
                             MessageBubble(message)
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
                     if (voiceState != VoiceState.IDLE) {
                         Text(
                             text = voiceStateLabel(voiceState),
                             color = Teal,
                             fontSize = 12.sp,
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 7.dp),
+                            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
                             textAlign = TextAlign.Start,
                         )
                     }
+                    ConversationBackupPanel(
+                        repository = repository,
+                        messages = messages.toList(),
+                        enabled = storageReady && !storageBusy,
+                        onBusyChanged = { storageBusy = it },
+                        onStatus = { storageStatus = it },
+                        onRestored = { restored ->
+                            messages.clear()
+                            messages.addAll(restored)
+                            lastAssistantReply = restored.lastOrNull { !it.fromCaptain }?.text
+                                ?: "لا يوجد رد سابق محفوظ."
+                        },
+                        onDeleteHistory = {
+                            storageBusy = true
+                            storageStatus = "جارٍ حذف السجل المحلي ومفتاح تشفيره…"
+                            scope.launch {
+                                try {
+                                    withContext(Dispatchers.IO) { repository.clear() }
+                                    messages.clear()
+                                    draft = ""
+                                    lastAssistantReply = ""
+                                    storageReady = true
+                                    storageStatus = "تم حذف سجل المحادثة المحلي ومفتاح تشفيره. النسخ الخارجية لم تتأثر."
+                                } catch (_: Exception) {
+                                    storageStatus = "تعذر إكمال حذف السجل المحلي. راجع مساحة التطبيق قبل المتابعة."
+                                } finally {
+                                    storageBusy = false
+                                }
+                            }
+                        },
+                    )
                     Composer(
                         draft = draft,
+                        enabled = storageReady && !storageBusy,
                         onDraftChange = { draft = it },
                         onSend = sendMessage,
                         onMic = {
@@ -166,18 +254,24 @@ fun FleetCommanderApp() {
                         onReadReply = { voiceController.speakEgyptianArabic(lastAssistantReply) },
                     )
                     Text(
-                        text = "المحادثة مؤقتة في هذه الشريحة؛ لم يُفعّل حفظ السجل أو بيانات الشيفت بعد.",
-                        color = Muted,
+                        text = storageStatus,
+                        color = if (storageReady) Muted else Color(0xFFFFD38A),
                         fontSize = 10.sp,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(top = 7.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    )
+                    Text(
+                        text = "البيانات محفوظة على هذا الهاتف فقط. لا توجد مزامنة سحابية أو بيانات تشغيل حية.",
+                        color = Muted,
+                        fontSize = 9.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
                     )
                 }
             }
         }
     }
 }
-
 @Composable
 private fun Header() {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -302,6 +396,7 @@ private fun MessageBubble(message: ChatMessage) {
 @Composable
 private fun Composer(
     draft: String,
+    enabled: Boolean,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
     onMic: () -> Unit,
@@ -317,6 +412,7 @@ private fun Composer(
         shape = RoundedCornerShape(18.dp),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
         keyboardActions = KeyboardActions(onSend = { onSend() }),
+        enabled = enabled,
     )
     Spacer(Modifier.height(8.dp))
     Row(
@@ -326,7 +422,7 @@ private fun Composer(
     ) {
         Button(
             onClick = onSend,
-            enabled = draft.isNotBlank(),
+            enabled = enabled && draft.isNotBlank(),
             modifier = Modifier.weight(1f).height(48.dp),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Night),
@@ -335,18 +431,18 @@ private fun Composer(
         }
         Button(
             onClick = onMic,
+            enabled = enabled,
             modifier = Modifier.weight(1f).height(48.dp),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF26384C)),
         ) {
             Text("🎙 صوت", fontWeight = FontWeight.Bold)
         }
-        TextButton(onClick = onReadReply, modifier = Modifier.height(48.dp)) {
+        TextButton(onClick = onReadReply, enabled = enabled, modifier = Modifier.height(48.dp)) {
             Text("اقرأ الرد", color = Violet, fontWeight = FontWeight.Bold)
         }
     }
 }
-
 private fun voiceStateLabel(state: VoiceState): String = when (state) {
     VoiceState.IDLE -> "جاهز"
     VoiceState.LISTENING -> "بيسمعك الآن — قل كلامك ثم انتظر النتيجة"
