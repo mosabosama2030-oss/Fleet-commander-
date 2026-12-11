@@ -11,6 +11,9 @@ import java.nio.charset.StandardCharsets
 
 data class LlmChatTurn(val fromCaptain: Boolean, val text: String)
 
+internal fun geminiCatalogHasUnfetchedPages(nextPageToken: String?, loadedPages: Int, maxPages: Int): Boolean =
+    !nextPageToken.isNullOrBlank() && loadedPages >= maxPages
+
 class ProviderApiException(
     val httpStatus: Int?,
     val providerCode: String?,
@@ -19,6 +22,7 @@ class ProviderApiException(
 
 object ProviderApiClient {
     private const val MAX_RESPONSE_BYTES = 2 * 1024 * 1024
+    private const val MAX_GEMINI_CATALOG_PAGES = 10
     private const val CONNECT_TIMEOUT_MS = 12_000
     private const val READ_TIMEOUT_MS = 25_000
     private const val GROQ_MODELS_URL = "https://api.groq.com/openai/v1/models"
@@ -145,7 +149,15 @@ object ProviderApiClient {
             }
             nextPageToken = page.optString("nextPageToken").takeIf { it.isNotBlank() }
             pageCount += 1
-        } while (nextPageToken != null && pageCount < 10)
+        } while (nextPageToken != null && pageCount < MAX_GEMINI_CATALOG_PAGES)
+
+        if (geminiCatalogHasUnfetchedPages(nextPageToken, pageCount, MAX_GEMINI_CATALOG_PAGES)) {
+            throw ProviderApiException(
+                httpStatus = null,
+                providerCode = "CATALOG_INCOMPLETE",
+                message = "لم يكتمل كتالوج Gemini بعد الحد الوقائي للصفحات؛ لم نعرض النتائج على أنها كاملة. أعد المحاولة لاحقًا.",
+            )
+        }
 
         val orderedModels = all.sortedWith(
             compareByDescending<ProviderModel> { it.catalogChatCompatible }
