@@ -65,7 +65,15 @@ fun RideOfferNotificationPanel(resetToken: Int = 0) {
     var accessEnabled by remember { mutableStateOf(hasNotificationAccess(context)) }
     var events by remember { mutableStateOf<List<RideOfferEvent>>(emptyList()) }
     var outcomes by remember { mutableStateOf<List<RideOfferOutcome>>(emptyList()) }
+    var selectedEventId by remember { mutableStateOf<String?>(null) }
     var status by remember { mutableStateOf("القراءة محلية ومحدودة بإشعارات تطبيقي السائق فقط.") }
+
+    LaunchedEffect(events) {
+        if (events.none { it.id == selectedEventId }) {
+            selectedEventId = events.firstOrNull()?.id
+        }
+    }
+    val selectedEvent = events.firstOrNull { it.id == selectedEventId } ?: events.firstOrNull()
 
     LaunchedEffect(store, outcomeStore, resetToken) {
         runCatching { withContext(Dispatchers.IO) { store.load() } }
@@ -147,7 +155,37 @@ fun RideOfferNotificationPanel(resetToken: Int = 0) {
                     Text("تحديث", fontSize = 10.sp)
                 }
             }
-            events.firstOrNull()?.let { event ->
+            if (events.size > 1) {
+                Text(
+                    "العروض الخمسة الأخيرة — اختر عرضًا لفتح تفاصيله وتسجيل نتيجته",
+                    color = Color(0xFFB7C8D1),
+                    fontSize = 9.sp,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    events.forEach { candidate ->
+                        val candidateOutcome = outcomes.firstOrNull { it.offerId == candidate.id }
+                        val fareLabel = candidate.fareAmount?.let {
+                            String.format(Locale.US, "%.0f", it) + " " + (candidate.currency ?: "")
+                        } ?: "السعر غير ظاهر"
+                        TextButton(
+                            onClick = { selectedEventId = candidate.id },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                candidate.provider.displayName + " · " + fareLabel + " · " +
+                                    (candidateOutcome?.status?.toArabicLabel() ?: "لم تسجل النتيجة"),
+                                color = if (candidate.id == selectedEvent?.id) {
+                                    Color(0xFF42E6D0)
+                                } else {
+                                    Color(0xFF9CB0BC)
+                                },
+                                fontSize = 9.sp,
+                            )
+                        }
+                    }
+                }
+            }
+            selectedEvent?.let { event ->
                 LatestOffer(event)
                 RideOfferProfitabilityPanel(
                     event = event,
