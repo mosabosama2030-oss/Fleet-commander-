@@ -4,10 +4,8 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,8 +13,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,16 +41,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mosaabai.fleetcommander.core.assistantOrbModeFor
 import com.mosaabai.fleetcommander.core.AssistantPolicy
 import com.mosaabai.fleetcommander.core.ChatMessage
 import com.mosaabai.fleetcommander.core.FleetAppState
@@ -87,6 +86,10 @@ fun FleetCommanderApp() {
     var storageReady by remember { mutableStateOf(false) }
     var storageBusy by remember { mutableStateOf(false) }
     var storageStatus by remember { mutableStateOf("جارٍ فتح الذاكرة المحلية المشفرة…") }
+    var settingsVisible by remember { mutableStateOf(false) }
+    var voiceInputEnabled by remember { mutableStateOf(true) }
+    var voiceOutputEnabled by remember { mutableStateOf(true) }
+    var assistantResponding by remember { mutableStateOf(false) }
 
     val voiceController = remember(context) {
         OnDeviceVoiceController(
@@ -101,7 +104,8 @@ fun FleetCommanderApp() {
     val microphonePermission = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
-        if (granted) voiceController.startListening() else voiceState = VoiceState.PERMISSION_DENIED
+        if (granted && voiceInputEnabled) voiceController.startListening()
+        else if (!granted) voiceState = VoiceState.PERMISSION_DENIED
     }
 
     LaunchedEffect(repository) {
@@ -140,24 +144,27 @@ fun FleetCommanderApp() {
 
     val sendMessage: () -> Unit = {
         val clean = draft.trim()
-        if (clean.isNotEmpty() && storageReady && !storageBusy) {
+        if (clean.isNotEmpty() && storageReady && !storageBusy && !assistantResponding) {
             val previous = messages.toList()
-            val now = System.currentTimeMillis()
-            val response = AssistantPolicy.reply(clean)
-            val updated = previous + listOf(
-                ChatMessage(UUID.randomUUID().toString(), clean, true, now),
-                ChatMessage(UUID.randomUUID().toString(), response, false, now + 1L),
-            )
-            messages.clear()
-            messages.addAll(updated)
+            val currentShiftSessions = shiftSessions.toList()
             draft = ""
-            lastAssistantReply = response
             storageBusy = true
-            storageStatus = "جارٍ حفظ المحادثة على الجهاز…"
+            assistantResponding = true
+            storageStatus = "جارٍ تجهيز رد محلي…"
             scope.launch {
                 try {
+                    val response = withContext(Dispatchers.Default) { AssistantPolicy.reply(clean) }
+                    val now = System.currentTimeMillis()
+                    val updated = previous + listOf(
+                        ChatMessage(UUID.randomUUID().toString(), clean, true, now),
+                        ChatMessage(UUID.randomUUID().toString(), response, false, now + 1L),
+                    )
+                    messages.clear()
+                    messages.addAll(updated)
+                    lastAssistantReply = response
+                    storageStatus = "جارٍ حفظ المحادثة على الجهاز…"
                     withContext(Dispatchers.IO) {
-                        repository.saveState(FleetAppState(updated, shiftSessions.toList()))
+                        repository.saveState(FleetAppState(updated, currentShiftSessions))
                     }
                     storageStatus = "تم حفظ المحادثة محليًا بنجاح."
                 } catch (_: Exception) {
@@ -169,6 +176,7 @@ fun FleetCommanderApp() {
                     storageReady = false
                     storageStatus = "فشل الحفظ. أوقفنا الكتابة لحماية السجل الحالي من الاستبدال."
                 } finally {
+                    assistantResponding = false
                     storageBusy = false
                 }
             }
@@ -194,9 +202,25 @@ fun FleetCommanderApp() {
                         .background(Brush.verticalGradient(listOf(Color(0xFF0B1B27), Night)))
                         .padding(horizontal = 18.dp, vertical = 14.dp),
                 ) {
-                    Header()
+                    AssistantSettingsDialog(
+                        visible = settingsVisible,
+                        voiceInputEnabled = voiceInputEnabled,
+                        voiceOutputEnabled = voiceOutputEnabled,
+                        onVoiceInputEnabledChange = { enabled ->
+                            voiceInputEnabled = enabled
+                            if (!enabled && (voiceState == VoiceState.LISTENING || voiceState == VoiceState.PROCESSING)) {
+                                voiceController.stopListening()
+                            }
+                        },
+                        onVoiceOutputEnabledChange = { enabled ->
+                            voiceOutputEnabled = enabled
+                            if (!enabled) voiceController.stopSpeaking()
+                        },
+                        onDismiss = { settingsVisible = false },
+                    )
+                    Header(onSettingsClick = { settingsVisible = true })
                     Spacer(Modifier.height(14.dp))
-                    CommanderHero(voiceState = voiceState)
+                    CommanderHero(voiceState = voiceState, assistantResponding = assistantResponding)
                     Spacer(Modifier.height(12.dp))
                     StatusNotice()
                     Spacer(Modifier.height(8.dp))
@@ -272,16 +296,22 @@ fun FleetCommanderApp() {
                     Composer(
                         draft = draft,
                         enabled = storageReady && !storageBusy,
+                        voiceInputEnabled = voiceInputEnabled,
+                        voiceOutputEnabled = voiceOutputEnabled,
+                        listening = voiceState == VoiceState.LISTENING || voiceState == VoiceState.PROCESSING,
                         onDraftChange = { draft = it },
                         onSend = sendMessage,
                         onMic = {
-                            if (context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                                voiceController.startListening()
-                            } else {
-                                microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                            when {
+                                !voiceInputEnabled -> Unit
+                                voiceState == VoiceState.LISTENING || voiceState == VoiceState.PROCESSING -> voiceController.stopListening()
+                                context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> voiceController.startListening()
+                                else -> microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
                             }
                         },
-                        onReadReply = { voiceController.speakEgyptianArabic(lastAssistantReply) },
+                        onReadReply = {
+                            if (voiceOutputEnabled) voiceController.speakEgyptianArabic(lastAssistantReply)
+                        },
                     )
                     Text(
                         text = storageStatus,
@@ -303,77 +333,50 @@ fun FleetCommanderApp() {
     }
 }
 @Composable
-private fun Header() {
+private fun Header(onSettingsClick: () -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
         Column(modifier = Modifier.weight(1f)) {
             Text("FLEET COMMANDER", color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
             Text("القائد الذكي", color = Color(0xFFF1F7F9), fontSize = 23.sp, fontWeight = FontWeight.Bold)
         }
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF143A3D)),
-            shape = RoundedCornerShape(50),
-        ) {
-            Text(
-                "نواة محلية",
-                color = Teal,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp),
-            )
+        TextButton(onClick = onSettingsClick) {
+            Text("الإعدادات", color = Teal, fontSize = 12.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
 
 @Composable
-private fun CommanderHero(voiceState: VoiceState) {
+private fun CommanderHero(voiceState: VoiceState, assistantResponding: Boolean) {
+    val orbMode = assistantOrbModeFor(voiceState, assistantResponding)
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(26.dp),
         colors = CardDefaults.cardColors(containerColor = Color(0xFF132A38)),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 17.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("مساعدك أثناء الشيفت", color = Muted, fontSize = 12.sp)
-                Text("جاهز أسمعك", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 21.sp)
-                Text(
-                    "اسأل كتابةً أو جرّب الصوت المحلي إذا كان مدعومًا على جهازك.",
-                    color = Color(0xFFD1E0E6),
-                    fontSize = 12.sp,
-                    lineHeight = 18.sp,
-                )
-                Text(voiceStateLabel(voiceState), color = Teal, fontSize = 10.sp)
-            }
-            Spacer(Modifier.width(8.dp))
-            NeuralOrb()
+            Text("مساعدك أثناء الشيفت", color = Muted, fontSize = 11.sp)
+            AssistantNeuralOrb(mode = orbMode, orbSize = 64.dp)
+            Text(
+                assistantOrbTitle(orbMode),
+                color = Color.White,
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+            Text(
+                assistantOrbHint(orbMode),
+                color = Color(0xFFD1E0E6),
+                fontSize = 10.sp,
+                textAlign = TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text("ردود محلية ثابتة · النموذج الحي غير متصل", color = Teal, fontSize = 9.sp)
         }
-    }
-}
-
-@Composable
-private fun NeuralOrb() {
-    Canvas(Modifier.size(104.dp)) {
-        val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
-        val radius = size.minDimension * 0.42f
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Teal.copy(alpha = 0.38f), Violet.copy(alpha = 0.18f), Color.Transparent),
-                center = center,
-                radius = radius * 1.65f,
-            ),
-            radius = radius * 1.65f,
-            center = center,
-        )
-        drawCircle(color = Teal.copy(alpha = 0.8f), radius = radius * 0.72f, center = center)
-        drawCircle(color = Color(0xFFB5FFF5), radius = radius * 0.34f, center = center)
-        drawCircle(
-            color = Violet.copy(alpha = 0.85f),
-            radius = radius * 0.95f,
-            center = center,
-            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round),
-        )
     }
 }
 
@@ -427,6 +430,9 @@ private fun MessageBubble(message: ChatMessage) {
 private fun Composer(
     draft: String,
     enabled: Boolean,
+    voiceInputEnabled: Boolean,
+    voiceOutputEnabled: Boolean,
+    listening: Boolean,
     onDraftChange: (String) -> Unit,
     onSend: () -> Unit,
     onMic: () -> Unit,
@@ -461,14 +467,14 @@ private fun Composer(
         }
         Button(
             onClick = onMic,
-            enabled = enabled,
+            enabled = enabled && voiceInputEnabled,
             modifier = Modifier.weight(1f).height(48.dp),
             shape = RoundedCornerShape(16.dp),
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF26384C)),
         ) {
-            Text("🎙 صوت", fontWeight = FontWeight.Bold)
+            Text(if (listening) "إيقاف" else "🎙 صوت", fontWeight = FontWeight.Bold)
         }
-        TextButton(onClick = onReadReply, enabled = enabled, modifier = Modifier.height(48.dp)) {
+        TextButton(onClick = onReadReply, enabled = enabled && voiceOutputEnabled, modifier = Modifier.height(48.dp)) {
             Text("اقرأ الرد", color = Violet, fontWeight = FontWeight.Bold)
         }
     }
