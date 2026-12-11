@@ -69,7 +69,7 @@ object RideOfferProfitabilityPolicy {
         val fare = event.fareAmount.validPositive("أجرة الرحلة", missing)
         if (event.currency != "EGP") missing += "تأكيد أن الأجرة بالجنيه المصري (EGP)"
         if (fareAmountBasis == FareAmountBasis.UNCONFIRMED) {
-            missing += "حدد هل المبلغ إجمالي قبل خصم المنصة أم مستحق السائق بعد الخصم"
+            missing += "حدد طبيعة المبلغ: إجمالي قبل خصم المنصة أم مستحق السائق بعد الخصم"
         }
 
         val fuelPrice = profile.fuelPriceEgpPerLiter.validPositive("سعر الوقود جنيه/لتر", missing)
