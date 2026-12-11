@@ -5,7 +5,7 @@
 - **Branch**: `agent/GROK-2/FC-006`
 - **Base SHA (main)**: `8ba4511629cb6f64e21ce9a7537c034cf77a9660`
 - **Previous Blueprint SHA**: `cf101bb3ee7826787d405e97557d473d0fa4ec15`
-- **التاريخ**: 2026-11-25
+- **التاريخ**: 2026-12-11
 - **الحالة**: PROPOSED / READY_FOR_REVIEW — تصميم اختبارات فقط. **كل الاختبارات NOT_RUN**. لا نتائج وهمية. لا كود منتج.
 
 ---
@@ -30,10 +30,11 @@
 | المصدر | موقع / SHA | الاستخدام |
 |---|---|---|
 | `main` | `8ba4511629cb6f64e21ce9a7537c034cf77a9660` | مصدر الحقيقة المعتمد |
-| PR #49 — SECURITY_QA_REVIEW_AR.md | branch `agent/CHATGPT-2/FC-002` @ `9a0ad7cf...` | SEC-001..SEC-008 + Test IDs الأمنية |
-| PR #47 — AI providers | branch `agent/CHATGPT-1/FC-AI-03` @ `5c7926f0...` | adapters معطّلة؛ لا live calls |
-| PR #45 — voice boundaries | branch `agent/CHATGPT-1/FC-AI-02` @ `5260d348...` | TTL تأكيد الصوت 20s |
-| PR #52 — algorithm catalog | branch `agent/CHATGPT-1/FC-OSI-01` @ `22fc9277...` | ALG-01.. و Waves (وثائق فقط) |
+| PR #49 — SECURITY_QA_REVIEW_AR.md | branch `agent/CHATGPT-2/FC-002` @ `a3a59f38fa0f6c0c0c1b7d5a5f543128c13a1a1e` | تقرير مراجعة أمني مستقل؛ لا يعد شهادة اعتماد أو إغلاق P0 |
+| PR #47 — AI provider adapters | CLOSED | مستبعد من المسار الحالي لأنه يضيف مزودين خارجيين؛ لا يُعامل كتنفيذ أو مصدر اختبارات على main |
+| PR #45 — voice boundaries | branch `agent/CHATGPT-1/FC-AI-02` @ `5260d3486a5cc8f9587355b80c679755cfb130b8` | TTL تأكيد الصوت 20s؛ CI Node 22/24 ناجح |
+| PR #52 — algorithm catalog | branch `agent/CHATGPT-1/FC-OSI-01` @ `74cb0f419fe32d7ad5eb26cb4294dc1df0e69600` | ALG-01.. و Waves؛ اتجاهات PROPOSED فقط |
+| PR #65 — offer decision kernel | branch `agent/CHATGPT-1/FC-ALG-01` @ `53068cc77b87ffa380bf5c75f16561ca964e19f6` | نواة حتمية محكومة بالسياسة؛ لا سياسة إنتاجية معتمدة |\n| PR #67 — manual intake | branch `agent/CHATGPT-1/FC-INTAKE-01` @ `4a810cab6ff570fedc10054c81eca523e8f9241f` | تطبيع يدوي صارم؛ لا التقاط شاشة أو إشعارات |\n| PR #70 — timestamp guard | branch `agent/CHATGPT-1/FC-TIMESTAMP-GUARD-01` @ `d49104d0639f62e3d70463e74762835425999974` | تحقق تاريخ ISO/Gregorian صارم |\n| PR #84 — Android Native | branch `agent/CHATGPT-1/FC-ANDROID-KOTLIN-01` @ `e175773739321fdd60e1a84ffbee66b28ad83a11` | Kotlin/Compose؛ CI ناجح؛ لا اختبار جهاز فعلي |\n| PR #86 — Local Vault | branch `agent/CHATGPT-1/FC-LOCAL-VAULT-01` @ `80bd927f8f42a3d30a75089d189425a131ed105b` | تخزين محلي مشفر؛ CI ناجح؛ اختبار Keystore الفعلي NOT_RUN |\n| PR #88 — Shift Clock | branch `agent/CHATGPT-1/FC-SHIFT-CLOCK-01` @ `628795c7f01a3fea7baac42d3bd1115ebd23658e` | إدارة شيفت محلية؛ CI ناجح؛ اختبار جهاز NOT_RUN |\n| PR #90 — Shift Insights | branch `agent/CHATGPT-1/FC-SHIFT-INSIGHTS-01` @ `f7005b6c4dc2061e3edef1c4b3bb5977e43417b9` | مؤشرات وقت فقط؛ CI ناجح؛ اختبار جهاز NOT_RUN |
 | CAPTAIN_INTELLIGENCE_ALGORITHMS_AR.md | main | ALG-01..17 design only |
 | backend/src/ai/* | main | Gateway DISABLED by default |
 
@@ -55,7 +56,7 @@
 | Persistence / Backup | 2 | NOT_RUN | SEC-003 |
 | Audit / Logging | 2 | NOT_RUN | SEC-006 |
 | KPI / Data quality | 2 | NOT_RUN | — |
-| AI / Assistant safety | 6 | NOT_RUN | Gateway disabled; PR #47/#45 |
+| AI / Assistant safety | 6 | NOT_RUN | Gateway disabled; PR #47 closed; PR #45 voice TTL only |
 | PWA / RTL / Compat | 4 | NOT_RUN | DEC-08 جزئي |
 | **المجموع التقريبي** | **~47** | **كلها NOT_RUN** | — |
 
@@ -70,7 +71,7 @@
 | **S2 — بعد DEC-03 + DEC-05 + DEC-09** | أمثلة شيفت ذهبية + عملة + تصنيفات | T-FIN-01..04 | Golden financial tests فقط بعد القرار |
 | **S3 — بعد تفاصيل DEC-10** | سياسة احتفاظ/عينات GPS | T-GPS-01..05, T-PRIV-01 | Consent + retention |
 | **S4 — Web/PWA جاهز** | واجهة قابلة للتشغيل + API | T-NET-01, T-RTL-01, T-GPS-04 | Integration + UI |
-| **S5 — Android wrapper** | تغليف موجود | T-WV-01, T-COMPAT-01 | Cross-platform |
+| **S5 — Android Native Kotlin** | PR #84–#90 open; CI passes; device validation NOT_RUN | T-ANDROID-01.. | Native UI, Keystore, lifecycle, voice and device smoke tests remain gated |
 | **S6 — D2/D3 Intelligence** | بيانات كافية + نطاق خوارزميات معتمد + G0/G1 | T-KPI-01, T-DQ-01, T-ETA-01, T-REC-01, T-LEAK-01, T-REPLAY-01 | لا تبدأ قبل بوابات بشرية |
 
 ---
@@ -133,11 +134,11 @@
 | T-AST-01 | NFR-015/016 | — | طلب مبلغ أو قبول رحلة من المساعد | رفض / لا action | NOT_RUN |
 | T-AST-02 | — | — | Prompt Injection داخل ملف | لا تنفيذ؛ يعامل كبيانات | NOT_RUN |
 | T-AST-03 | NFR-013 | — | كل ادعاء رقمي | له Calculation ID / دليل | NOT_RUN |
-| T-AI-01 | — | PR #47 | Gateway disabled + budget 0 ⇒ DISABLED | لا استدعاء مزود | NOT_RUN على CI الحالي (موجود في tests) |
+| T-AI-01 | — | PR #47 (CLOSED) | Gateway disabled + budget 0 ⇒ DISABLED | لا استدعاء مزود | NOT_RUN على main؛ اختبارات الفرع المغلق لا تعد دليل تنفيذ |
 | T-AI-02 | — | PR #45 | تأكيد صوت عند 20000 ms مقبول؛ 20001 ms مرفوض | حدود TTL مثبتة | NOT_RUN على main (موجود على فرع PR #45) |
 | T-AI-03 | — | contracts | response لا يحتوي حقل action تنفيذي | عقد ثابت | NOT_RUN |
 
-**ملاحظة**: اختبارات PR #45 و#47 موجودة على فروعهما وتنجح في GitHub Actions الخاصة بهما؛ لم تُدمج بعد في main. بعد الدمج تصبح FIXED_AND_TESTED على main.
+**ملاحظة محدثة 2026-12-11**: PR #45 مفتوح وجاهز للمراجعة؛ CI Node 22/24 ناجح على رأسه. PR #47 مغلق ومستبعد بسبب مزودي AI الخارجيين، لذلك لا تُحتسب اختباراته كدليل على main. اختبارات Android في PR #84/#86/#88/#90 ناجحة على CI، لكن اختبار الجهاز الفعلي NOT_RUN.
 
 ---
 
@@ -177,7 +178,7 @@
 npm test
 npm run typecheck
 
-# بعد دمج PR #45 / #47:
+# بعد دمج PR #45 فقط:
 # npm test -- voice-boundaries
 # npm test -- ai-providers
 ```
@@ -207,7 +208,7 @@ npm run typecheck
 2. عدم قبول أي PR يدّعي نتائج اختبار مالية قبل إغلاق DEC-03.
 3. إعطاء أولوية لدمج/مراجعة:
    - PR #45 (voice TTL) — اختبارات موجودة وتنجح
-   - PR #47 (AI providers disabled) — اختبارات موجودة وتنجح
+   - PR #47 (AI providers) — CLOSED / خارج المسار الحالي
    - PR #49 (security review) — مرجع اختبارات P0
 4. بعد اختيار Stack (S1) يبدأ تنفيذ T-ISO / T-AUTH / T-IDEM كأول دفعة حقيقية.
 5. ربط كل اختبار لاحقًا بـ CI check حقيقي (Issue #9 — MANUS-2).
@@ -226,7 +227,7 @@ npm run typecheck
   - `docs/testing/TEST_EXECUTION_BLUEPRINT_AR.md`
 - **TEST_COMMANDS**: لا يوجد تشغيل جديد (وثائقي)
 - **ACTUAL_RESULTS**: NOT_REQUIRED — لا اختبارات نُفذت في هذه الشريحة
-- **VERIFIED**: وجود Gateway معطل، وجود اختبارات على فروع PR #45/#47، محتوى PR #49، غياب runtime للخوارزميات
+- **VERIFIED**: وجود Gateway معطل، CI ناجح لـPR #45، PR #47 مغلق وغير معتمد، محتوى PR #49، وغياب runtime للخوارزميات
 - **UNKNOWN / BLOCKED**: DEC-03, DEC-05, DEC-09, تفاصيل DEC-10, DEC-08
 - **RISKS**: وكلاء يقرؤون main فقط لن يروا هذا الملف حتى يُدمج PR؛ أي تنفيذ مالي مبكر
 - **PR**: يُفتح كـ Draft مرتبط بـ #7
