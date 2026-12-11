@@ -1,5 +1,6 @@
 package com.mosaabai.fleetcommander.core
 
+import com.mosaabai.fleetcommander.notifications.RideProvider
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
@@ -26,15 +27,40 @@ class FleetAppStateMergePolicyTest {
             pauseStartedAtEpochMillis = null,
             lastTransitionAtEpochMillis = 400L,
         )
+        val localOutcome = RideOutcome(
+            id = "00000000-0000-0000-0000-000000000305",
+            shiftId = localShift.id,
+            provider = RideProvider.UBER,
+            completedAtEpochMillis = 150L,
+            driverPayoutEgp = 100.0,
+            actualDistanceKm = 5.0,
+            actualDurationMinutes = 20.0,
+            additionalExpenseEgp = 0.0,
+        )
+        val importedOutcome = RideOutcome(
+            id = "00000000-0000-0000-0000-000000000306",
+            shiftId = importedNew.id,
+            provider = RideProvider.DIDI,
+            completedAtEpochMillis = 350L,
+            driverPayoutEgp = 200.0,
+            actualDistanceKm = 10.0,
+            actualDurationMinutes = 30.0,
+            additionalExpenseEgp = 5.0,
+        )
+        val localWithOutcome = local.copy(rideOutcomes = listOf(localOutcome))
 
         val merged = FleetAppStateMergePolicy.merge(
-            local,
-            FleetAppState(shiftSessions = listOf(importedConflict, importedNew)),
+            localWithOutcome,
+            FleetAppState(
+                shiftSessions = listOf(importedConflict, importedNew),
+                rideOutcomes = listOf(importedOutcome),
+            ),
         )
 
         assertEquals(2, merged.shiftSessions.size)
         assertEquals(localShift, merged.shiftSessions.first())
         assertEquals(importedNew, merged.shiftSessions.last())
+        assertEquals(listOf(localOutcome, importedOutcome), merged.rideOutcomes)
     }
 
     @Test
@@ -63,3 +89,24 @@ class FleetAppStateMergePolicyTest {
         }
     }
 }
+
+
+    @Test
+    fun importedOutcomeForUnknownShiftIsRejected() {
+        val unknownShiftOutcome = RideOutcome(
+            id = "00000000-0000-0000-0000-000000000307",
+            shiftId = "00000000-0000-0000-0000-000000000308",
+            provider = RideProvider.UBER,
+            completedAtEpochMillis = 150L,
+            driverPayoutEgp = 50.0,
+            actualDistanceKm = 2.0,
+            actualDurationMinutes = 5.0,
+            additionalExpenseEgp = 0.0,
+        )
+        assertThrows(IllegalArgumentException::class.java) {
+            FleetAppStateMergePolicy.merge(
+                FleetAppState(shiftSessions = listOf(localShift)),
+                FleetAppState(rideOutcomes = listOf(unknownShiftOutcome)),
+            )
+        }
+    }
