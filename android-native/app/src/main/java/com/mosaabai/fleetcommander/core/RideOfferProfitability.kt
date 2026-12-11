@@ -56,43 +56,54 @@ object RideOfferProfitabilityPolicy {
     ): RideOfferEvaluation {
         val missing = mutableListOf<String>()
 
-        val fare = event.fareAmount.validPositive("أجرة الرحلة")
+        val fare = event.fareAmount.validPositive("أجرة الرحلة", missing)
         if (event.currency != "EGP") missing += "تأكيد أن الأجرة بالجنيه المصري (EGP)"
 
-        val fuelPrice = profile.fuelPriceEgpPerLiter.validPositive("سعر الوقود جنيه/لتر")
-        val efficiency = profile.fuelEfficiencyKmPerLiter.validPositive("كفاءة السيارة كم/لتر")
+        val fuelPrice = profile.fuelPriceEgpPerLiter.validPositive("سعر الوقود جنيه/لتر", missing)
+        val efficiency = profile.fuelEfficiencyKmPerLiter.validPositive("كفاءة السيارة كم/لتر", missing)
         val commission = profile.platformFeePercent.validRange(
             label = "نسبة خصم المنصة 0–100%",
             min = 0.0,
             max = 100.0,
+            missing = missing,
         )
-        val reserve = profile.vehicleReserveEgpPerKm.validNonNegative("احتياطي صيانة/استهلاك جنيه/كم")
+        val reserve = profile.vehicleReserveEgpPerKm.validRange(
+            label = "احتياطي صيانة/استهلاك جنيه/كم",
+            min = 0.0,
+            max = 500.0,
+            missing = missing,
+        )
         val averageSpeed = profile.averageSpeedKmh.validRange(
             label = "متوسط السرعة كم/ساعة",
             min = 1.0,
             max = 120.0,
+            missing = missing,
         )
         val waitBuffer = profile.pickupAndWaitBufferMinutes.validRange(
             label = "زمن الوصول والانتظار بالدقائق",
             min = 0.0,
             max = 240.0,
+            missing = missing,
         )
         val otherCost = profile.otherTripCostEgp.validRange(
             label = "مصروفات الرحلة الإضافية بالجنيه",
             min = 0.0,
             max = 10_000.0,
+            missing = missing,
         )
-        val target = profile.targetNetEgpPerHour.validPositive("هدف صافي الربح جنيه/ساعة")
+        val target = profile.targetNetEgpPerHour.validPositive("هدف صافي الربح جنيه/ساعة", missing)
 
         val pickup = pickupDistanceKm.validRange(
             label = "مسافة الوصول للراكب كم",
             min = 0.0,
             max = 250.0,
+            missing = missing,
         )
         val trip = tripDistanceKm.validRange(
             label = "مسافة الرحلة مع الراكب كم",
             min = 0.01,
             max = 300.0,
+            missing = missing,
         )
 
         val totalDistance = if (pickup != null && trip != null) pickup + trip else null
@@ -154,22 +165,27 @@ object RideOfferProfitabilityPolicy {
         )
     }
 
-    private fun Double?.validPositive(label: String): Double? {
+    private fun Double?.validPositive(label: String, missing: MutableList<String>): Double? {
         val value = this
         if (value == null || !value.isFinite() || value <= 0.0) {
-            return null.also { /* missing is recorded by the caller below */ }
+            missing += label
+            return null
         }
         return value
     }
 
-    private fun Double?.validNonNegative(label: String): Double? {
+    private fun Double?.validRange(
+        label: String,
+        min: Double,
+        max: Double,
+        missing: MutableList<String>,
+    ): Double? {
         val value = this
-        return value?.takeIf { it.isFinite() && it >= 0.0 }
-    }
-
-    private fun Double?.validRange(label: String, min: Double, max: Double): Double? {
-        val value = this
-        return value?.takeIf { it.isFinite() && it >= min && it <= max }
+        if (value == null || !value.isFinite() || value < min || value > max) {
+            missing += label
+            return null
+        }
+        return value
     }
 
     private fun Double.round2(): Double = round(this * 100.0) / 100.0
