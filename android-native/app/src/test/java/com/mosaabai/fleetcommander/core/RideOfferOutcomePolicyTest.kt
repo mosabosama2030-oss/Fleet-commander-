@@ -10,12 +10,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RideOfferOutcomePolicyTest {
-    private val profile = DriverCostProfile(
-        fuelPriceEgpPerLiter = 12.0,
-        fuelEfficiencyKmPerLiter = 10.0,
-        vehicleReserveEgpPerKm = 1.5,
-    )
-
     private fun completedOutcome() = RideOfferOutcome(
         offerId = "offer-123",
         provider = RideProvider.UBER,
@@ -26,13 +20,16 @@ class RideOfferOutcomePolicyTest {
         actualTotalDistanceKm = 20.0,
         actualDurationMinutes = 50.0,
         actualOtherCostsEgp = 10.0,
+        fuelPriceEgpPerLiterSnapshot = 12.0,
+        fuelEfficiencyKmPerLiterSnapshot = 10.0,
+        vehicleReserveEgpPerKmSnapshot = 1.5,
         estimatedNetEgp = 170.0,
         estimatedNetPerHourEgp = 204.0,
     )
 
     @Test
     fun calculatesActualNetAndEstimateVarianceFromDriverPayout() {
-        val result = RideOfferOutcomePolicy.calculate(completedOutcome(), profile)
+        val result = RideOfferOutcomePolicy.calculate(completedOutcome())
 
         assertTrue(result.isCalculated)
         assertEquals(24.0, result.actualFuelCostEgp!!, 0.001)
@@ -55,8 +52,11 @@ class RideOfferOutcomePolicyTest {
     @Test
     fun returnsMissingCostAssumptionsInsteadOfInventingThem() {
         val result = RideOfferOutcomePolicy.calculate(
-            completedOutcome(),
-            DriverCostProfile(),
+            completedOutcome().copy(
+                fuelPriceEgpPerLiterSnapshot = null,
+                fuelEfficiencyKmPerLiterSnapshot = null,
+                vehicleReserveEgpPerKmSnapshot = null,
+            ),
         )
 
         assertFalse(result.isCalculated)
@@ -64,6 +64,22 @@ class RideOfferOutcomePolicyTest {
         assertTrue(result.missingInputs.any { it.contains("الوقود") })
         assertTrue(result.missingInputs.any { it.contains("كفاءة") })
         assertTrue(result.missingInputs.any { it.contains("الصيانة") })
+    }
+
+    @Test
+    fun historicalOutcomeUsesCostAssumptionsSavedWithThatRecord() {
+        val oldCostSnapshot = completedOutcome()
+        val newerCostSnapshot = completedOutcome().copy(
+            fuelPriceEgpPerLiterSnapshot = 20.0,
+            fuelEfficiencyKmPerLiterSnapshot = 5.0,
+            vehicleReserveEgpPerKmSnapshot = 3.0,
+        )
+
+        val oldResult = RideOfferOutcomePolicy.calculate(oldCostSnapshot)
+        val newResult = RideOfferOutcomePolicy.calculate(newerCostSnapshot)
+
+        assertEquals(186.0, oldResult.actualOperatingNetEgp!!, 0.001)
+        assertEquals(110.0, newResult.actualOperatingNetEgp!!, 0.001)
     }
 
     @Test
@@ -76,7 +92,7 @@ class RideOfferOutcomePolicyTest {
             actualOtherCostsEgp = null,
         )
 
-        val result = RideOfferOutcomePolicy.calculate(skipped, profile)
+        val result = RideOfferOutcomePolicy.calculate(skipped)
         assertFalse(result.isCalculated)
         assertNull(result.actualOperatingNetEgp)
         assertTrue(result.missingInputs.isEmpty())
