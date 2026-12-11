@@ -1,6 +1,7 @@
 package com.mosaabai.fleetcommander.core
 
 import com.mosaabai.fleetcommander.notifications.RideOfferEvent
+import com.mosaabai.fleetcommander.notifications.RideProvider
 import kotlin.math.round
 
 /**
@@ -10,10 +11,11 @@ import kotlin.math.round
 data class DriverCostProfile(
     val fuelPriceEgpPerLiter: Double? = null,
     val fuelEfficiencyKmPerLiter: Double? = null,
-    val platformFeePercent: Double? = null,
+    val uberPlatformFeePercent: Double? = null,
+    val didiPlatformFeePercent: Double? = null,
     val vehicleReserveEgpPerKm: Double? = null,
     val averageSpeedKmh: Double? = null,
-    val pickupAndWaitBufferMinutes: Double? = null,
+    val additionalWaitBufferMinutes: Double? = null,
     val otherTripCostEgp: Double? = null,
     val targetNetEgpPerHour: Double? = null,
 )
@@ -35,11 +37,14 @@ data class RideOfferEvaluation(
     val decision: RideOfferDecision,
     val fareAmountBasis: FareAmountBasis = FareAmountBasis.UNCONFIRMED,
     val missingInputs: List<String> = emptyList(),
-    val grossFareEgp: Double? = null,
+    val fareAmountEgp: Double? = null,
+    val pickupDistanceKm: Double? = null,
+    val tripDistanceKm: Double? = null,
     val platformFeeEgp: Double? = null,
     val fuelCostEgp: Double? = null,
     val vehicleReserveEgp: Double? = null,
     val otherTripCostEgp: Double? = null,
+    val totalOperatingCostEgp: Double? = null,
     val totalDistanceKm: Double? = null,
     val repositionDistanceKm: Double? = null,
     val estimatedDurationMinutes: Double? = null,
@@ -76,12 +81,20 @@ object RideOfferProfitabilityPolicy {
         val efficiency = profile.fuelEfficiencyKmPerLiter.validPositive("كفاءة السيارة كم/لتر", missing)
         val commission = when (fareAmountBasis) {
             FareAmountBasis.UNCONFIRMED -> null
-            FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE -> profile.platformFeePercent.validRange(
-                label = "نسبة خصم المنصة 0–100%",
-                min = 0.0,
-                max = 100.0,
-                missing = missing,
-            )
+            FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE -> when (event.provider) {
+                RideProvider.UBER -> profile.uberPlatformFeePercent.validRange(
+                    label = "نسبة خصم Uber 0–100%",
+                    min = 0.0,
+                    max = 100.0,
+                    missing = missing,
+                )
+                RideProvider.DIDI -> profile.didiPlatformFeePercent.validRange(
+                    label = "نسبة خصم DiDi 0–100%",
+                    min = 0.0,
+                    max = 100.0,
+                    missing = missing,
+                )
+            }
             FareAmountBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE -> 0.0
         }
         val reserve = profile.vehicleReserveEgpPerKm.validRange(
@@ -96,8 +109,8 @@ object RideOfferProfitabilityPolicy {
             max = 120.0,
             missing = missing,
         )
-        val waitBuffer = profile.pickupAndWaitBufferMinutes.validRange(
-            label = "زمن الوصول والانتظار بالدقائق",
+        val waitBuffer = profile.additionalWaitBufferMinutes.validRange(
+            label = "الانتظار/التوقف الإضافي بالدقائق",
             min = 0.0,
             max = 240.0,
             missing = missing,
@@ -181,11 +194,14 @@ object RideOfferProfitabilityPolicy {
         return RideOfferEvaluation(
             decision = decision,
             fareAmountBasis = fareAmountBasis,
-            grossFareEgp = fare.round2(),
+            fareAmountEgp = fare.round2(),
+            pickupDistanceKm = pickup.round2(),
+            tripDistanceKm = trip.round2(),
             platformFeeEgp = platformFeeCost.round2(),
             fuelCostEgp = fuelCost.round2(),
             vehicleReserveEgp = reserveCost.round2(),
             otherTripCostEgp = otherCost.round2(),
+            totalOperatingCostEgp = (platformFeeCost + fuelCost + reserveCost + otherCost).round2(),
             totalDistanceKm = totalDistance.round2(),
             repositionDistanceKm = reposition.round2(),
             estimatedDurationMinutes = durationMinutes.round2(),
