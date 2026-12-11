@@ -59,7 +59,6 @@ fun ShiftEarningsPanel(
     var expenses by remember { mutableStateOf("0") }
     var saving by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
-    var saveToken by remember { mutableStateOf(0) }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -88,14 +87,14 @@ fun ShiftEarningsPanel(
             )
 
             if (summary != null) {
-                MetricRow("الرحلات المسجلة", summary.rideCount.toString())
-                MetricRow("مستحق السائق بعد خصم المنصة", money(summary.driverPayoutTotalEgp) + " ج")
-                MetricRow("المصاريف الإضافية المدخلة", money(summary.additionalExpensesTotalEgp) + " ج")
-                MetricRow("الرصيد قبل الوقود والصيانة", money(summary.balanceBeforeFuelAndWearEgp) + " ج")
-                MetricRow("المسافة الفعلية المسجلة", number(summary.actualDistanceTotalKm) + " كم")
-                MetricRow("وقت الرحلات المسجل", number(summary.actualTripDurationTotalMinutes) + " دقيقة")
+                EarningsMetric("الرحلات المسجلة", summary.rideCount.toString())
+                EarningsMetric("مستحق السائق بعد خصم المنصة", money(summary.driverPayoutTotalEgp) + " ج")
+                EarningsMetric("المصاريف الإضافية المدخلة", money(summary.additionalExpensesTotalEgp) + " ج")
+                EarningsMetric("الرصيد قبل الوقود والصيانة", money(summary.balanceBeforeFuelAndWearEgp) + " ج")
+                EarningsMetric("المسافة الفعلية المسجلة", number(summary.actualDistanceTotalKm) + " كم")
+                EarningsMetric("وقت الرحلات المسجل", number(summary.actualTripDurationTotalMinutes) + " دقيقة")
                 summary.payoutPerActiveShiftHourEgp?.let {
-                    MetricRow("المستحق لكل ساعة شيفت فعلية", money(it) + " ج/ساعة")
+                    EarningsMetric("المستحق لكل ساعة شيفت فعلية", money(it) + " ج/ساعة")
                 }
             } else {
                 Text("لا توجد نتائج رحلات مسجلة لهذا الشيفت بعد.", color = Color(0xFFB7C8D1), fontSize = 10.sp)
@@ -121,7 +120,6 @@ fun ShiftEarningsPanel(
                     duration = ""
                     expenses = "0"
                     error = null
-                    saveToken++
                     dialogVisible = true
                 },
                 enabled = enabled && activeShift != null &&
@@ -238,3 +236,15 @@ private fun OutcomeField(
 
 private fun money(value: Double): String = String.format(Locale.US, "%.2f", value)
 private fun number(value: Double): String = String.format(Locale.US, "%.1f", value)
+
+
+@Composable
+private fun EarningsMetric(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(label, color = Color(0xFFB7C8D1), fontSize = 10.sp)
+        Text(value, color = Color(0xFFEAF4F7), fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+    }
+}
