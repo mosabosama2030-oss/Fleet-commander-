@@ -307,6 +307,14 @@ private fun RideOfferProfitabilityPanel(
             Modifier.fillMaxWidth(),
         ) { repositionDistance = it }
         EvaluationSummary(evaluation)
+        RideOfferOutcomePanel(
+            event = event,
+            profile = profile,
+            evaluation = evaluation,
+            outcomeStore = outcomeStore,
+            savedOutcome = savedOutcome,
+            onOutcomeSaved = onOutcomeSaved,
+        )
         Text(
             "تقدير وليس قرار قبول: اخترت أنت أساس الأجرة، ويشمل حساب المسافة التحرك الفارغ الذي أدخلته. يفترض متوسط السرعة ووقت الانتظار المدخلين، ولا يعرف الزحام أو الإلغاءات أو أي مصروف لم تُدخله. راجع تفاصيل العرض والقرار النهائي لك.",
             color = Color(0xFF9CB0BC),
@@ -373,6 +381,247 @@ private fun RideOfferProfitabilityPanel(
         )
     }
 
+}
+
+@Composable
+private fun RideOfferOutcomePanel(
+    event: RideOfferEvent,
+    profile: DriverCostProfile,
+    evaluation: RideOfferEvaluation,
+    outcomeStore: RideOfferOutcomeStore,
+    savedOutcome: RideOfferOutcome?,
+    onOutcomeSaved: (RideOfferOutcome) -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    var showCompletedDialog by remember(event.id, savedOutcome?.recordedAtEpochMillis) {
+        mutableStateOf(false)
+    }
+    var payoutText by remember(event.id, savedOutcome?.recordedAtEpochMillis) {
+        mutableStateOf(savedOutcome?.actualDriverPayoutEgp?.toString().orEmpty())
+    }
+    var distanceText by remember(event.id, savedOutcome?.recordedAtEpochMillis) {
+        mutableStateOf(savedOutcome?.actualTotalDistanceKm?.toString().orEmpty())
+    }
+    var durationText by remember(event.id, savedOutcome?.recordedAtEpochMillis) {
+        mutableStateOf(savedOutcome?.actualDurationMinutes?.toString().orEmpty())
+    }
+    var otherCostsText by remember(event.id, savedOutcome?.recordedAtEpochMillis) {
+        mutableStateOf(savedOutcome?.actualOtherCostsEgp?.toString().orEmpty())
+    }
+    var statusMessage by remember(event.id, savedOutcome?.recordedAtEpochMillis) {
+        mutableStateOf("")
+    }
+
+    val actualEvaluation = remember(savedOutcome, profile) {
+        savedOutcome?.let { RideOfferOutcomePolicy.calculate(it, profile) }
+    }
+
+    fun saveStatus(status: RideOfferOutcomeStatus) {
+        val outcome = RideOfferOutcome(
+            offerId = event.id,
+            provider = event.provider,
+            offerReceivedAtEpochMillis = event.receivedAtEpochMillis,
+            status = status,
+            recordedAtEpochMillis = System.currentTimeMillis(),
+            estimatedNetEgp = evaluation.estimatedNetEgp.takeIf { evaluation.isCalculated },
+            estimatedNetPerHourEgp = evaluation.estimatedNetPerHourEgp.takeIf { evaluation.isCalculated },
+        )
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { outcomeStore.save(outcome) } }
+                .onSuccess {
+                    onOutcomeSaved(outcome)
+                    statusMessage = "تم حفظ النتيجة محليًا بصورة مشفرة."
+                }
+                .onFailure { statusMessage = "تعذر حفظ النتيجة. راجع البيانات ثم حاول مرة أخرى." }
+        }
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(
+            "ماذا حدث لهذا العرض؟",
+            color = Color(0xFFEAF4F7),
+            fontWeight = FontWeight.Bold,
+            fontSize = 10.sp,
+        )
+        savedOutcome?.let { outcome ->
+            Text(
+                "النتيجة المسجلة: " + outcome.status.toArabicLabel(),
+                color = Color(0xFF42E6D0),
+                fontSize = 9.sp,
+            )
+            if (outcome.status == RideOfferOutcomeStatus.COMPLETED) {
+                if (actualEvaluation?.isCalculated == true) {
+                    Text(
+                        "صافي التشغيل المحسوب: " + money(actualEvaluation.actualOperatingNetEgp) +
+                            " ج · " + money(actualEvaluation.actualNetPerHourEgp) + " ج/ساعة",
+                        color = Color(0xFFEAF4F7),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    actualEvaluation.netVarianceEgp?.let { variance ->
+                        Text(
+                            "الفارق عن صافي التقدير: " +
+                                (if (variance > 0.0) "+" else "") + money(variance) + " ج",
+                            color = if (variance >= 0.0) Color(0xFF8FE6C0) else Color(0xFFFFC078),
+                            fontSize = 9.sp,
+                        )
+                    }
+                    actualEvaluation.hourlyVarianceEgp?.let { variance ->
+                        Text(
+                            "الفارق عن التقدير الساعي: " +
+                                (if (variance > 0.0) "+" else "") + money(variance) + " ج/ساعة",
+                            color = if (variance >= 0.0) Color(0xFF8FE6C0) else Color(0xFFFFC078),
+                            fontSize = 9.sp,
+                        )
+                    }
+                } else {
+                    Text(
+                        "لا يمكن حساب صافي التشغيل بعد. المطلوب: " +
+                            (actualEvaluation?.missingInputs?.joinToString("، ") ?: "مدخلات التكلفة"),
+                        color = Color(0xFFFFD38A),
+                        fontSize = 9.sp,
+                        lineHeight = 13.sp,
+                    )
+                }
+            }
+        } ?: Text(
+            "سجّل النتيجة بعد اتخاذ قرارك داخل تطبيق السائق. لا ينفذ هذا السجل أي قبول أو تخطٍ.",
+            color = Color(0xFFB7C8D1),
+            fontSize = 9.sp,
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            Button(
+                onClick = { showCompletedDialog = true },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("تمت الرحلة", fontSize = 8.sp)
+            }
+            TextButton(
+                onClick = { saveStatus(RideOfferOutcomeStatus.SKIPPED) },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("تخطيته", fontSize = 8.sp)
+            }
+            TextButton(
+                onClick = { saveStatus(RideOfferOutcomeStatus.CANCELLED) },
+                modifier = Modifier.weight(1f),
+            ) {
+                Text("أُلغي", fontSize = 8.sp)
+            }
+        }
+        if (statusMessage.isNotBlank()) {
+            Text(statusMessage, color = Color(0xFF9CB0BC), fontSize = 8.sp)
+        }
+        Text(
+            "النتيجة التشغيلية تُحسب من مستحق السائق بعد خصم المنصة مطروحًا منه الوقود واحتياطي السيارة والمصاريف الفعلية، باستخدام افتراضات التكلفة المحلية.",
+            color = Color(0xFF8197A3),
+            fontSize = 8.sp,
+            lineHeight = 12.sp,
+        )
+    }
+
+    if (showCompletedDialog) {
+        AlertDialog(
+            onDismissRequest = { showCompletedDialog = false },
+            title = { Text("تسجيل الرحلة المكتملة") },
+            text = {
+                Column(
+                    modifier = Modifier.fillMaxWidth()
+                        .heightIn(max = 420.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(7.dp),
+                ) {
+                    Text(
+                        "اكتب الأرقام الفعلية بعد انتهاء الرحلة. مبلغ السائق هنا بعد خصم المنصة؛ لن نخصم العمولة مرة أخرى. أدخل صفرًا صراحةً للمصاريف الإضافية إذا لم توجد.",
+                        color = Color(0xFFB7C8D1),
+                        fontSize = 10.sp,
+                        lineHeight = 15.sp,
+                    )
+                    DecimalField(
+                        "المبلغ الذي وصلك بعد خصم المنصة — جنيه",
+                        payoutText,
+                        Modifier.fillMaxWidth(),
+                    ) { payoutText = it }
+                    DecimalField(
+                        "إجمالي المسافة الفعلية — كم",
+                        distanceText,
+                        Modifier.fillMaxWidth(),
+                    ) { distanceText = it }
+                    DecimalField(
+                        "المدة من قبول الرحلة حتى انتهائها — دقيقة",
+                        durationText,
+                        Modifier.fillMaxWidth(),
+                    ) { durationText = it }
+                    DecimalField(
+                        "مصاريف أخرى فعلية — جنيه",
+                        otherCostsText,
+                        Modifier.fillMaxWidth(),
+                    ) { otherCostsText = it }
+                    Text(
+                        "تتضمن المسافة الفعلية طريق الوصول للراكب والرحلة وأي تحرك فارغ تريد احتسابه. وتتضمن المدة الانتظار والزحام الفعليين.",
+                        color = Color(0xFFFFD38A),
+                        fontSize = 9.sp,
+                        lineHeight = 14.sp,
+                    )
+                    if (statusMessage.isNotBlank()) {
+                        Text(statusMessage, color = Color(0xFFFFC078), fontSize = 9.sp)
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        val outcome = RideOfferOutcome(
+                            offerId = event.id,
+                            provider = event.provider,
+                            offerReceivedAtEpochMillis = event.receivedAtEpochMillis,
+                            status = RideOfferOutcomeStatus.COMPLETED,
+                            recordedAtEpochMillis = System.currentTimeMillis(),
+                            actualDriverPayoutEgp = parseDecimalInput(payoutText),
+                            actualTotalDistanceKm = parseDecimalInput(distanceText),
+                            actualDurationMinutes = parseDecimalInput(durationText),
+                            actualOtherCostsEgp = parseDecimalInput(otherCostsText),
+                            estimatedNetEgp = evaluation.estimatedNetEgp.takeIf { evaluation.isCalculated },
+                            estimatedNetPerHourEgp = evaluation.estimatedNetPerHourEgp.takeIf { evaluation.isCalculated },
+                        )
+                        val validation = runCatching { RideOfferOutcomePolicy.validate(outcome) }
+                        if (validation.isFailure) {
+                            statusMessage = "أكمل الأرقام الأربعة بقيم صحيحة؛ استخدم صفرًا صراحةً للمصاريف غير الموجودة."
+                        } else {
+                            scope.launch {
+                                runCatching { withContext(Dispatchers.IO) { outcomeStore.save(outcome) } }
+                                    .onSuccess {
+                                        onOutcomeSaved(outcome)
+                                        statusMessage = "تم تسجيل الرحلة وحفظها مشفرة محليًا."
+                                        showCompletedDialog = false
+                                    }
+                                    .onFailure {
+                                        statusMessage = "تعذر حفظ الرحلة؛ لم يتغير السجل المحفوظ."
+                                    }
+                            }
+                        }
+                    },
+                ) {
+                    Text("حفظ النتيجة")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCompletedDialog = false }) {
+                    Text("إلغاء")
+                }
+            },
+        )
+    }
+}
+
+private fun RideOfferOutcomeStatus.toArabicLabel(): String = when (this) {
+    RideOfferOutcomeStatus.COMPLETED -> "اكتملت الرحلة"
+    RideOfferOutcomeStatus.SKIPPED -> "تم تخطي العرض"
+    RideOfferOutcomeStatus.CANCELLED -> "أُلغي الطلب"
+    RideOfferOutcomeStatus.EXPIRED -> "انتهت صلاحية العرض"
 }
 
 @Composable
