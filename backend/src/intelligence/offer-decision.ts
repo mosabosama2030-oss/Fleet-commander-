@@ -1,5 +1,6 @@
 import { PLATFORMS } from '../domain/types.ts';
 import type { Platform } from '../domain/types.ts';
+import { isValidIsoTimestamp } from './iso-timestamp.ts';
 
 export type OfferDecision = 'accept' | 'skip' | 'wait';
 export type OfferSource = 'manual' | 'notification' | 'screen';
@@ -123,14 +124,7 @@ function isNonNegativeSafeInteger(value: unknown): value is number {
   return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
 }
 
-function isValidIsoDate(value: unknown): value is string {
-  return (
-    typeof value === 'string' &&
-    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value) &&
-    Number.isFinite(Date.parse(value))
-  );
-}
-
+const isValidIsoDate = isValidIsoTimestamp;
 function isConfidence(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
 }
