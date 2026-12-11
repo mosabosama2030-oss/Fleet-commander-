@@ -65,6 +65,7 @@ import com.mosaabai.fleetcommander.core.VoiceState
 import com.mosaabai.fleetcommander.data.DriverCostProfileStore
 import com.mosaabai.fleetcommander.data.LocalConversationRepository
 import com.mosaabai.fleetcommander.data.ProviderCredentialsVault
+import com.mosaabai.fleetcommander.notifications.RideOfferEventBus
 import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
 import com.mosaabai.fleetcommander.voice.OnDeviceVoiceController
 import kotlinx.coroutines.Dispatchers
@@ -359,6 +360,7 @@ fun FleetCommanderApp() {
                                         ProviderCredentialsVault(context.applicationContext).clear()
                                         repository.clear()
                                     }
+                                    RideOfferEventBus.clearReplayCache()
                                     activeLlmConfiguration = null
                                     llmConfigurationReady = false
                                     providerSettingsResetToken++
