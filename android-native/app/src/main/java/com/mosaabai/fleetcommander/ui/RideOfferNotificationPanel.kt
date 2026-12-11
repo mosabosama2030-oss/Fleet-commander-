@@ -308,10 +308,10 @@ private fun RideOfferProfitabilityPanel(
                         lineHeight = 15.sp,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        DecimalField("الوقود جنيه/لتر", profile.fuelPriceEgpPerLiter, Modifier.weight(1f)) {
+                        DecimalField("الوقود جنيه/لتر", profile.fuelPriceEgpPerLiter, Modifier.weight(1f), resetKey = resetToken) {
                             updateProfile(profileStore, profile.copy(fuelPriceEgpPerLiter = it)) { profile = it }
                         }
-                        DecimalField("كم لكل لتر", profile.fuelEfficiencyKmPerLiter, Modifier.weight(1f)) {
+                        DecimalField("كم لكل لتر", profile.fuelEfficiencyKmPerLiter, Modifier.weight(1f), resetKey = resetToken) {
                             updateProfile(profileStore, profile.copy(fuelEfficiencyKmPerLiter = it)) { profile = it }
                         }
                     }
