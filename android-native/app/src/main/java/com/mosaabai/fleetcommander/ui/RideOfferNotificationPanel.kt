@@ -38,11 +38,15 @@ import androidx.compose.ui.unit.sp
 import com.mosaabai.fleetcommander.core.DriverCostProfile
 import com.mosaabai.fleetcommander.core.FareAmountBasis
 import com.mosaabai.fleetcommander.core.RideOfferDecision
+import com.mosaabai.fleetcommander.core.RideOfferOutcomePolicy
 import com.mosaabai.fleetcommander.core.RideOfferEvaluation
 import com.mosaabai.fleetcommander.core.RideOfferProfitabilityPolicy
 import com.mosaabai.fleetcommander.data.DriverCostProfileStore
+import com.mosaabai.fleetcommander.data.RideOfferOutcomeStore
 import com.mosaabai.fleetcommander.notifications.RideDistanceMeaning
 import com.mosaabai.fleetcommander.notifications.RideOfferEvent
+import com.mosaabai.fleetcommander.notifications.RideOfferOutcome
+import com.mosaabai.fleetcommander.notifications.RideOfferOutcomeStatus
 import com.mosaabai.fleetcommander.notifications.RideOfferEventBus
 import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
 import com.mosaabai.fleetcommander.notifications.RideOfferNotificationListenerService
@@ -57,14 +61,19 @@ fun RideOfferNotificationPanel(resetToken: Int = 0) {
     val scope = rememberCoroutineScope()
     val store = remember(context) { RideOfferInboxStore(context.applicationContext) }
     val costProfileStore = remember(context) { DriverCostProfileStore(context.applicationContext) }
+    val outcomeStore = remember(context) { RideOfferOutcomeStore(context.applicationContext) }
     var accessEnabled by remember { mutableStateOf(hasNotificationAccess(context)) }
     var events by remember { mutableStateOf<List<RideOfferEvent>>(emptyList()) }
+    var outcomes by remember { mutableStateOf<List<RideOfferOutcome>>(emptyList()) }
     var status by remember { mutableStateOf("القراءة محلية ومحدودة بإشعارات تطبيقي السائق فقط.") }
 
-    LaunchedEffect(store, resetToken) {
+    LaunchedEffect(store, outcomeStore, resetToken) {
         runCatching { withContext(Dispatchers.IO) { store.load() } }
-            .onSuccess { events = it }
+            .onSuccess { events = it.sortedByDescending(RideOfferEvent::receivedAtEpochMillis).take(5) }
             .onFailure { status = "تعذر فتح سجل عروض الرحلات المشفر." }
+        runCatching { withContext(Dispatchers.IO) { outcomeStore.load() } }
+            .onSuccess { outcomes = it }
+            .onFailure { status = "تعذر فتح سجل النتائج الفعلية المشفر." }
         RideOfferEventBus.events.collect { event ->
             events = (listOf(event) + events.filterNot { it.id == event.id })
                 .sortedByDescending { it.receivedAtEpochMillis }
@@ -122,6 +131,9 @@ fun RideOfferNotificationPanel(resetToken: Int = 0) {
                             runCatching { withContext(Dispatchers.IO) { store.load() } }
                                 .onSuccess {
                                     events = it.sortedByDescending(RideOfferEvent::receivedAtEpochMillis).take(5)
+                                    outcomes = runCatching {
+                                        withContext(Dispatchers.IO) { outcomeStore.load() }
+                                    }.getOrElse { outcomes }
                                     status = if (accessEnabled) {
                                         "تم تحديث الحالة وسجل العروض."
                                     } else {
@@ -137,7 +149,18 @@ fun RideOfferNotificationPanel(resetToken: Int = 0) {
             }
             events.firstOrNull()?.let { event ->
                 LatestOffer(event)
-                RideOfferProfitabilityPanel(event, costProfileStore, resetToken)
+                RideOfferProfitabilityPanel(
+                    event = event,
+                    profileStore = costProfileStore,
+                    resetToken = resetToken,
+                    outcomeStore = outcomeStore,
+                    savedOutcome = outcomes.firstOrNull { it.offerId == event.id },
+                    onOutcomeSaved = { saved ->
+                        outcomes = (outcomes.filterNot { it.offerId == saved.offerId } + saved)
+                            .sortedByDescending(RideOfferOutcome::recordedAtEpochMillis)
+                            .take(200)
+                    },
+                )
             } ?: Text("لم تُرصد عروض بعد.", color = Color(0xFF9CB0BC), fontSize = 10.sp)
             Text(status, color = Color(0xFF9CB0BC), fontSize = 9.sp, lineHeight = 13.sp)
         }
@@ -184,6 +207,9 @@ private fun RideOfferProfitabilityPanel(
     event: RideOfferEvent,
     profileStore: DriverCostProfileStore,
     resetToken: Int,
+    outcomeStore: RideOfferOutcomeStore,
+    savedOutcome: RideOfferOutcome?,
+    onOutcomeSaved: (RideOfferOutcome) -> Unit,
 ) {
     var profile by remember(profileStore, resetToken) { mutableStateOf(profileStore.load()) }
     var showProfileDialog by remember(event.id, resetToken) { mutableStateOf(false) }
