@@ -41,3 +41,6 @@ export { evaluateOffer } from './intelligence/offer-decision.ts';
 export type { ApprovedOfferPolicy, FareBasis, OfferConfidence, OfferDecision, OfferDecisionMetrics, OfferDecisionReason, OfferDecisionResult, OfferObservation, OfferSource } from './intelligence/offer-decision.ts';
 export { buildAdvisorGuidance } from './intelligence/advisor-guidance.ts';
 export type { AdvisorGuidanceInput, AdvisorGuidanceResult, AdvisorGuidanceCard, AdvisorEvidence, AdvisorShiftState, AdvisorDriverState, AdvisorSelfReportedFatigue } from './intelligence/advisor-guidance.ts';
+
+export { buildAdvisorBriefing } from './intelligence/advisor-briefing.ts';
+export type { AdvisorBriefingResult, AdvisorBriefingStatus } from './intelligence/advisor-briefing.ts';
