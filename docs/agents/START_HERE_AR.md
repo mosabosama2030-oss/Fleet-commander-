@@ -7,7 +7,7 @@ https://github.com/mosabosama2030-oss/Fleet-commander-
 
 - `main` هو مصدر التعليمات الأساسية المعتمدة في المستودع.
 - **PR #12 مدمج بالفعل**؛ لذلك ملفات `AGENTS.md` و`CLAUDE.md` و`GROK.md` و`MANUS.md` ودليل التشغيل الأساسي موجودة في `main`. لا تستخدم فرع `chore/multi-agent-operating-system` كمدخل حالي.
-- تحديث مصفوفة الصلاحيات لجميع الأدوار موجود في [PR #60](https://github.com/mosabosama2030-oss/Fleet-commander-/pull/60)، وهو **OPEN / DRAFT** على الفرع [docs/agent-read-monitor-access](https://github.com/mosabosama2030-oss/Fleet-commander-/tree/docs/agent-read-monitor-access). راجع `docs/agents/AGENT_READ_MONITOR_ACCESS_AR.md` هناك.
+- تحديث مصفوفة الصلاحيات لجميع الأدوار موجود في [PR #60](https://github.com/mosabosama2030-oss/Fleet-commander-/pull/60)، وهو **OPEN / READY FOR REVIEW** على الفرع [docs/agent-read-monitor-access](https://github.com/mosabosama2030-oss/Fleet-commander-/tree/docs/agent-read-monitor-access). راجع `docs/agents/AGENT_READ_MONITOR_ACCESS_AR.md` هناك.
 - **حتى مراجعة PR #60 واعتماده ودمجه من MOSAAB، تظل المصفوفة تحديثًا مقترحًا ولا تُعامل على أنها سياسة مدمجة في `main` أو دليل على تفعيل ACL فعلية.**
 
 
