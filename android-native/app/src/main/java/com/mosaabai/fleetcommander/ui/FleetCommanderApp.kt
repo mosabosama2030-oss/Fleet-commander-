@@ -176,6 +176,7 @@ fun FleetCommanderApp() {
                 }
 
                 var response = ""
+                var providerResponseSucceeded = true
                 try {
                     response = withContext(Dispatchers.IO) {
                         if (selectedLlm == null) {
@@ -193,8 +194,10 @@ fun FleetCommanderApp() {
                         }
                     }.take(20_000)
                 } catch (error: ProviderApiException) {
+                    providerResponseSucceeded = false
                     response = error.message ?: "تعذر الوصول إلى مزود الذكاء. لم يتم تنفيذ أي إجراء."
                 } catch (_: Exception) {
+                    providerResponseSucceeded = false
                     response = "تعذر إكمال طلب الذكاء. تحقق من الاتصال وإعدادات النموذج؛ لم يتم تنفيذ أي إجراء."
                 }
 
@@ -214,10 +217,8 @@ fun FleetCommanderApp() {
                     lastAssistantReply = response
                     storageStatus = if (selectedLlm == null) {
                         "تم حفظ الرد المحلي على الجهاز."
-                    } else if (response.startsWith("تعذر")) {
-                        "تعذر رد المزود؛ حُفظت رسالتك ورسالة الخطأ محليًا."
                     } else {
-                        "تم استلام رد ${selectedLlm.provider.displayName} وحفظ المحادثة محليًا."
+                        providerResponseStorageStatus(selectedLlm.provider.displayName, providerResponseSucceeded)
                     }
                 } catch (_: Exception) {
                     messages.clear()
