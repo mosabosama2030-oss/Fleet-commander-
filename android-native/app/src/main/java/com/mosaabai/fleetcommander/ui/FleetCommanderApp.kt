@@ -91,6 +91,7 @@ fun FleetCommanderApp() {
     var storageStatus by remember { mutableStateOf("جارٍ فتح الذاكرة المحلية المشفرة…") }
     var activeLlmConfiguration by remember { mutableStateOf<ActiveLlmConfiguration?>(null) }
     var llmConfigurationReady by remember { mutableStateOf(false) }
+    var providerSettingsResetToken by remember { mutableStateOf(0) }
     var settingsVisible by remember { mutableStateOf(false) }
     var voiceInputEnabled by remember { mutableStateOf(true) }
     var voiceOutputEnabled by remember { mutableStateOf(true) }
@@ -290,6 +291,7 @@ fun FleetCommanderApp() {
                     ProviderSettingsPanel(
                         onActiveConfigurationChanged = { activeLlmConfiguration = it },
                         onConfigurationReady = { llmConfigurationReady = true },
+                        credentialsResetToken = providerSettingsResetToken,
                     )
                     Spacer(Modifier.height(8.dp))
                     ShiftClockPanel(
@@ -346,15 +348,21 @@ fun FleetCommanderApp() {
                             storageStatus = "جارٍ حذف كل البيانات المحلية ومفتاح تشفيرها…"
                             scope.launch {
                                 try {
-                                    withContext(Dispatchers.IO) { repository.clear() }
+                                    withContext(Dispatchers.IO) {
+                                        ProviderCredentialsVault(context.applicationContext).clear()
+                                        repository.clear()
+                                    }
+                                    activeLlmConfiguration = null
+                                    llmConfigurationReady = false
+                                    providerSettingsResetToken++
                                     messages.clear()
                                     shiftSessions.clear()
                                     draft = ""
                                     lastAssistantReply = ""
                                     storageReady = true
-                                    storageStatus = "تم حذف المحادثة والشيفتات ومفتاح التشفير. النسخ الخارجية لم تتأثر."
+                                    storageStatus = "تم حذف المحادثة والشيفتات ومفاتيح Groq/Gemini ومفاتيح التشفير المحلية. النسخ الخارجية لم تتأثر."
                                 } catch (_: Exception) {
-                                    storageStatus = "تعذر إكمال حذف البيانات المحلية. راجع مساحة التطبيق قبل المتابعة."
+                                    storageStatus = "تعذر إكمال حذف كل البيانات؛ قد يكون الحذف جزئيًا. راجع مساحة التطبيق والخزنة قبل المتابعة."
                                 } finally {
                                     storageBusy = false
                                 }
