@@ -1,79 +1,84 @@
 # FC-003 — مصفوفة خيارات Backend وقاعدة البيانات والاستضافة
 
-- Issue: #4 — المالك: CLAUDE-1 — الحالة: **PROPOSED** (لا يُعتمد شيء قبل قرار MOSAAB)
-- Base SHA: `08f442e4ba399970712c155eca0c18bf90e883f5` — تاريخ البحث: 2026-11-14
-- النطاق: مقارنة وتوثيق فقط. لا كود، لا اشتراكات، لا أسرار، لا نشر. تنفيذ الاختبارات أدناه = **NOT_RUN**.
+- Issue الأصل: #4؛ قرار Human Director وتدقيق التنفيذ: #54.
+- الحالة: **BLOCKED** — Neon وSnapDeploy كانا اتجاهًا مبدئيًا، لكن التوجيه الأحدث يفرض مصر + ميزانية صفر، والأدلة الرسمية الحالية لا تحقق هذا الشرط.
+- تاريخ التدقيق: 2026-11-30.
+- النطاق: توثيق فقط؛ لا اشتراكات أو أسرار أو نشر.
 
-## 0) السياق المعتمد (VERIFIED — من نص Issue #4 وAGENTS.md)
-Captain فردي؛ Web/PWA أولًا وAndroid لاحقًا كتغليف؛ Online-only؛ بريد وكلمة مرور؛ PostgreSQL مقترحة (PROPOSED) وليست قرارًا. مركبة واحدة، إيراد رحلة برحلة، تصحيح append-only، GPS أثناء الشيفت بموافقة (من وثائق `session/05` التي لم أقرأها هنا؛ **UNKNOWN** حتى تُقارن بـmain في Issue #6).
+## القرار البشري — تاريخي ومقيّد بالتوجيه الأحدث
 
-## 1) خيارات Backend
-| | A — Node.js + TypeScript + Fastify | B — Python + FastAPI | C — BaaS على Postgres (مثل Supabase) + خدمة رفيعة للمحرك المالي |
-|---|---|---|---|
-| الدعم الرسمي | Fastify 5 (صدر 2024-09-17) بدعم Node 20 و22، ونهاية LTS «TBD» (VERIFIED) | FastAPI ما زالت 0.x؛ كسر التوافق وارد في الإصدارات الفرعية ويُنصح بالتثبيت (VERIFIED) | Auth وقاعدة بيانات جاهزة؛ لا مرجع هنا لمدة الدعم |
-| الإصدارات الحالية | Node: v22 وv24 وv26 بحالة LTS وv20 EOL حسب صفحة الإصدارات (VERIFIED)؛ تواريخ EOL غير مقروءة منها (UNKNOWN) | إصدارات Python المدعومة: UNKNOWN (الصفحة لا تذكرها) | — |
-| ملاءمة فريق صغير | لغة واحدة مع PWA (INFERRED) | فصل لغتين؛ مفيد لاحقًا للتحليلات والتوصيات (INFERRED) | أسرع بداية، لكن منطق المال يبقى كودًا مستقلًا |
-| مخاطر | أنظمة ORM/التحقق تحتاج اختيارًا لاحقًا | عدم استقرار 0.x → تثبيت إصدارات صارم | اعتماد على مزود؛ تعقيد صلاحيات الصفوف؛ الحساب المالي يجب أن يبقى خارج LLM وبكود حتمي |
-| الصيانة | منخفضة-متوسطة | منخفضة-متوسطة | منخفضة للبنية، أعلى للتحكم |
+كان قرار 2026-11-30 الأولي هو Neon PostgreSQL + SnapDeploy. ثم سُجل توجيه أحدث في Issue #54: **الاستضافة وقاعدة البيانات داخل مصر، والميزانية التشغيلية صفر**. هذا التوجيه الأحدث يحكم الاختيار؛ لذلك لا تُعامل Neon/SnapDeploy كخيار معتمد للتشغيل أو تخزين بيانات حقيقية.
 
-## 2) قاعدة البيانات
-**PostgreSQL (PROPOSED).** إصدارات مدعومة حاليًا (VERIFIED — postgresql.org): 18 (EOL 2030-11-14)، 17 (2029-11-08)، 16 (2028-11-09)، 15 (2027-11-11)، 14 (**2026-11-12 — انتهى دعمه قبل يومين**). السياسة: 5 سنوات لكل إصدار رئيسي. **التوصية: لا تبدأ على 14.**
+| الطبقة | القرار |
+|---|---|
+| قاعدة البيانات | Neon PostgreSQL كان الاتجاه الأولي؛ **موقوف حاليًا** لأن قائمة المناطق الحالية لا تتضمن مصر |
+| الاستضافة | SnapDeploy كان المرشح الأولي؛ **مرفوض للهدف الجغرافي الحالي** لأن موقعه المعلن AWS US-East |
+| Backend runtime | غير محسوم في قرار البنية؛ Node/Fastify موجود في مسار التطوير وليس جاهزًا للإنتاج |
 
-مطابقة المتطلبات (INFERRED — معرفة عامة بميزات PostgreSQL، لم تُجلب من التوثيق في هذه الجلسة؛ تُثبت بالاختبارات T-FC003-DB1..5):
-- ملكية البيانات: `user_id` في كل جدول + قيود FK.
-- مركبة نشطة واحدة (DEC-01): فهرس فريد جزئي.
-- Idempotency: جدول مفاتيح مع قيد فريد و`INSERT ... ON CONFLICT`.
-- تصحيح append-only (DEC-06): منع UPDATE/DELETE على جدول Correction بصلاحيات أو Trigger.
-- المال: أعداد صحيحة بالقرش (`*_minor`) لا floats (DEC-09 لم يُحسم: UNKNOWN).
+## مقارنة الخيارات الحالية
 
-بدائل: SQLite/ملفات (لا تلائم Web+Android على API واحدة — INFERRED)، قواعد NoSQL (تضعف قيود المعاملات المالية — INFERRED). لم أبحث فيها بالتفصيل.
+| العنصر | VERIFIED | UNKNOWN / بوابة |
+|---|---|---|
+| SnapDeploy runtime | Node 18/20/22 وFastify وVite مدعومة؛ monorepo root directory قابل للتحديد | build وتشغيل مشروعنا لم يُختبرا |
+| Neon | PostgreSQL مُدارة؛ Free وLaunch موصوفتان رسميًا | إنشاء مشروع مستقل وصلاحياته لم تُختبر |
+| GitHub | موصل المستودع يملك admin/push/pull | SnapDeploy OAuth غير متصل وغير مفحوص |
+| Backend في main | backend/package.json يعلن Node >=22.18 | لا start script معلن؛ النواة بلا HTTP/DB |
 
-## 3) الاستضافة (أسعار رسمية بتاريخ 2026-11-14؛ كلها بالدولار ما لم يُذكر، بدون ضرائب)
-| الخيار | ما تقوله الصفحة الرسمية (VERIFIED) | تقدير شهري | UNKNOWN |
-|---|---|---|---|
-| **H1 Render** (Hobby $0 + حوسبة) | Web < 1 CPU/512MB: $7؛ Postgres 256MB: $6 أو 1GB: $19؛ PITR 3 أيام (Hobby)؛ منطقة Frankfurt متاحة (docs/regions) | **$13** (7+6) إلى **$26** (7+19) | سلوك نوم الطبقة المجانية؛ حدود التخزين؛ التزام التقريب |
-| **H2 Supabase** | Pro من $25: DB 8GB، egress 250GB، نسخ يومية 7 أيام؛ Free: 500MB وإيقاف بعد أسبوع خمول وبلا نسخ احتياطية | **$25** + استضافة للخدمة الرفيعة إن وُجدت | مناطق Supabase (الصفحة لا تذكرها) |
-| **H3 Neon** (Postgres فقط) | Launch: $0.106/CU-ساعة، تخزين $0.35/GB-شهر، نوم بعد 5 دقائق (يمكن إيقافه)، استرجاع حتى 7 أيام؛ Frankfurt وLondon متاحتان؛ لا منطقة شرق أوسط | **مثال توضيحي:** 0.25 CU طوال الشهر ≈ $19.08؛ 12 ساعة/يوم ≈ $9.54؛ + 5GB ≈ $1.75 — حجم CU غير مُتحقَّق منه | تكلفة الـbackend (يحتاج استضافة أخرى) |
-| **H4 Hetzner VPS** (ذاتي الإدارة) | CX23 €5.49، CX33 €8.49 شهريًا بدون VAT في ألمانيا/فنلندا (الأسعار منذ 2026-06-15) | **€5.49–8.49** + وقت إدارة (نسخ احتياطي، تحديثات أمان، مراقبة) | حركة البيانات المضمّنة؛ سعر IPv4 |
+## حدود التكلفة
 
-ملاحظة: لا منطقة في مصر/الشرق الأوسط لدى Neon وRender حسب الصفحات (Neon: VERIFIED؛ Render: لا يذكر غير المناطق الخمس).
+- Neon Free: $0؛ 100 CU-hours/project/month؛ 1 GB storage/project؛ 5 GB public transfer/project/month؛ حتى 10 branches؛ compute scale-to-zero بعد 5 دقائق.
+- Neon Launch: $0.106/CU-hour؛ $0.35/GB-month؛ أول 500 GB نقل مشمولة ثم $0.10/GB؛ branch إضافي $1.50/month.
+- SnapDeploy Free: $0؛ 4 containers كحد أقصى؛ Small 512 MB/0.25 vCPU؛ 100 container-hours شهريًا مشتركة؛ 10 deploys/day؛ نوم بعد نحو 15 دقيقة؛ بلا persistent disk أو custom domain أو WebSockets.
+- SnapDeploy Always-On: Small $12/month؛ Medium $25/month؛ Large $45/month.
+- Sprint Pack: $1/24h، غير مسترد؛ لا شراء.
 
-## 4) خطر قانوني مرتبط بالمنطقة (INFERRED — مصدر مكتب محاماة، ليس نصًا رسميًا)
-تذكر قراءة CMS للائحة التنفيذية لقانون حماية البيانات الشخصية المصري 151/2020 أن اللائحة صدرت في 2025-11-01 بقرار 816/2025 وأن مهلة الامتثال تنتهي عمليًا حوالي **2026-11-01 (أي مرّت)**، وأن **نقل البيانات خارج مصر، ومنها السحابة، يتطلب ترخيصًا**. استضافة Frankfurt/London/US قد تُعدّ نقلًا عابرًا للحدود لبيانات الموقع والدخل. **هل ينطبق ذلك على كابتن فردي؟ UNKNOWN — يحتاج رأي قانوني، لا استنتاج هندسي.** هذا قد يحجب اختيار المنطقة؛ سجّلته كقرار مطلوب.
+**VERIFIED:** SnapDeploy يعلن أن حاوياته تعمل في AWS US-East، وأن Free ينام بعد 15 دقيقة ولا يملك persistent disk؛ Always-On يبدأ من $12 شهريًا. Neon يعلن 8 مناطق AWS لا تشمل مصر، وFree يستخدم scale-to-zero. بناءً على ذلك، لا يحقق أي منهما شرط «داخل مصر + صفر تكلفة + توافر مستمر». لا provisioning أو ربط أو نقل بيانات.
+ 
+**UNKNOWN:** البديل الذي يحقق جميع القيود؛ لا يوجد خيار مؤهل مثبت بعد.
 
-## 5) التكامل مع Web/PWA وAndroid والخصوصية
-- API واحدة بعقد OpenAPI (موجود كمسودة على `session/03..05`، لم أقرأه: UNKNOWN). أي تغيير في العقد يحتاج تنسيق CLAUDE-2.
-- الموقع الجغرافي: قيد PWA (يعمل والتطبيق مفتوح فقط) وارد في وثائق الجلسة 05 (لم يُتحقق منه هنا — INFERRED من تقريرها). تغليف Android قد يغيّر خطة الخادم (نقاط إدخال متكررة، احتفاظ، حذف عند السحب).
-- الملفات الخاصة (مرفقات): تخزين كائنات بروابط موقّعة قصيرة العمر؛ لا خيار ثبتُّه (PROPOSED).
-- الاحتفاظ بالموقع وفترة العينة: DEC-10 مفتوحة.
+## ملاحظات الأدلة
 
-## 6) الحد الأدنى القابل للتشغيل (PROPOSED)
-خدمة API واحدة + PostgreSQL واحدة؛ بيئتان (staging/prod)؛ TLS؛ أسرار في مدير أسرار المزود لا في Git؛ نسخ احتياطي يومي مع **اختبار استرجاع**؛ سجلات تدقيق للتصحيحات؛ حدّ معدل للمصادقة؛ بلا طوابير أو كاش في الإصدار الأول.
+- صفحة Neon Plans المحدثة 2026-11-24 وصفحة Free quotas المحدثة 2026-11-03 تعرضان 1 GB؛ نتيجة بحث أقدم عرضت 0.5 GB. نعتمد الصفحات الرسمية الأحدث مؤقتًا مع إعادة التحقق في Console قبل provisioning.
+- نقل البيانات خارج مصر قد يستلزم مراجعة قانونية بموجب قانون 151/2020؛ التطبيق على كابتن فردي UNKNOWN، ولا يقدم هذا المستند رأيًا قانونيًا.
+- SnapDeploy GitHub integration يثبت webhook ويطلق build عند الربط؛ كل push للفرع المتصل قد يطلق deploy. يجب عدم ربط main.
 
-## 7) خطة اختبار لكل اختيار (كلها NOT_RUN — تُنفَّذ بعد G1 فقط)
-| المعرّف | الاختيار | الاختبار | معيار النجاح |
-|---|---|---|---|
-| T-FC003-A1 | Backend A | إعادة إرسال نفس Idempotency-Key على إنشاء رحلة 50 مرة بالتوازي | سجل واحد فقط |
-| T-FC003-A2 | Backend A | عمليات مال بأعداد صحيحة بالقرش على حالات حدّية | لا فروق تقريب |
-| T-FC003-B1 | Backend B | نفس A1 | سجل واحد فقط |
-| T-FC003-B2 | Backend B | تثبيت الإصدارات ثم ترقية فرعية تجريبية | الاختبارات تكشف أي كسر |
-| T-FC003-C1 | Backend C | فحص صلاحيات الصفوف: كابتن A لا يرى بيانات B | 0 صفوف مسرّبة |
-| T-FC003-C2 | Backend C | استبدال المزود في بيئة تجريبية | تقدير زمن الخروج موثّق |
-| T-FC003-DB1 | PostgreSQL | محاولة مركبة نشطة ثانية | يُرفض بقيد DB |
-| T-FC003-DB2 | PostgreSQL | UPDATE/DELETE على Correction | يُرفض |
-| T-FC003-DB3 | PostgreSQL | استرجاع نسخة احتياطية | بيانات سليمة وزمن موثّق |
-| T-FC003-DB4 | PostgreSQL | ترقية إصدار رئيسي على نسخة تجريبية | خطة ترقية موثّقة |
-| T-FC003-DB5 | PostgreSQL | تصحيح متزامن على نفس الشيفت | معاملة واحدة تفوز، لا تضارب |
-| T-FC003-H1 | الاستضافة | زمن استجابة من القاهرة إلى كل منطقة مرشحة | أرقام فعلية (غير موجودة الآن) |
-| T-FC003-H2 | الاستضافة | محاكاة تعطل الخدمة واستعادتها | زمن التعافي موثّق |
-| T-FC003-H3 | الاستضافة | مراقبة الفاتورة لأسبوع | الفعلي ضمن 20% من التقدير |
+## اختبارات ما قبل التشغيل
 
-## 8) المصادر
-- [Supabase Pricing](https://supabase.com/pricing.md)
-- [Neon Pricing](https://neon.com/pricing) و[Neon Regions](https://neon.com/docs/introduction/regions)
-- [Render Pricing](https://render.com/pricing.md) و[Render Regions](https://render.com/docs/regions)
-- [Hetzner — price adjustment](https://docs.hetzner.com/general/infrastructure-and-availability/price-adjustment/)
-- [PostgreSQL versioning policy](https://www.postgresql.org/support/versioning)
-- [Fastify LTS](https://fastify.dev/docs/latest/Reference/LTS/) و[Node.js releases](https://nodejs.org/en/about/previous-releases)
-- [FastAPI versions](https://fastapi.tiangolo.com/deployment/versions/)
-- [CMS — Egypt PDPL executive regulations](https://cms.law/en/are/legal-updates/egypt-s-pdpl-executive-regulations-issued-one-year-compliance-countdown-begins) (مصدر ثانوي)
+كل الاختبارات أدناه NOT_RUN: صلاحية Neon، بناء backend من مجلد backend، بدء Fastify، health endpoint، اتصال PostgreSQL عبر TLS، pooling، migrations، backup/restore، latency من القاهرة، وفاتورة أسبوع تجريبي.
+
+## مرشحو الاستضافة داخل مصر — بحث أولي (2026-12-01)
+
+هذه أسماء **مرشحين للفحص** فقط؛ لا تعني موافقة أو إثباتًا أن كل بيانات Fleet Commander ستبقى داخل مصر. يلزم عقد/تأكيد مكتوب لموقع كل workload (API وPostgreSQL والنسخ الاحتياطي والسجلات)، ودعم Node 22/Fastify وPostgreSQL، والتكلفة الكاملة، وSLA وBackup/Restore.
+
+| المرشح | الدليل الرسمي المتاح | ما لم يثبت / القرار الحالي |
+|---|---|---|
+| **Telecom Egypt / WE Business** | يعرض Data Center co-location وDedicated Hosting وIaaS وShared Hosting. صفحة IaaS تقول إن المنصة مستضافة في مراكز بيانات معتمدة؛ صفحة Dedicated Hosting تعرض إدارة خوادم وتوافر شبكة 99.9%. صفحة Shared Hosting تعرض Basic Linux بسعر 225 جنيهًا سنويًا و500MB/3GB. | السعر الظاهر يخص Shared Hosting، وليس دليلًا على Node/Fastify أو PostgreSQL أو VPS؛ لا توجد أسعار عامة معروضة لـIaaS/Dedicated. **ليس حل API صالحًا أو مجانيًا مثبتًا.** |
+| **Link Data Center** | صفحة VPS الرسمية تعرض Linux/Windows وroot access، وتذكر أن السعر يبدأ من 329 جنيهًا شهريًا؛ وسجل مراكز البيانات المصري يذكر موقعين في الدقي والقاهرة الجديدة وخدمات Colocation/Virtualization. | سعر VPS المعلن مدفوع، فيخالف ميزانية صفر. موقع البيانات الفعلي للخدمة المختارة، PostgreSQL managed، Backup/Restore وSLA تحتاج تأكيدًا. |
+| **Vodafone Egypt Business Cloud** | صفحة فودافون الرسمية تعرض Public Cloud وPrivate Cloud وColocation Hosting وتذكر مراكز بيانات بموقع ملائم في مصر؛ السجل المصري يذكر مركزين في 6 أكتوبر والقطامية. | لم يظهر سعر عام أو خطة مجانية؛ دعم Node/Fastify وPostgreSQL ومواقع النسخ الاحتياطية وشروط الإقامة تحتاج عرضًا مكتوبًا. |
+| **Etisalat Misr Cloud** | سجل مراكز البيانات المصري يذكر مركزين في الجيزة والقرية الذكية وخدمات Colocation/Virtualization، ويشير إلى بوابة Etisalat Cloud. | البوابة لم تكن قابلة للقراءة في الفحص؛ أسعار IaaS/VPS وNode/PostgreSQL وموقع كل نسخة بيانات **UNKNOWN**. |
+| **Raya Data Center** | سجل مراكز البيانات المصري يذكر مركزين في 6 أكتوبر والقاهرة الجديدة وخدمات Colocation/Virtualization. | الموقع الرسمي لم يستجب للفحص الحالي؛ أسعار VPS/IaaS وNode/PostgreSQL وSLA وBackup **UNKNOWN**. |
+
+### حكم هذه الجولة
+
+- **VERIFIED:** توجد شركات ومراكز بيانات داخل مصر تعرض خدمات استضافة/افتراضية وسحابة.
+- **VERIFIED:** Link VPS يبدأ من 329 جنيهًا شهريًا؛ وهذا لا يوافق الميزانية صفر. WE Shared Basic بسعر 225 جنيهًا سنويًا لكنه لا يثبت قابلية تشغيل API Node أو قاعدة PostgreSQL.
+- **UNKNOWN:** هل يقدم أي من المرشحين المذكورين خطة مجانية مستمرة ومناسبة لتشغيل Fastify وPostgreSQL داخل مصر مع تخزين دائم ونسخ احتياطي واستعادة.
+- **PROPOSED:** ابدأ التحقق التجاري/الفني المكتوب مع WE Business وVodafone وLink Data Center، ثم Etisalat وRaya عند الحاجة؛ لا تنشئ حسابات أو تدفع أو ترسل بيانات حقيقية خلال هذه المرحلة.
+
+### المصادر الأولية
+
+- WE Business — [Data Center & Cloud Services](https://te.eg/en/web/te-business)، [IaaS](https://te.eg/en/web/te-business/virtual-private-servers)، [Dedicated Hosting](https://te.eg/en/web/te-business/dedicated-hosting)، [Shared Hosting والأسعار](https://te.eg/en/web/te-business/shared-hosting).
+- Link Data Center — [VPS Hosting والأسعار](https://business.linkdatacenter.net/en/vps-hosting/)، [Virtual Machines](https://business.linkdatacenter.net/en/virtual-machine/)، [Hybrid Cloud](https://enterprise.linkdatacenter.net/en/hybrid-cloud-hosting/).
+- Vodafone Egypt — [Cloud & Hosting](https://digitalstore.vodafone.com.eg/portal/ar/services/cloud&hosting).
+- [سجل شركات الاستضافة ومراكز البيانات في مصر](https://fra.gov.eg/سجل-شركات-الاستضافة/).
+
+## الحكم وفق التوجيه الأحدث
+
+- SnapDeploy: **غير مطابق** للإقامة داخل مصر (AWS US-East)؛ Free غير دائم، وAlways-On مدفوع.
+- Neon: **غير مطابق** للإقامة داخل مصر وفق قائمة AWS regions الرسمية الحالية؛ Free لا يضمن compute دائمًا.
+- لا يوجد حاليًا مزود مستضيف/قاعدة بيانات معتمد يحقق مصر + صفر تكلفة + persistence + backup/restore + تشغيل الشيفت.
+- لا تُعامل هذه النتيجة على أنها إثبات لعدم وجود أي بديل؛ البحث عن بدائل محلية ما زال **NOT_RUN / UNKNOWN**.
+
+## الحالة
+
+لا مشروع Neon جديد، لا ربط SnapDeploy، لا أسرار، لا deploy، لا شراء. راجع docs/a1/FC_INFRA_COMPATIBILITY_AUDIT_AR.md وIssue #54.

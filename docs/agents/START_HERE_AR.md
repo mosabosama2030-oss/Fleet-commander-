@@ -3,23 +3,22 @@
 ## رابط المستودع
 https://github.com/mosabosama2030-oss/Fleet-commander-
 
-## فرع تعليمات التشغيل قبل دمج PR
-فرع التجهيز الحالي:
-https://github.com/mosabosama2030-oss/Fleet-commander-/tree/chore/multi-agent-operating-system
+## مصدر التعليمات وحالة سياسة الصلاحيات
 
-طلب المراجعة الذي يحمل هذه الملفات: PR #12
-https://github.com/mosabosama2030-oss/Fleet-commander-/pull/12
+- `main` هو مصدر التعليمات الأساسية المعتمدة في المستودع.
+- **PR #12 مدمج بالفعل**؛ لذلك ملفات `AGENTS.md` و`CLAUDE.md` و`GROK.md` و`MANUS.md` ودليل التشغيل الأساسي موجودة في `main`. لا تستخدم فرع `chore/multi-agent-operating-system` كمدخل حالي.
+- تحديث مصفوفة الصلاحيات لجميع الأدوار موجود في [PR #60](https://github.com/mosabosama2030-oss/Fleet-commander-/pull/60)، وهو **OPEN / READY FOR REVIEW** على الفرع [docs/agent-read-monitor-access](https://github.com/mosabosama2030-oss/Fleet-commander-/tree/docs/agent-read-monitor-access). راجع `docs/agents/AGENT_READ_MONITOR_ACCESS_AR.md` هناك.
+- **حتى مراجعة PR #60 واعتماده ودمجه من MOSAAB، تظل المصفوفة تحديثًا مقترحًا ولا تُعامل على أنها سياسة مدمجة في `main` أو دليل على تفعيل ACL فعلية.**
 
-**مهم:** هذه التعليمات موجودة على فرع التجهيز وPR #12، ولم تُدمج بعد في `main`. إذا فتحت الصفحة الافتراضية ولم تجد `AGENTS.md`، انتقل إلى فرع `chore/multi-agent-operating-system` أو افتح PR #12.
 
 ## عند دخولك أول مرة
 1. ثبّت Role ID الذي عيّنه لك MOSAAB: CHATGPT-1 أو CHATGPT-2 أو CLAUDE-1 أو CLAUDE-2 أو GROK-1 أو GROK-2 أو MANUS-1 أو MANUS-2 أو META-DESIGN. لا تختر دورًا من تلقاء نفسك.
-2. اقرأ `AGENTS.md` ثم ملف مزودك: `CLAUDE.md` أو `GROK.md` أو `MANUS.md`. حسابات ChatGPT/Codex تتبع `AGENTS.md`.
+2. اقرأ `AGENTS.md` وسياسة `docs/agents/AGENT_READ_MONITOR_ACCESS_AR.md` ثم ملف مزودك: `CLAUDE.md` أو `GROK.md` أو `MANUS.md`. حسابات ChatGPT/Codex تتبع `AGENTS.md`.
 3. اقرأ `docs/agents/TEAM_OPERATING_MODEL_AR.md` و`docs/agents/AGENT_TASK_INDEX_AR.md` و`docs/agents/ONE_TIME_AGENT_LAUNCH_MESSAGES_AR.md`.
 4. افتح Issue المخصص لدورك فقط: #2 إلى #10 حسب فهرس التكليفات.
 5. افحص الحالة الحية على GitHub: main، PRs، Issues، الفروع، وآخر SHA.
 6. اكتب CLAIM على Issue قبل أي تعديل، وحدد Base SHA والفرع والمسارات.
-7. افحص `session/05-tech-auth-gps` وPR #1 للحصول على وثائق أحدث غير مدمجة؛ قارنها بـmain ولا تعتبرها معتمدة تلقائيًا.
+7. PR #1 مدمج بالفعل في `main` منذ 2026-11-19؛ لا تتعامل معه كفرع غير مدمج. افحص الفروع المفتوحة ذات الصلة فقط، ولا تعتبر محتواها معتمدًا تلقائيًا.
 8. نفذ ما تسمح به المهمة والبوابات، ثم افتح PR مستقلًا واكتب تسليمًا يتضمن الاختبارات الفعلية والـNext Agent Role/Issue.
 
 ## المهام والقرارات المحجوبة
@@ -33,4 +32,4 @@ A0 لا تزال غير مكتملة. أمثلة الشيفت وقواعد ال�
 الآلية الحالية: يوجّه MOSAAB كل حساب مرة واحدة إلى المستودع وIssue الخاص به؛ يبدأ الوكيل العمل داخل جلسته المتاحة، ويسلّم عبر GitHub. انتقال الوكيل التالي يحتاج جلسة/تشغيلًا من المزود أو Runtime متصلًا.
 
 ## قواعد المدير البشري
-MOSAAB وحده يعتمد قرارات المنتج، إغلاق المراحل، دمج PRs، النشر، الأسرار، والتكاليف. لا تدمج PR #1 أو PR #12. لا تنشر إلى الإنتاج.
+MOSAAB وحده يقرر ويمنح الموافقة على قرارات المنتج والبوابات. التفويض الحالي يسمح لـCHATGPT-1 فقط بدمج PRs هذه الدفعة تلقائيًا بعد مراجعة diff والاختبارات وCI والمراجعة المستقلة وبحسب ترتيب الاعتماديات؛ بقية الأدوار تحتاج تفويضًا منفصلًا. لا تتجاوز قواعد GitHub أو شرط موافقة مستقلة. لا تحاول إعادة دمج PR #1 أو PR #12؛ كلاهما مدمج بالفعل. الدفع/الإنفاق يحتاج موافقة مستقلة لكل معاملة. النشر الإنتاجي والأسرار وإعدادات الإدارة محظورة دون تفويض مستقل.
