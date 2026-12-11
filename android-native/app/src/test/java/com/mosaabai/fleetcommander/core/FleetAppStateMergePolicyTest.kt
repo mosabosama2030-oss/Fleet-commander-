@@ -37,6 +37,7 @@ class FleetAppStateMergePolicyTest {
             actualDurationMinutes = 20.0,
             additionalExpenseEgp = 0.0,
         )
+        val importedOutcomeConflict = localOutcome.copy(driverPayoutEgp = 999.0)
         val importedOutcome = RideOutcome(
             id = "00000000-0000-0000-0000-000000000306",
             shiftId = importedNew.id,
@@ -53,7 +54,7 @@ class FleetAppStateMergePolicyTest {
             localWithOutcome,
             FleetAppState(
                 shiftSessions = listOf(importedConflict, importedNew),
-                rideOutcomes = listOf(importedOutcome),
+                rideOutcomes = listOf(importedOutcomeConflict, importedOutcome),
             ),
         )
 
