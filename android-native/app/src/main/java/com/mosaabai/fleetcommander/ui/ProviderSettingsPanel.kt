@@ -17,6 +17,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.ui.window.Dialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -94,23 +95,35 @@ fun ProviderSettingsPanel(
 
     Column(modifier = Modifier.fillMaxWidth()) {
         TextButton(
-            onClick = { expanded = !expanded },
+            onClick = { expanded = true },
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text(if (expanded) "إخفاء إعدادات الذكاء الاصطناعي" else "إعداد الذكاء الاصطناعي — Groq / Gemini")
+            Text("إعداد الذكاء الاصطناعي — Groq / Gemini")
         }
         if (expanded) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF10212D)),
-            ) {
-                Column(
-                    modifier = Modifier.padding(13.dp),
-                    verticalArrangement = Arrangement.spacedBy(9.dp),
+            Dialog(onDismissRequest = { expanded = false }) {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF10212D)),
                 ) {
-                    Text("اختر مزود الذكاء", color = Color(0xFFEAF4F7), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 700.dp)
+                            .verticalScroll(rememberScrollState())
+                            .padding(13.dp),
+                        verticalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("إعداد مزود الذكاء", color = Color(0xFFEAF4F7), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        TextButton(onClick = { expanded = false }) { Text("إغلاق") }
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         Button(
+                            enabled = !busy,
                             onClick = {
                                 provider = LlmProvider.GROQ
                                 apiKeyInput = ""
@@ -121,6 +134,7 @@ fun ProviderSettingsPanel(
                             modifier = Modifier.weight(1f),
                         ) { Text("Groq") }
                         Button(
+                            enabled = !busy,
                             onClick = {
                                 provider = LlmProvider.GEMINI
                                 apiKeyInput = ""
@@ -219,10 +233,7 @@ fun ProviderSettingsPanel(
                             )
                         }
                         Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(max = 380.dp)
-                                .verticalScroll(rememberScrollState()),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalArrangement = Arrangement.spacedBy(7.dp),
                         ) {
                             result.models.forEach { model ->
@@ -273,6 +284,7 @@ fun ProviderSettingsPanel(
                         fontSize = 9.sp,
                         lineHeight = 14.sp,
                     )
+                    }
                 }
             }
         }
