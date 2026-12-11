@@ -135,23 +135,23 @@ private fun LatestOffer(event: RideOfferEvent) {
         verticalArrangement = Arrangement.spacedBy(3.dp),
     ) {
         Text(
-            "\${event.provider.displayName} · \${if (event.parseStatus.name == "DETECTED_WITH_DETAILS") "عرض بتفاصيل جزئية" else "عرض يحتاج مراجعة"}",
+            "${event.provider.displayName} · ${if (event.parseStatus.name == "DETECTED_WITH_DETAILS") "عرض بتفاصيل جزئية" else "عرض يحتاج مراجعة"}",
             color = Color(0xFF42E6D0),
             fontWeight = FontWeight.Bold,
             fontSize = 10.sp,
         )
         Text(
-            "السعر: \${event.fareAmount?.let { String.format(Locale.US, "%.2f", it) + " " + (event.currency ?: "") } ?: "غير ظاهر في الإشعار"}",
+            "السعر: ${event.fareAmount?.let { String.format(Locale.US, "%.2f", it) + " " + (event.currency ?: "") } ?: "غير ظاهر في الإشعار"}",
             color = Color(0xFFEAF4F7),
             fontSize = 10.sp,
         )
         Text(
-            "المسافة: \${event.distanceKm?.let { String.format(Locale.US, "%.1f كم", it) + distanceMeaningLabel(event.distanceMeaning) } ?: "غير ظاهرة"}",
+            "المسافة: ${event.distanceKm?.let { String.format(Locale.US, "%.1f كم", it) + distanceMeaningLabel(event.distanceMeaning) } ?: "غير ظاهرة"}",
             color = Color(0xFFEAF4F7),
             fontSize = 10.sp,
         )
         Text(
-            "من: \${event.pickup ?: "غير ظاهر"}   ←   إلى: \${event.destination ?: "غير ظاهر"}",
+            "من: ${event.pickup ?: "غير ظاهر"}   ←   إلى: ${event.destination ?: "غير ظاهر"}",
             color = Color(0xFFEAF4F7),
             fontSize = 10.sp,
         )
