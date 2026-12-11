@@ -169,8 +169,9 @@ fun ProviderSettingsPanel(
                                             savedKey = true
                                             apiKeyInput = ""
                                             if (previousKey != null && previousKey != key) {
-                                                activeModelId = null
-                                                onActiveConfigurationChanged(null)
+                                                val updatedVault = withContext(Dispatchers.IO) { vault.load() }
+                                                activeModelId = updatedVault.activeModelId
+                                                onActiveConfigurationChanged(updatedVault.toActiveConfiguration())
                                             }
                                         } else {
                                             savedKey = true
@@ -213,7 +214,7 @@ fun ProviderSettingsPanel(
                             RecommendationCard(
                                 model = it,
                                 isActive = activeModelId == it.id,
-                                onTestAndSelect = { testAndSelect(it, provider, vault, scope, { busy = it }, { status = it }, onActiveConfigurationChanged) },
+                                onTestAndSelect = { testAndSelect(it, provider, vault, scope, { busy = it }, { status = it }, { activeModelId = it }, onActiveConfigurationChanged) },
                             )
                         }
                         Column(
@@ -230,7 +231,7 @@ fun ProviderSettingsPanel(
                                     active = activeModelId == model.id,
                                     busy = busy,
                                     onTestAndSelect = {
-                                        testAndSelect(model, provider, vault, scope, { busy = it }, { status = it }, onActiveConfigurationChanged)
+                                        testAndSelect(model, provider, vault, scope, { busy = it }, { status = it }, { activeModelId = it }, onActiveConfigurationChanged)
                                     },
                                 )
                             }
@@ -248,12 +249,13 @@ fun ProviderSettingsPanel(
                                 scope.launch {
                                     try {
                                         withContext(Dispatchers.IO) { vault.removeApiKey(provider) }
+                                        val updatedVault = withContext(Dispatchers.IO) { vault.load() }
                                         savedKey = false
                                         catalog = null
                                         apiKeyInput = ""
-                                        activeModelId = null
-                                        onActiveConfigurationChanged(null)
-                                        status = "تم حذف مفتاح ${provider.displayName} والنموذج النشط المرتبط به من هذا الهاتف."
+                                        activeModelId = updatedVault.activeModelId
+                                        onActiveConfigurationChanged(updatedVault.toActiveConfiguration())
+                                        status = "تم حذف مفتاح ${provider.displayName} من هذا الهاتف."
                                     } catch (_: Exception) {
                                         status = "تعذر حذف المفتاح من الخزنة."
                                     }
@@ -368,6 +370,7 @@ private fun testAndSelect(
     scope: kotlinx.coroutines.CoroutineScope,
     onBusy: (Boolean) -> Unit,
     onStatus: (String) -> Unit,
+    onActiveModelIdChanged: (String?) -> Unit,
     onActiveConfigurationChanged: (ActiveLlmConfiguration?) -> Unit,
 ) {
     scope.launch {
@@ -382,6 +385,7 @@ private fun testAndSelect(
             withContext(Dispatchers.IO) {
                 vault.selectModel(provider, model.id, model.displayName)
             }
+            onActiveModelIdChanged(model.id)
             onActiveConfigurationChanged(
                 ActiveLlmConfiguration(provider, model.id, model.displayName, apiKey),
             )
