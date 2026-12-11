@@ -86,6 +86,36 @@ class RideOfferParserTest {
     }
 
     @Test
+    fun refusesToChooseBetweenMultipleMoneyValues() {
+        val event = RideOfferParser.parse(
+            sourcePackage = "com.ubercab.driver",
+            title = "New trip request",
+            body = "EGP 180\\nBonus EGP 25",
+            receivedAtEpochMillis = 450L,
+            stableId = "ambiguous-fare",
+        )
+
+        requireNotNull(event)
+        assertNull(event.fareAmount)
+        assertNull(event.currency)
+    }
+
+    @Test
+    fun refusesToAssignTheFirstOfMultipleDistanceValuesToTheWrongLeg() {
+        val event = RideOfferParser.parse(
+            sourcePackage = "com.didiglobal.driver",
+            title = "New ride request",
+            body = "Pickup distance 2 km\\nTrip distance 11 km",
+            receivedAtEpochMillis = 475L,
+            stableId = "ambiguous-distance",
+        )
+
+        requireNotNull(event)
+        assertNull(event.distanceKm)
+        assertEquals(RideDistanceMeaning.UNKNOWN, event.distanceMeaning)
+    }
+
+    @Test
     fun incompleteRideNotificationIsRetainedAsPartialRatherThanInvented() {
         val event = RideOfferParser.parse(
             sourcePackage = "com.ubercab.driver",
