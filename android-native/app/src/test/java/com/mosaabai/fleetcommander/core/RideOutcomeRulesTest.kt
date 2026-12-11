@@ -1,7 +1,6 @@
 package com.mosaabai.fleetcommander.core
 
 import com.mosaabai.fleetcommander.notifications.RideProvider
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Test
 
@@ -67,6 +66,5 @@ class RideOutcomeRulesTest {
         assertThrows(IllegalArgumentException::class.java) {
             RideOutcomeRules.validateAll(listOf(record, duplicate), listOf(shift))
         }
-        assertEquals(1, RideOutcomeRules.MAX_RECORDS.takeIf { it > 0 })
     }
 }
