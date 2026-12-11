@@ -29,6 +29,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.mosaabai.fleetcommander.core.ChatMessage
 import com.mosaabai.fleetcommander.core.FleetAppState
 import com.mosaabai.fleetcommander.core.ShiftSession
+import com.mosaabai.fleetcommander.core.RideOutcome
 import com.mosaabai.fleetcommander.core.ShiftSessionPolicy
 import com.mosaabai.fleetcommander.data.LocalConversationRepository
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,7 @@ fun ShiftClockPanel(
     repository: LocalConversationRepository,
     messages: List<ChatMessage>,
     sessions: List<ShiftSession>,
+    rideOutcomes: List<RideOutcome>,
     enabled: Boolean,
     onBusyChanged: (Boolean) -> Unit,
     onSessionsChanged: (List<ShiftSession>) -> Unit,
@@ -116,6 +118,7 @@ fun ShiftClockPanel(
                         FleetAppState(
                             messages = messages,
                             shiftSessions = updated,
+                            rideOutcomes = rideOutcomes,
                         ),
                     )
                 }
