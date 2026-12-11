@@ -54,17 +54,24 @@ object RideOfferParser {
 
         val (fareAmount, currency) = extractFare(text)
         val (pickup, destination) = extractRoute(text)
-        val distanceMatch = distancePattern.find(text)
+        // Multiple distance values cannot be represented safely by this single-distance model.
+        // Preserve no distance rather than pairing the first value with the wrong label.
+        val distanceMatches = distancePattern.findAll(text).toList()
+        val distanceMatch = distanceMatches.singleOrNull()
         val distance = distanceMatch?.groupValues?.getOrNull(1)
             ?.replace(',', '.')
             ?.toDoubleOrNull()
             ?.takeIf { it.isFinite() && it > 0.0 }
+        val distanceContext = distanceMatch?.let {
+            text.substring(0, it.range.first).takeLast(80)
+        }.orEmpty()
         val distanceMeaning = when {
-            Regex("""(?i)\b(?:to\s+pickup|pickup\s+distance)\b""").containsMatchIn(text) ||
-                text.contains("إلى نقطة الاستلام") ||
-                text.contains("مسافة الاستلام") -> RideDistanceMeaning.TO_PICKUP
-            Regex("""(?i)\b(?:trip|ride)\s+distance\b""").containsMatchIn(text) ||
-                text.contains("مسافة الرحلة") -> RideDistanceMeaning.TRIP
+            distanceMatch == null -> RideDistanceMeaning.UNKNOWN
+            Regex("""(?i)\b(?:to\s+pickup|pickup\s+distance)\b""").containsMatchIn(distanceContext) ||
+                distanceContext.contains("إلى نقطة الاستلام") ||
+                distanceContext.contains("مسافة الاستلام") -> RideDistanceMeaning.TO_PICKUP
+            Regex("""(?i)\b(?:trip|ride)\s+distance\b""").containsMatchIn(distanceContext) ||
+                distanceContext.contains("مسافة الرحلة") -> RideDistanceMeaning.TRIP
             else -> RideDistanceMeaning.UNKNOWN
         }
 
@@ -91,11 +98,16 @@ object RideOfferParser {
     }
 
     private fun extractFare(text: String): Pair<Double?, String?> {
-        val prefix = farePrefix.find(text)
-        val suffix = if (prefix == null) fareSuffix.find(text) else null
-        val match = prefix ?: suffix ?: return null to null
-        val rawAmount = if (prefix != null) match.groupValues[2] else match.groupValues[1]
-        val rawCurrency = if (prefix != null) match.groupValues[1] else match.groupValues[2]
+        val prefixMatches = farePrefix.findAll(text).toList()
+        val suffixMatches = fareSuffix.findAll(text).toList()
+        // A notification may contain a base fare plus a bonus, tip, or another amount.
+        // This parser does not know which amount is the driver's payable fare.
+        if (prefixMatches.size + suffixMatches.size != 1) return null to null
+
+        val isPrefix = prefixMatches.isNotEmpty()
+        val match = if (isPrefix) prefixMatches.single() else suffixMatches.single()
+        val rawAmount = if (isPrefix) match.groupValues[2] else match.groupValues[1]
+        val rawCurrency = if (isPrefix) match.groupValues[1] else match.groupValues[2]
         val amount = rawAmount.replace(",", "").toDoubleOrNull()
             ?.takeIf { it.isFinite() && it > 0.0 }
         val currency = when (rawCurrency.uppercase(Locale.ROOT).replace(".", "").replace(" ", "")) {
