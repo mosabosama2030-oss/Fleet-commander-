@@ -285,7 +285,7 @@ class RideOfferOutcomeStore(context: Context) {
         val encrypted = envelope.copyOfRange(HEADER.size + NONCE_BYTES, envelope.size)
         return try {
             val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+            cipher.init(Cipher.DECRYPT_MODE, getExistingKey(KEY_ALIAS), GCMParameterSpec(TAG_BITS, nonce))
             cipher.updateAAD(HEADER)
             cipher.doFinal(encrypted)
         } catch (error: AEADBadTagException) {
