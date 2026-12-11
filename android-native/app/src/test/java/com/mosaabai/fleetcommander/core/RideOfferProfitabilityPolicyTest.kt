@@ -28,10 +28,11 @@ class RideOfferProfitabilityPolicyTest {
     private val profile = DriverCostProfile(
         fuelPriceEgpPerLiter = 18.0,
         fuelEfficiencyKmPerLiter = 15.0,
-        platformFeePercent = 20.0,
+        uberPlatformFeePercent = 20.0,
+        didiPlatformFeePercent = 17.5,
         vehicleReserveEgpPerKm = 1.5,
         averageSpeedKmh = 30.0,
-        pickupAndWaitBufferMinutes = 4.0,
+        additionalWaitBufferMinutes = 4.0,
         otherTripCostEgp = 5.0,
         targetNetEgpPerHour = 180.0,
     )
@@ -49,10 +50,13 @@ class RideOfferProfitabilityPolicyTest {
 
         assertTrue(result.isCalculated)
         assertEquals(RideOfferDecision.MEETS_TARGET_FOR_REVIEW, result.decision)
-        assertEquals(240.0, result.grossFareEgp!!, 0.001)
+        assertEquals(240.0, result.fareAmountEgp!!, 0.001)
         assertEquals(48.0, result.platformFeeEgp!!, 0.001)
         assertEquals(21.6, result.fuelCostEgp!!, 0.001)
         assertEquals(27.0, result.vehicleReserveEgp!!, 0.001)
+        assertEquals(101.6, result.totalOperatingCostEgp!!, 0.001)
+        assertEquals(6.0, result.pickupDistanceKm!!, 0.001)
+        assertEquals(12.0, result.tripDistanceKm!!, 0.001)
         assertEquals(5.0, result.otherTripCostEgp!!, 0.001)
         assertEquals(18.0, result.totalDistanceKm!!, 0.001)
         assertEquals(40.0, result.estimatedDurationMinutes!!, 0.001)
@@ -64,7 +68,7 @@ class RideOfferProfitabilityPolicyTest {
     fun flagsNonPositiveNetAsNegative() {
         val costlyProfile = profile.copy(
             fuelPriceEgpPerLiter = 40.0,
-            platformFeePercent = 80.0,
+            uberPlatformFeePercent = 80.0,
             vehicleReserveEgpPerKm = 10.0,
         )
         val result = RideOfferProfitabilityPolicy.evaluate(
@@ -115,7 +119,7 @@ class RideOfferProfitabilityPolicyTest {
     fun refusesInvalidAndMissingDriverAssumptions() {
         val incomplete = profile.copy(
             fuelPriceEgpPerLiter = null,
-            platformFeePercent = Double.NaN,
+            uberPlatformFeePercent = Double.NaN,
             averageSpeedKmh = 0.0,
         )
         val result = RideOfferProfitabilityPolicy.evaluate(
@@ -156,13 +160,14 @@ class RideOfferProfitabilityPolicyTest {
 
     @Test
     fun doesNotDeductPlatformFeeTwiceWhenFareIsDriverPayout() {
-        val noPlatformSetting = profile.copy(platformFeePercent = null)
+        val noPlatformSetting = profile.copy(uberPlatformFeePercent = null)
         val result = RideOfferProfitabilityPolicy.evaluate(
             event, noPlatformSetting, 6.0, 12.0,
             FareAmountBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE, 0.0,
         )
 
         assertEquals(RideOfferDecision.MEETS_TARGET_FOR_REVIEW, result.decision)
+        assertEquals(240.0, result.fareAmountEgp!!, 0.001)
         assertEquals(0.0, result.platformFeeEgp!!, 0.001)
         assertEquals(186.4, result.estimatedNetEgp!!, 0.001)
         assertEquals(279.6, result.estimatedNetPerHourEgp!!, 0.001)
@@ -186,8 +191,48 @@ class RideOfferProfitabilityPolicyTest {
         assertEquals(26.4, withReposition.fuelCostEgp!!, 0.001)
         assertEquals(33.0, withReposition.vehicleReserveEgp!!, 0.001)
         assertEquals(48.0, withReposition.estimatedDurationMinutes!!, 0.001)
+        assertEquals(112.4, withReposition.totalOperatingCostEgp!!, 0.001)
         assertEquals(127.6, withReposition.estimatedNetEgp!!, 0.001)
         assertEquals(159.5, withReposition.estimatedNetPerHourEgp!!, 0.001)
         assertEquals(RideOfferDecision.BELOW_TARGET, withReposition.decision)
     }
 }
+
+
+    @Test
+    fun usesTheCorrectProviderSpecificCommission() {
+        val didiEvent = event.copy(
+            provider = RideProvider.DIDI,
+            sourcePackage = RideProvider.DIDI.packageName,
+        )
+        val result = RideOfferProfitabilityPolicy.evaluate(
+            didiEvent, profile, 6.0, 12.0,
+            FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE, 0.0,
+        )
+
+        assertEquals(42.0, result.platformFeeEgp!!, 0.001)
+        assertEquals(144.4, result.estimatedNetEgp!!, 0.001)
+    }
+
+    @Test
+    fun rejectsCommissionOutsideProviderRateBounds() {
+        val invalid = profile.copy(uberPlatformFeePercent = 100.01)
+        val result = RideOfferProfitabilityPolicy.evaluate(
+            event, invalid, 6.0, 12.0,
+            FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE, 0.0,
+        )
+
+        assertEquals(RideOfferDecision.INSUFFICIENT_DATA, result.decision)
+        assertTrue(result.missingInputs.any { it.contains("Uber") })
+    }
+
+    @Test
+    fun calculatesAtTheExactHourlyTargetBoundary() {
+        val exactTarget = profile.copy(targetNetEgpPerHour = 207.6)
+        val result = RideOfferProfitabilityPolicy.evaluate(
+            event, exactTarget, 6.0, 12.0,
+            FareAmountBasis.GROSS_BEFORE_PLATFORM_FEE, 0.0,
+        )
+
+        assertEquals(RideOfferDecision.MEETS_TARGET_FOR_REVIEW, result.decision)
+    }
