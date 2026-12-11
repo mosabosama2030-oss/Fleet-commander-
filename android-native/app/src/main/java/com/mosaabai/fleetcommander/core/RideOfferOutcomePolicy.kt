@@ -63,7 +63,6 @@ object RideOfferOutcomePolicy {
 
     fun calculate(
         outcome: RideOfferOutcome,
-        profile: DriverCostProfile,
     ): RideOutcomeEvaluation {
         if (outcome.status != RideOfferOutcomeStatus.COMPLETED) return RideOutcomeEvaluation()
 
@@ -92,20 +91,20 @@ object RideOfferOutcomePolicy {
             100_000.0,
             missing,
         )
-        val fuelPrice = profile.fuelPriceEgpPerLiter.validRange(
-            "سعر الوقود جنيه/لتر",
+        val fuelPrice = outcome.fuelPriceEgpPerLiterSnapshot.validRange(
+            "سعر الوقود وقت تسجيل النتيجة جنيه/لتر",
             0.01,
             1_000.0,
             missing,
         )
-        val efficiency = profile.fuelEfficiencyKmPerLiter.validRange(
-            "كفاءة السيارة كم/لتر",
+        val efficiency = outcome.fuelEfficiencyKmPerLiterSnapshot.validRange(
+            "كفاءة السيارة وقت تسجيل النتيجة كم/لتر",
             0.1,
             100.0,
             missing,
         )
-        val reservePerKm = profile.vehicleReserveEgpPerKm.validRange(
-            "احتياطي الصيانة والاستهلاك جنيه/كم",
+        val reservePerKm = outcome.vehicleReserveEgpPerKmSnapshot.validRange(
+            "احتياطي الصيانة والاستهلاك وقت تسجيل النتيجة جنيه/كم",
             0.0,
             500.0,
             missing,
