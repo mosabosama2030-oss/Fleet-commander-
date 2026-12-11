@@ -37,6 +37,10 @@ object RideOutcomeRules {
         require(shiftEnd == null || outcome.completedAtEpochMillis <= shiftEnd) {
             "Trip completion cannot follow shift end"
         }
+        val pauseStarted = shift.pauseStartedAtEpochMillis
+        require(pauseStarted == null || outcome.completedAtEpochMillis <= pauseStarted) {
+            "Trip completion cannot occur during the current shift pause"
+        }
         require(outcome.driverPayoutEgp.isFinite() &&
             outcome.driverPayoutEgp in 0.0..MAX_PAYOUT_EGP
         ) { "Driver payout is outside the allowed range" }
