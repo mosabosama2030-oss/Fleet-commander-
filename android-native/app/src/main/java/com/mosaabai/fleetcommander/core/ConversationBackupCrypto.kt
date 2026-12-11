@@ -23,7 +23,7 @@ object ConversationBackupCrypto {
     const val VERSION = 1
     const val MIN_PASSPHRASE_LENGTH = 12
     const val MAX_PASSPHRASE_LENGTH = 128
-    const val MAX_BACKUP_BYTES = ConversationArchiveCodec.MAX_ARCHIVE_BYTES + 128
+    const val MAX_BACKUP_BYTES = FleetAppArchiveCodec.MAX_ARCHIVE_BYTES + 128
     private const val PBKDF2_ITERATIONS = 600_000
     private const val KEY_BITS = 256
     private const val SALT_BYTES = 16
@@ -32,7 +32,7 @@ object ConversationBackupCrypto {
     private const val HEADER_BYTES = 4 + 1 + 4 + SALT_BYTES + NONCE_BYTES
 
     fun encrypt(plainText: ByteArray, passphrase: CharArray): ByteArray {
-        require(plainText.isNotEmpty() && plainText.size <= ConversationArchiveCodec.MAX_ARCHIVE_BYTES) {
+        require(plainText.isNotEmpty() && plainText.size <= FleetAppArchiveCodec.MAX_ARCHIVE_BYTES) {
             "Invalid backup payload size"
         }
         validatePassphrase(passphrase)

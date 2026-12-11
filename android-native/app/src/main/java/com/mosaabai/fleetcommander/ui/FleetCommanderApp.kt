@@ -57,6 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mosaabai.fleetcommander.core.AssistantPolicy
 import com.mosaabai.fleetcommander.core.ChatMessage
+import com.mosaabai.fleetcommander.core.FleetAppState
+import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.core.VoiceState
 import com.mosaabai.fleetcommander.data.LocalConversationRepository
 import com.mosaabai.fleetcommander.voice.OnDeviceVoiceController
@@ -81,6 +83,7 @@ fun FleetCommanderApp() {
     var draft by remember { mutableStateOf("") }
     var lastAssistantReply by remember { mutableStateOf("أنا القائد المحلي. البيانات التشغيلية والذكاء الحي غير متصلين في هذه النسخة.") }
     val messages = remember { mutableStateListOf<ChatMessage>() }
+    val shiftSessions = remember { mutableStateListOf<ShiftSession>() }
     var storageReady by remember { mutableStateOf(false) }
     var storageBusy by remember { mutableStateOf(false) }
     var storageStatus by remember { mutableStateOf("جارٍ فتح الذاكرة المحلية المشفرة…") }
@@ -103,24 +106,28 @@ fun FleetCommanderApp() {
 
     LaunchedEffect(repository) {
         try {
-            val stored = withContext(Dispatchers.IO) { repository.load() }
-            val initial = if (stored.isEmpty()) {
+            val stored = withContext(Dispatchers.IO) { repository.loadState() }
+            val initial = if (stored.messages.isEmpty()) {
                 listOf(
                     ChatMessage(
                         id = UUID.randomUUID().toString(),
-                        text = "أنا معاك في تنظيم الشيفت. سجل المحادثة محفوظ محليًا على جهازك، لكن بيانات الرحلات والدخل والطلب الحي لسه مش متصلة.",
+                        text = "أنا معاك في تنظيم الشيفت. سجل المحادثة وسجل الشيفت محفوظان محليًا، لكن بيانات الرحلات والدخل والطلب الحي لسه مش متصلة.",
                         fromCaptain = false,
                         createdAtEpochMillis = System.currentTimeMillis(),
                     ),
                 )
             } else {
-                stored
+                stored.messages
             }
-            if (stored.isEmpty()) {
-                withContext(Dispatchers.IO) { repository.save(initial) }
+            if (stored.messages.isEmpty()) {
+                withContext(Dispatchers.IO) {
+                    repository.saveState(stored.copy(messages = initial))
+                }
             }
             messages.clear()
             messages.addAll(initial)
+            shiftSessions.clear()
+            shiftSessions.addAll(stored.shiftSessions)
             lastAssistantReply = initial.lastOrNull { !it.fromCaptain }?.text
                 ?: "لا يوجد رد سابق محفوظ."
             storageReady = true
@@ -149,7 +156,9 @@ fun FleetCommanderApp() {
             storageStatus = "جارٍ حفظ المحادثة على الجهاز…"
             scope.launch {
                 try {
-                    withContext(Dispatchers.IO) { repository.save(updated) }
+                    withContext(Dispatchers.IO) {
+                        repository.saveState(FleetAppState(updated, shiftSessions.toList()))
+                    }
                     storageStatus = "تم حفظ المحادثة محليًا بنجاح."
                 } catch (_: Exception) {
                     messages.clear()
@@ -191,6 +200,19 @@ fun FleetCommanderApp() {
                     Spacer(Modifier.height(12.dp))
                     StatusNotice()
                     Spacer(Modifier.height(8.dp))
+                    ShiftClockPanel(
+                        repository = repository,
+                        messages = messages.toList(),
+                        sessions = shiftSessions.toList(),
+                        enabled = storageReady && !storageBusy,
+                        onBusyChanged = { storageBusy = it },
+                        onSessionsChanged = { updated -> 
+                            shiftSessions.clear()
+                            shiftSessions.addAll(updated)
+                        },
+                        onStatus = { storageStatus = it },
+                    )
+                    Spacer(Modifier.height(8.dp))
                     LazyColumn(
                         modifier = Modifier.weight(1f).fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -210,29 +232,35 @@ fun FleetCommanderApp() {
                     }
                     ConversationBackupPanel(
                         repository = repository,
-                        messages = messages.toList(),
+                        state = FleetAppState(
+                            messages = messages.toList(),
+                            shiftSessions = shiftSessions.toList(),
+                        ),
                         enabled = storageReady && !storageBusy,
                         onBusyChanged = { storageBusy = it },
                         onStatus = { storageStatus = it },
                         onRestored = { restored ->
                             messages.clear()
-                            messages.addAll(restored)
-                            lastAssistantReply = restored.lastOrNull { !it.fromCaptain }?.text
+                            messages.addAll(restored.messages)
+                            shiftSessions.clear()
+                            shiftSessions.addAll(restored.shiftSessions)
+                            lastAssistantReply = restored.messages.lastOrNull { !it.fromCaptain }?.text
                                 ?: "لا يوجد رد سابق محفوظ."
                         },
-                        onDeleteHistory = {
+                        onDeleteLocalData = {
                             storageBusy = true
-                            storageStatus = "جارٍ حذف السجل المحلي ومفتاح تشفيره…"
+                            storageStatus = "جارٍ حذف كل البيانات المحلية ومفتاح تشفيرها…"
                             scope.launch {
                                 try {
                                     withContext(Dispatchers.IO) { repository.clear() }
                                     messages.clear()
+                                    shiftSessions.clear()
                                     draft = ""
                                     lastAssistantReply = ""
                                     storageReady = true
-                                    storageStatus = "تم حذف سجل المحادثة المحلي ومفتاح تشفيره. النسخ الخارجية لم تتأثر."
+                                    storageStatus = "تم حذف المحادثة والشيفتات ومفتاح التشفير. النسخ الخارجية لم تتأثر."
                                 } catch (_: Exception) {
-                                    storageStatus = "تعذر إكمال حذف السجل المحلي. راجع مساحة التطبيق قبل المتابعة."
+                                    storageStatus = "تعذر إكمال حذف البيانات المحلية. راجع مساحة التطبيق قبل المتابعة."
                                 } finally {
                                     storageBusy = false
                                 }

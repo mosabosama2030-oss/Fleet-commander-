@@ -5,7 +5,9 @@ import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
 import com.mosaabai.fleetcommander.core.ChatMessage
-import com.mosaabai.fleetcommander.core.ConversationArchiveCodec
+import com.mosaabai.fleetcommander.core.FleetAppArchiveCodec
+import com.mosaabai.fleetcommander.core.FleetAppState
+import com.mosaabai.fleetcommander.core.FleetAppStateMergePolicy
 import com.mosaabai.fleetcommander.core.ConversationBackupCrypto
 import com.mosaabai.fleetcommander.core.ConversationMergePolicy
 import java.io.ByteArrayOutputStream
@@ -22,7 +24,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * App-private conversation persistence.
+ * App-private conversation and shift-state persistence.
  *
  * The local file is encrypted with a non-exportable Android Keystore key.
  * Portable backups use a separate passphrase-derived key and are created only on user request.
@@ -32,22 +34,35 @@ class LocalConversationRepository(context: Context) {
     private val backingFile = File(appContext.filesDir, FILE_NAME)
     private val atomicFile = AtomicFile(backingFile)
 
-    fun load(): List<ChatMessage> {
-        if (!backingFile.exists() && !File(backingFile.path + ".bak").exists()) return emptyList()
+    fun load(): List<ChatMessage> = loadState().messages
+
+    /**
+     * Decodes both the current app-state archive and legacy conversation-only FCMS files.
+     */
+    fun loadState(): FleetAppState {
+        if (!backingFile.exists() && !File(backingFile.path + ".bak").exists()) {
+            return FleetAppState()
+        }
 
         val envelope = atomicFile.openRead().use {
             readBounded(it, LOCAL_ENVELOPE_MAX_BYTES)
         }
         val plainText = decryptLocal(envelope)
         return try {
-            ConversationArchiveCodec.decode(plainText)
+            FleetAppArchiveCodec.decode(plainText)
         } finally {
             plainText.fill(0)
+            envelope.fill(0)
         }
     }
 
+    /** Compatibility helper; preserves any existing shift history. */
     fun save(messages: List<ChatMessage>) {
-        val plainText = ConversationArchiveCodec.encode(messages)
+        saveState(loadState().copy(messages = messages))
+    }
+
+    fun saveState(state: FleetAppState) {
+        val plainText = FleetAppArchiveCodec.encode(state)
         val envelope = try {
             encryptLocal(plainText)
         } finally {
@@ -68,7 +83,7 @@ class LocalConversationRepository(context: Context) {
     }
 
     /**
-     * Deletes the encrypted local conversation and its device-bound key.
+     * Deletes the encrypted local app state and its device-bound key.
      * Portable backup files created by the user are outside app storage and are not deleted.
      */
     fun clear() {
@@ -79,8 +94,11 @@ class LocalConversationRepository(context: Context) {
         }
     }
 
-    fun createBackup(messages: List<ChatMessage>, passphrase: CharArray): ByteArray {
-        val plainText = ConversationArchiveCodec.encode(messages)
+    fun createBackup(messages: List<ChatMessage>, passphrase: CharArray): ByteArray =
+        createBackup(FleetAppState(messages = messages), passphrase)
+
+    fun createBackup(state: FleetAppState, passphrase: CharArray): ByteArray {
+        val plainText = FleetAppArchiveCodec.encode(state)
         return try {
             ConversationBackupCrypto.encrypt(plainText, passphrase)
         } finally {
@@ -89,20 +107,25 @@ class LocalConversationRepository(context: Context) {
     }
 
     /**
-     * Validates and decrypts the entire backup before touching local state.
-     * Existing local messages win on ID collisions; imported messages are added non-destructively.
+     * Validates and decrypts the complete app backup before touching local state.
+     * Legacy FCMS backups are accepted as a conversation with no shift history.
      */
-    fun restoreBackup(backup: ByteArray, passphrase: CharArray): List<ChatMessage> {
+    fun restoreAppBackup(backup: ByteArray, passphrase: CharArray): FleetAppState {
         val plainText = ConversationBackupCrypto.decrypt(backup, passphrase)
         val imported = try {
-            ConversationArchiveCodec.decode(plainText)
+            FleetAppArchiveCodec.decode(plainText)
         } finally {
             plainText.fill(0)
+            backup.fill(0)
         }
-        val merged = ConversationMergePolicy.merge(load(), imported)
-        save(merged)
+        val merged = FleetAppStateMergePolicy.merge(loadState(), imported)
+        saveState(merged)
         return merged
     }
+
+    /** Compatibility helper for callers that only need the conversation. */
+    fun restoreBackup(backup: ByteArray, passphrase: CharArray): List<ChatMessage> =
+        restoreAppBackup(backup, passphrase).messages
 
     private fun encryptLocal(plainText: ByteArray): ByteArray {
         val nonce = ByteArray(NONCE_BYTES).also(java.security.SecureRandom()::nextBytes)
@@ -194,6 +217,6 @@ class LocalConversationRepository(context: Context) {
         private const val LOCAL_HEADER_BYTES = 5
         private const val NONCE_BYTES = 12
         private const val TAG_BITS = 128
-        private const val LOCAL_ENVELOPE_MAX_BYTES = ConversationArchiveCodec.MAX_ARCHIVE_BYTES + 64
+        private const val LOCAL_ENVELOPE_MAX_BYTES = FleetAppArchiveCodec.MAX_ARCHIVE_BYTES + 64
     }
 }
