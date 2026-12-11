@@ -62,8 +62,10 @@ import com.mosaabai.fleetcommander.core.ChatMessage
 import com.mosaabai.fleetcommander.core.FleetAppState
 import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.core.VoiceState
+import com.mosaabai.fleetcommander.data.DriverCostProfileStore
 import com.mosaabai.fleetcommander.data.LocalConversationRepository
 import com.mosaabai.fleetcommander.data.ProviderCredentialsVault
+import com.mosaabai.fleetcommander.notifications.RideOfferEventBus
 import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
 import com.mosaabai.fleetcommander.voice.OnDeviceVoiceController
 import kotlinx.coroutines.Dispatchers
@@ -296,7 +298,7 @@ fun FleetCommanderApp() {
                         credentialsResetToken = providerSettingsResetToken,
                     )
                     Spacer(Modifier.height(6.dp))
-                    RideOfferNotificationPanel()
+                    RideOfferNotificationPanel(resetToken = providerSettingsResetToken)
                     Spacer(Modifier.height(8.dp))
                     ShiftClockPanel(
                         repository = repository,
@@ -354,9 +356,11 @@ fun FleetCommanderApp() {
                                 try {
                                     withContext(Dispatchers.IO) {
                                         RideOfferInboxStore(context.applicationContext).clear()
+                                        DriverCostProfileStore(context.applicationContext).clear()
                                         ProviderCredentialsVault(context.applicationContext).clear()
                                         repository.clear()
                                     }
+                                    RideOfferEventBus.clearReplayCache()
                                     activeLlmConfiguration = null
                                     llmConfigurationReady = false
                                     providerSettingsResetToken++
