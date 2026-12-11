@@ -90,7 +90,7 @@ class RideOfferParserTest {
         val event = RideOfferParser.parse(
             sourcePackage = "com.ubercab.driver",
             title = "New trip request",
-            body = "EGP 180\\nBonus EGP 25",
+            body = "EGP 180\nBonus EGP 25",
             receivedAtEpochMillis = 450L,
             stableId = "ambiguous-fare",
         )
@@ -105,7 +105,7 @@ class RideOfferParserTest {
         val event = RideOfferParser.parse(
             sourcePackage = "com.didiglobal.driver",
             title = "New ride request",
-            body = "Pickup distance 2 km\\nTrip distance 11 km",
+            body = "Pickup distance 2 km\nTrip distance 11 km",
             receivedAtEpochMillis = 475L,
             stableId = "ambiguous-distance",
         )
