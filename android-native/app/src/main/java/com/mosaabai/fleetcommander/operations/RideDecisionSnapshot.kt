@@ -141,3 +141,20 @@ object RideDecisionSnapshotAnalytics {
         )
     }
 }
+
+
+/**
+ * Offers only snapshots that have not already been linked to a ride outcome.
+ * The caller still chooses the exact offer; no time- or provider-based guessing is used.
+ */
+object RideDecisionSnapshotSelection {
+    fun availableForOutcome(state: DriverOperationsState): List<RideDecisionSnapshot> {
+        DriverOperationsRules.validateState(state)
+        val alreadyLinkedOfferIds = state.rideHistory.mapNotNull { it.sourceOfferId }.toSet()
+        return state.decisionSnapshots
+            .asSequence()
+            .filterNot { it.offerId in alreadyLinkedOfferIds }
+            .sortedByDescending { it.capturedAtEpochMillis }
+            .toList()
+    }
+}
