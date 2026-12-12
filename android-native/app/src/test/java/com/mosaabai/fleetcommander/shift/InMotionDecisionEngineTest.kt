@@ -1,0 +1,212 @@
+package com.mosaabai.fleetcommander.shift
+
+import com.mosaabai.fleetcommander.economics.RideOfferEconomicsInput
+import com.mosaabai.fleetcommander.economics.RideOfferFareBasis
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class InMotionDecisionEngineTest {
+    private val now = 1_800_000_000_000L
+    private val engine = InMotionDecisionEngine()
+
+    private fun context(
+        phase: InMotionPhase = InMotionPhase.SEARCHING_EMPTY,
+        speed: Double? = 0.0,
+        remainingMinutes: Double = 120.0,
+        remainingKm: Double = 100.0,
+        target: Double = 1_000.0,
+        actual: Double = 500.0,
+        current: InMotionZoneEstimate? = null,
+        alternative: InMotionZoneEstimate? = null,
+        travelKm: Double? = null,
+        travelMinutes: Double? = null,
+        telemetryAge: Long = 1L,
+        pickupKm: Double? = null,
+        pickupMinutes: Double? = null,
+        vehicle: InMotionVehicleCosts? = vehicleCosts()
+    ) = InMotionContext(
+        phase = phase,
+        speedKmh = speed,
+        telemetryAgeSeconds = telemetryAge,
+        nowEpochMillis = now,
+        shift = InMotionShiftBudget(target, actual, remainingMinutes, remainingKm),
+        vehicleCosts = vehicle,
+        currentZone = current,
+        alternativeZone = alternative,
+        alternativeTravelKm = travelKm,
+        alternativeTravelMinutes = travelMinutes,
+        pickupRemainingKm = pickupKm,
+        pickupRemainingMinutes = pickupMinutes
+    )
+
+    private fun vehicleCosts() = InMotionVehicleCosts(
+        fuelConsumptionLitersPer100Km = 10.0,
+        fuelPriceEgpPerLiter = 20.0,
+        maintenanceCostEgpPerKm = 1.0,
+        timeValueEgpPerHour = 70.0
+    )
+
+    private fun zone(id: String, rate: Double, samples: Int = 8, ageMinutes: Long = 2) =
+        InMotionZoneEstimate(id, rate, samples, now - ageMinutes * 60_000L)
+
+    private fun offer(
+        fare: Double = 200.0,
+        pickupKm: Double = 2.0,
+        tripKm: Double = 8.0,
+        minutes: Double = 60.0,
+        minimumPerHour: Double = 150.0,
+        minimumPerKm: Double = 15.0
+    ) = RideOfferEconomicsInput(
+        fareEgp = fare,
+        fareBasis = RideOfferFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE,
+        pickupDistanceKm = pickupKm,
+        tripDistanceKm = tripKm,
+        estimatedMinutes = minutes,
+        fuelConsumptionLitersPer100Km = 10.0,
+        fuelPriceEgpPerLiter = 20.0,
+        platformFeePercent = null,
+        maintenanceCostEgpPerKm = 1.0,
+        otherCostsEgp = 0.0,
+        minimumNetPerHourEgp = minimumPerHour,
+        minimumNetPerKmEgp = minimumPerKm
+    )
+
+    @Test
+    fun passengerOnboardAlwaysContinuesCurrentRideAndNeverSuggestsStopping() {
+        val result = engine.evaluate(context(phase = InMotionPhase.PASSENGER_ONBOARD), offer())
+
+        assertEquals(InMotionAction.CONTINUE_PASSENGER_TRIP, result.action)
+        assertFalse(result.automaticRideActionPerformed)
+        assertTrue(result.requiresDriverConfirmation)
+    }
+
+    @Test
+    fun pickupApproachReportsUnpaidFuelWearAndTimeCostSeparately() {
+        val result = engine.evaluate(
+            context(
+                phase = InMotionPhase.APPROACHING_PICKUP_UNPAID,
+                speed = 25.0,
+                pickupKm = 5.0,
+                pickupMinutes = 10.0
+            )
+        )
+
+        assertEquals(InMotionAction.CONTINUE_TO_PICKUP, result.action)
+        assertEquals(15.0, result.unpaidPickupFuelAndWearCostEgp!!, 0.0001)
+        assertEquals(11.6666667, result.unpaidPickupTimeCostEgp!!, 0.0001)
+        assertEquals(DriverInteractionMode.VOICE_ONLY, result.interactionMode)
+    }
+
+    @Test
+    fun staleTelemetryNeverTriggersRepositionOrOfferDecision() {
+        val result = engine.evaluate(
+            context(telemetryAge = 90L, current = zone("A", 80.0), alternative = zone("B", 150.0),
+                travelKm = 5.0, travelMinutes = 10.0),
+            offer()
+        )
+
+        assertEquals(InMotionAction.STALE_TELEMETRY, result.action)
+    }
+
+    @Test
+    fun acceptsOfferThatMeetsRemainingShiftTargetPace() {
+        val result = engine.evaluate(
+            context(target = 800.0, actual = 500.0, remainingMinutes = 120.0),
+            offer()
+        )
+
+        assertEquals(InMotionAction.ACCEPT_OFFER_TO_KEEP_GOAL_ON_TRACK, result.action)
+        assertEquals(150.0, result.requiredNetPerHourEgp!!, 0.0001)
+        assertEquals(170.0, result.estimatedNetPerHourEgp!!, 0.0001)
+        assertEquals(ShiftGoalRisk.ON_TRACK, result.goalRisk)
+    }
+
+    @Test
+    fun lowFareCanBeAcceptedAsProgressOnlyWhenBetterThanEvidenceBackedWaitRate() {
+        val result = engine.evaluate(
+            context(
+                target = 1_000.0, actual = 500.0, remainingMinutes = 120.0,
+                current = zone("current", 60.0)
+            ),
+            offer(fare = 110.0, minimumPerHour = 150.0)
+        )
+
+        assertEquals(InMotionAction.ACCEPT_LOW_FARE_AS_BETTER_THAN_WAIT, result.action)
+        assertEquals(ShiftGoalRisk.AT_RISK, result.goalRisk)
+        assertTrue(result.estimatedNetEgp!! > 0.0)
+        assertTrue(result.estimatedNetPerKmEgp!! >= 15.0)
+        assertTrue(result.spokenMessageArabic.contains("لا يضمن بلوغ الهدف"))
+    }
+
+    @Test
+    fun lowFareIsNotAcceptedWithoutReliableCurrentZoneComparison() {
+        val result = engine.evaluate(context(), offer(fare = 110.0, minimumPerHour = 150.0))
+
+        assertEquals(InMotionAction.WAIT_FOR_BETTER_OFFER, result.action)
+    }
+
+    @Test
+    fun offerExceedingRemainingDistanceOrTimeIsRejected() {
+        val result = engine.evaluate(
+            context(remainingKm = 8.0),
+            offer(pickupKm = 2.0, tripKm = 8.0)
+        )
+
+        assertEquals(InMotionAction.SKIP_UNPROFITABLE_OFFER, result.action)
+    }
+
+    @Test
+    fun repositionsOnlyWhenAlternativeYieldCoversUnpaidTravelCostsAndRequiredMargin() {
+        val result = engine.evaluate(
+            context(
+                current = zone("current", 100.0),
+                alternative = zone("better", 200.0),
+                travelKm = 10.0,
+                travelMinutes = 30.0
+            )
+        )
+
+        assertEquals(InMotionAction.REPOSITION_TO_BETTER_ZONE, result.action)
+        assertNotNull(result.repositionCostEgp)
+        assertTrue(result.expectedAdvantageEgp!! >= 20.0)
+    }
+
+    @Test
+    fun waitsWhenAlternativeZoneAdvantageDoesNotCoverTravelCosts() {
+        val result = engine.evaluate(
+            context(
+                current = zone("current", 150.0),
+                alternative = zone("slightly-better", 155.0),
+                travelKm = 20.0,
+                travelMinutes = 40.0
+            )
+        )
+
+        assertEquals(InMotionAction.WAIT_IN_CURRENT_ZONE, result.action)
+    }
+
+    @Test
+    fun insufficientOrStaleZoneEvidenceDoesNotCauseMovement() {
+        val insufficient = engine.evaluate(
+            context(current = zone("current", 50.0), alternative = zone("other", 250.0, samples = 2),
+                travelKm = 3.0, travelMinutes = 10.0)
+        )
+        val stale = engine.evaluate(
+            context(current = zone("current", 50.0), alternative = zone("other", 250.0, ageMinutes = 40),
+                travelKm = 3.0, travelMinutes = 10.0)
+        )
+
+        assertEquals(InMotionAction.WAIT_IN_CURRENT_ZONE, insufficient.action)
+        assertEquals(InMotionAction.WAIT_IN_CURRENT_ZONE, stale.action)
+    }
+
+    @Test
+    fun movingDriverReceivesVoiceOnlyInteractionMode() {
+        val result = engine.evaluate(context(speed = 35.0))
+
+        assertEquals(DriverInteractionMode.VOICE_ONLY, result.interactionMode)
+    }
+}
