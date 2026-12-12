@@ -289,6 +289,12 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                                     state = withContext(Dispatchers.IO) { store.load() }
                                     estimatedFare = ""
                                     estimatedNet = ""
+                                    actualPayout = ""
+                                    actualDistance = ""
+                                    actualMinutes = ""
+                                    actualFuel = ""
+                                    actualMaintenance = ""
+                                    actualOther = "0"
                                     status = "تم تسجيل العرض المتروك. لم تتم إضافة دخل فعلي."
                                 }
                                 .onFailure { error ->
