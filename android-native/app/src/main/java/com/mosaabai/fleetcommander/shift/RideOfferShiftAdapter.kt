@@ -31,12 +31,12 @@ object RideOfferShiftAdapter {
         vehicleProfile: VehicleOperatingProfile?,
         manual: ShiftManualEntry
     ): ShiftDecisionCard {
-        val notificationFare = if (
+        val notificationFare: SourcedValue<Double> = if (
             event.currency.equals("EGP", ignoreCase = true) && event.fareAmount != null
         ) {
-            SourcedValue(event.fareAmount, ShiftInputSource.NOTIFICATION)
+            SourcedValue<Double>(event.fareAmount, ShiftInputSource.NOTIFICATION)
         } else {
-            SourcedValue(null, null)
+            SourcedValue<Double>(null, null)
         }
 
         val notificationDistance = event.distanceKm
@@ -47,12 +47,14 @@ object RideOfferShiftAdapter {
             RideDistanceMeaning.UNKNOWN -> OfferDistanceMeaning.UNKNOWN
         }
 
+        val notificationDistanceValue: SourcedValue<Double> = notificationDistance?.let {
+            SourcedValue<Double>(it, ShiftInputSource.NOTIFICATION)
+        } ?: SourcedValue<Double>(null, null)
+
         val notification = NotificationRideOfferFacts(
             offerId = SourcedValue(event.id, ShiftInputSource.NOTIFICATION),
             fareEgp = notificationFare,
-            singleDistanceKm = notificationDistance?.let {
-                SourcedValue(it, ShiftInputSource.NOTIFICATION)
-            } ?: SourcedValue(null, null),
+            singleDistanceKm = notificationDistanceValue,
             distanceMeaning = SourcedValue(distanceMeaning, ShiftInputSource.NOTIFICATION),
             // The current parser does not extract a reliable duration.
             estimatedDurationMinutes = SourcedValue(null, null)
