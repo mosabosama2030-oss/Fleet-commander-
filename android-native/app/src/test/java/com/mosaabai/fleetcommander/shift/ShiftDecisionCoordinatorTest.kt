@@ -1,0 +1,115 @@
+package com.mosaabai.fleetcommander.shift
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ShiftDecisionCoordinatorTest {
+
+    private val coordinator = ShiftDecisionCoordinator()
+
+    private fun <T> sourced(
+        value: T?,
+        source: ShiftInputSource? = if (value == null) null else ShiftInputSource.MANUAL_ENTRY
+    ) = SourcedValue(value, source)
+
+    private fun notification(
+        distance: Double? = 8.0,
+        meaning: OfferDistanceMeaning? = OfferDistanceMeaning.PAID_TRIP
+    ) = NotificationRideOfferFacts(
+        offerId = sourced("offer-123", ShiftInputSource.NOTIFICATION),
+        fareEgp = sourced(200.0, ShiftInputSource.NOTIFICATION),
+        singleDistanceKm = sourced(distance, if (distance == null) null else ShiftInputSource.NOTIFICATION),
+        distanceMeaning = sourced(meaning, if (meaning == null) null else ShiftInputSource.NOTIFICATION),
+        estimatedDurationMinutes = sourced(60.0, ShiftInputSource.NOTIFICATION)
+    )
+
+    private fun operations(
+        fareOverride: SourcedValue<Double> = sourced(null),
+        pickup: SourcedValue<Double> = sourced(2.0),
+        trip: SourcedValue<Double> = sourced(null),
+        emptyReturn: SourcedValue<Double> = sourced(0.0),
+        duration: SourcedValue<Double> = sourced(null)
+    ) = ShiftOperationalFacts(
+        fareManualOverrideEgp = fareOverride,
+        fareBasis = sourced(ShiftFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE),
+        commissionPercent = sourced(null),
+        pickupDistanceManualKm = pickup,
+        tripDistanceManualKm = trip,
+        emptyReturnDistanceKm = emptyReturn,
+        durationManualMinutes = duration,
+        fuelConsumptionLitersPer100Km = sourced(10.0, ShiftInputSource.VEHICLE_PROFILE),
+        fuelPriceEgpPerLiter = sourced(20.0, ShiftInputSource.VEHICLE_PROFILE),
+        maintenanceCostEgpPerKm = sourced(1.0, ShiftInputSource.VEHICLE_PROFILE),
+        otherCostEgp = sourced(0.0),
+        minimumNetPerHourEgp = sourced(150.0, ShiftInputSource.VEHICLE_PROFILE),
+        minimumNetPerKmEgp = sourced(15.0, ShiftInputSource.VEHICLE_PROFILE)
+    )
+
+    @Test
+    fun combinesNotificationTripDistanceWithManualPickupDistance() {
+        val result = coordinator.evaluate(notification(), operations())
+
+        assertEquals(ShiftRecommendation.ACCEPT, result.recommendation)
+        assertEquals(10.0, result.totalDistanceKm!!, 0.0001)
+        assertEquals(ShiftInputSource.NOTIFICATION, result.provenance["tripDistanceKm"])
+        assertEquals(ShiftInputSource.MANUAL_ENTRY, result.provenance["pickupDistanceKm"])
+    }
+
+    @Test
+    fun unknownNotificationDistanceMeaningIsNotUsedAsTripDistance() {
+        val result = coordinator.evaluate(
+            notification(meaning = OfferDistanceMeaning.UNKNOWN),
+            operations()
+        )
+
+        assertEquals(ShiftRecommendation.NEEDS_DATA, result.recommendation)
+        assertTrue(result.missingFields.contains("tripDistanceKm"))
+        assertNull(result.netEgp)
+    }
+
+    @Test
+    fun manualTripDistanceOverridesNotificationDistance() {
+        val result = coordinator.evaluate(
+            notification(distance = 8.0),
+            operations(trip = sourced(12.0))
+        )
+
+        assertEquals(14.0, result.totalDistanceKm!!, 0.0001)
+        assertEquals(ShiftInputSource.MANUAL_ENTRY, result.provenance["tripDistanceKm"])
+    }
+
+    @Test
+    fun incompleteManualOverrideDoesNotFallBackToNotificationValue() {
+        val incompleteOverride = SourcedValue<Double>(null, ShiftInputSource.MANUAL_ENTRY)
+        val result = coordinator.evaluate(
+            notification(),
+            operations(trip = incompleteOverride)
+        )
+
+        assertEquals(ShiftRecommendation.NEEDS_DATA, result.recommendation)
+        assertTrue(result.missingFields.contains("tripDistanceKm"))
+    }
+
+    @Test
+    fun cardAlwaysRequiresDriverConfirmationAndNeverPerformsAutomaticAction() {
+        val result = coordinator.evaluate(notification(), operations())
+
+        assertTrue(result.requiresDriverConfirmation)
+        assertFalse(result.automaticRideActionPerformed)
+        assertEquals("اقبل", result.headlineArabic)
+    }
+
+    @Test
+    fun manualDurationOverridesNotificationDuration() {
+        val result = coordinator.evaluate(
+            notification(),
+            operations(duration = sourced(90.0))
+        )
+
+        assertEquals(10.0, result.totalDistanceKm!!, 0.0001)
+        assertEquals(ShiftInputSource.MANUAL_ENTRY, result.provenance["totalDurationMinutes"])
+    }
+}
