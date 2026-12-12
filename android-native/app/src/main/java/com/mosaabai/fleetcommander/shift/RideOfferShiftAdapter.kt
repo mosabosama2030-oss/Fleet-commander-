@@ -1,0 +1,87 @@
+package com.mosaabai.fleetcommander.shift
+
+import com.mosaabai.fleetcommander.notifications.RideDistanceMeaning
+import com.mosaabai.fleetcommander.notifications.RideOfferEvent
+import com.mosaabai.fleetcommander.operations.VehicleOperatingProfile
+
+/**
+ * Optional manual overrides for one currently displayed offer.
+ * Null means "not entered"; zero must be entered explicitly when appropriate.
+ */
+data class ShiftManualEntry(
+    val fareOverrideEgp: Double? = null,
+    val fareBasis: ShiftFareBasis? = null,
+    val commissionPercent: Double? = null,
+    val pickupDistanceKm: Double? = null,
+    val tripDistanceKm: Double? = null,
+    val emptyReturnDistanceKm: Double? = null,
+    val durationMinutes: Double? = null,
+    val otherCostEgp: Double? = null
+)
+
+/**
+ * Maps the repository's real notification and vehicle-profile models into the
+ * decision coordinator. Only explicit EGP fares and semantically labelled
+ * distances are trusted as notification-derived inputs.
+ */
+object RideOfferShiftAdapter {
+
+    fun evaluate(
+        event: RideOfferEvent,
+        vehicleProfile: VehicleOperatingProfile?,
+        manual: ShiftManualEntry
+    ): ShiftDecisionCard {
+        val notificationFare = if (
+            event.currency.equals("EGP", ignoreCase = true) && event.fareAmount != null
+        ) {
+            SourcedValue(event.fareAmount, ShiftInputSource.NOTIFICATION)
+        } else {
+            SourcedValue(null, null)
+        }
+
+        val notificationDistance = event.distanceKm
+            ?.takeIf { it.isFinite() && it > 0.0 }
+        val distanceMeaning = when (event.distanceMeaning) {
+            RideDistanceMeaning.TO_PICKUP -> OfferDistanceMeaning.PICKUP_APPROACH
+            RideDistanceMeaning.TRIP -> OfferDistanceMeaning.PAID_TRIP
+            RideDistanceMeaning.UNKNOWN -> OfferDistanceMeaning.UNKNOWN
+        }
+
+        val notification = NotificationRideOfferFacts(
+            offerId = SourcedValue(event.id, ShiftInputSource.NOTIFICATION),
+            fareEgp = notificationFare,
+            singleDistanceKm = notificationDistance?.let {
+                SourcedValue(it, ShiftInputSource.NOTIFICATION)
+            } ?: SourcedValue(null, null),
+            distanceMeaning = SourcedValue(distanceMeaning, ShiftInputSource.NOTIFICATION),
+            // The current parser does not extract a reliable duration.
+            estimatedDurationMinutes = SourcedValue(null, null)
+        )
+
+        fun manual(value: Double?) = value?.let {
+            SourcedValue(it, ShiftInputSource.MANUAL_ENTRY)
+        } ?: SourcedValue<Double>(null, null)
+
+        fun profile(value: Double?) = value?.let {
+            SourcedValue(it, ShiftInputSource.VEHICLE_PROFILE)
+        } ?: SourcedValue<Double>(null, null)
+
+        val operations = ShiftOperationalFacts(
+            fareManualOverrideEgp = manual(manual.fareOverrideEgp),
+            fareBasis = manual.fareBasis,
+            commissionPercent = manual(manual.commissionPercent),
+            pickupDistanceManualKm = manual(manual.pickupDistanceKm),
+            tripDistanceManualKm = manual(manual.tripDistanceKm),
+            emptyReturnDistanceKm = manual(manual.emptyReturnDistanceKm),
+            durationManualMinutes = manual(manual.durationMinutes),
+            fuelConsumptionLitersPer100Km = profile(vehicleProfile?.fuelConsumptionLitersPer100Km),
+            fuelPriceEgpPerLiter = profile(vehicleProfile?.fuelPriceEgpPerLiter),
+            maintenanceCostEgpPerKm = profile(vehicleProfile?.maintenanceCostEgpPerKm),
+            otherCostEgp = manual(manual.otherCostEgp),
+            minimumNetPerHourEgp = profile(vehicleProfile?.minimumNetPerHourEgp),
+            minimumNetPerKmEgp = profile(vehicleProfile?.minimumNetPerKmEgp)
+        )
+
+        return ShiftDecisionCoordinator().evaluate(notification, operations)
+    }
+}
