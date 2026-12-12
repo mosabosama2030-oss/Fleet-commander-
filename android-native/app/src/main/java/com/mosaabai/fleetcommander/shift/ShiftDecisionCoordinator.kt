@@ -1,0 +1,183 @@
+package com.mosaabai.fleetcommander.shift
+
+/**
+ * Semantic meaning of a distance extracted from a ride-offer notification.
+ * UNKNOWN is intentionally not mapped to either leg of the trip.
+ */
+enum class OfferDistanceMeaning {
+    PICKUP_APPROACH,
+    PAID_TRIP,
+    UNKNOWN
+}
+
+/**
+ * Narrow adapter contract for NotificationListenerService / parser output.
+ *
+ * The Android notification parser should populate a value only when it can
+ * identify that value unambiguously. This model deliberately does not depend
+ * on the parser's concrete implementation or Android classes.
+ */
+data class NotificationRideOfferFacts(
+    val offerId: SourcedValue<String>,
+    val fareEgp: SourcedValue<Double>,
+    val singleDistanceKm: SourcedValue<Double>,
+    val distanceMeaning: SourcedValue<OfferDistanceMeaning>,
+    val estimatedDurationMinutes: SourcedValue<Double>
+)
+
+/**
+ * User-entered values and locally saved vehicle settings.
+ * The caller is responsible for assigning the correct source to every value.
+ */
+data class ShiftOperationalFacts(
+    val fareManualOverrideEgp: SourcedValue<Double>,
+    val fareBasis: SourcedValue<ShiftFareBasis>,
+    val commissionPercent: SourcedValue<Double>,
+    val pickupDistanceManualKm: SourcedValue<Double>,
+    val tripDistanceManualKm: SourcedValue<Double>,
+    val emptyReturnDistanceKm: SourcedValue<Double>,
+    val durationManualMinutes: SourcedValue<Double>,
+    val fuelConsumptionLitersPer100Km: SourcedValue<Double>,
+    val fuelPriceEgpPerLiter: SourcedValue<Double>,
+    val maintenanceCostEgpPerKm: SourcedValue<Double>,
+    val otherCostEgp: SourcedValue<Double>,
+    val minimumNetPerHourEgp: SourcedValue<Double>,
+    val minimumNetPerKmEgp: SourcedValue<Double>
+)
+
+/**
+ * Presentation-safe output for the live-shift screen.
+ * It contains a recommendation only; it never triggers a ride action.
+ */
+data class ShiftDecisionCard(
+    val offerId: String?,
+    val recommendation: ShiftRecommendation,
+    val headlineArabic: String,
+    val explanationArabic: String,
+    val netEgp: Double?,
+    val netPerHourEgp: Double?,
+    val netPerKmEgp: Double?,
+    val totalDistanceKm: Double?,
+    val missingFields: List<String>,
+    val invalidFields: List<String>,
+    val provenance: Map<String, ShiftInputSource>,
+    val requiresDriverConfirmation: Boolean = true,
+    val automaticRideActionPerformed: Boolean = false
+)
+
+class ShiftDecisionCoordinator(
+    private val engine: ShiftDecisionEngine = ShiftDecisionEngine()
+) {
+
+    fun evaluate(
+        notification: NotificationRideOfferFacts,
+        operations: ShiftOperationalFacts
+    ): ShiftDecisionCard {
+        val fare = preferExplicit(
+            operations.fareManualOverrideEgp,
+            notification.fareEgp
+        )
+
+        val pickupFromNotification =
+            notificationDistanceFor(notification, OfferDistanceMeaning.PICKUP_APPROACH)
+        val tripFromNotification =
+            notificationDistanceFor(notification, OfferDistanceMeaning.PAID_TRIP)
+
+        val duration = preferExplicit(
+            operations.durationManualMinutes,
+            notification.estimatedDurationMinutes
+        )
+
+        val assessment = engine.assess(
+            ShiftDecisionInput(
+                fareEgp = fare,
+                fareBasis = operations.fareBasis,
+                commissionPercent = operations.commissionPercent,
+                pickupDistanceKm = preferExplicit(
+                    operations.pickupDistanceManualKm,
+                    pickupFromNotification
+                ),
+                tripDistanceKm = preferExplicit(
+                    operations.tripDistanceManualKm,
+                    tripFromNotification
+                ),
+                emptyReturnDistanceKm = operations.emptyReturnDistanceKm,
+                totalDurationMinutes = duration,
+                fuelConsumptionLitersPer100Km = operations.fuelConsumptionLitersPer100Km,
+                fuelPriceEgpPerLiter = operations.fuelPriceEgpPerLiter,
+                maintenanceCostEgpPerKm = operations.maintenanceCostEgpPerKm,
+                otherCostEgp = operations.otherCostEgp,
+                minimumNetPerHourEgp = operations.minimumNetPerHourEgp,
+                minimumNetPerKmEgp = operations.minimumNetPerKmEgp
+            )
+        )
+
+        return assessment.toCard(notification.offerId.value)
+    }
+
+    private fun notificationDistanceFor(
+        notification: NotificationRideOfferFacts,
+        expectedMeaning: OfferDistanceMeaning
+    ): SourcedValue<Double> {
+        val meaning = notification.distanceMeaning
+        if (meaning.value != expectedMeaning || meaning.source == null) {
+            return SourcedValue(null, null)
+        }
+
+        val distance = notification.singleDistanceKm
+        if (distance.value == null || distance.source == null) {
+            return SourcedValue(null, null)
+        }
+
+        return distance
+    }
+
+    /**
+     * A partially supplied manual override is not silently replaced by a
+     * notification value. It is forwarded to validation and therefore fails
+     * closed instead of concealing an incomplete override.
+     */
+    private fun <T> preferExplicit(
+        override: SourcedValue<T>,
+        fallback: SourcedValue<T>
+    ): SourcedValue<T> {
+        return if (override.value != null || override.source != null) override else fallback
+    }
+
+    private fun ShiftDecisionAssessment.toCard(offerId: String?): ShiftDecisionCard {
+        val headline = when (recommendation) {
+            ShiftRecommendation.ACCEPT -> "اقبل"
+            ShiftRecommendation.WAIT -> "انتظر"
+            ShiftRecommendation.SKIP -> "سيب"
+            ShiftRecommendation.NEEDS_DATA -> "بيانات ناقصة"
+            ShiftRecommendation.INVALID_INPUT -> "بيانات غير صالحة"
+        }
+
+        val explanation = when (recommendation) {
+            ShiftRecommendation.ACCEPT ->
+                "التقدير تجاوز هدفي صافي الربح لكل ساعة ولكل كيلومتر. راجع تفاصيل الرحلة قبل اتخاذ القرار."
+            ShiftRecommendation.WAIT ->
+                "الربح التقديري موجب، لكنه لم يحقق أحد هدفي الربحية على الأقل. انتظر عرضًا أفضل أو راجع المدخلات."
+            ShiftRecommendation.SKIP ->
+                "التكاليف التقديرية تساوي الدخل أو تتجاوزه؛ لا تحقق الرحلة ربحًا صافيًا موجبًا."
+            ShiftRecommendation.NEEDS_DATA ->
+                "لا يمكن إصدار توصية موثوقة قبل استكمال البيانات المطلوبة."
+            ShiftRecommendation.INVALID_INPUT ->
+                "توجد قيمة خارج النطاق المسموح؛ صحح المدخلات قبل إعادة التقييم."
+        }
+
+        return ShiftDecisionCard(
+            offerId = offerId,
+            recommendation = recommendation,
+            headlineArabic = headline,
+            explanationArabic = explanation,
+            netEgp = netEgp,
+            netPerHourEgp = netPerHourEgp,
+            netPerKmEgp = netPerKmEgp,
+            totalDistanceKm = totalDistanceKm,
+            missingFields = missingFields,
+            invalidFields = invalidFields,
+            provenance = provenance
+        )
+    }
+}
