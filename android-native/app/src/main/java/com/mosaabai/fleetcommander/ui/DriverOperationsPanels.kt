@@ -10,6 +10,8 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,6 +32,7 @@ import com.mosaabai.fleetcommander.operations.DriverOperationsState
 import com.mosaabai.fleetcommander.operations.DriverOperationsRules
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.operations.RideHistoryAnalytics
+import com.mosaabai.fleetcommander.operations.RideJournalSnapshotLinking
 import com.mosaabai.fleetcommander.operations.RideHistoryRecord
 import com.mosaabai.fleetcommander.operations.RideLogProvider
 import com.mosaabai.fleetcommander.operations.RideLogStatus
@@ -157,6 +160,7 @@ fun RideJournalPanel(store: DriverOperationsStore) {
     var actualOther by remember { mutableStateOf("0") }
     var status by remember { mutableStateOf("دفتر الرحلات محلي ومشفّر.") }
     var expanded by remember { mutableStateOf(false) }
+    var snapshotPickerExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(store) {
         runCatching { withContext(Dispatchers.IO) { store.load() } }
@@ -169,6 +173,9 @@ fun RideJournalPanel(store: DriverOperationsStore) {
     }
 
     val summary = remember(state.rideHistory) { RideHistoryAnalytics.summarize(state.rideHistory) }
+    val availableSnapshots = remember(state, provider) {
+        RideJournalSnapshotLinking.availableSnapshots(state, provider)
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -211,8 +218,51 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                 OperationsField("الأجرة المقدرة", estimatedFare, Modifier.weight(1f)) { estimatedFare = it }
                 OperationsField("صافي متوقع", estimatedNet, Modifier.weight(1f)) { estimatedNet = it }
             }
-            OperationsField("معرّف العرض الأصلي (اختياري)", sourceOfferId) { sourceOfferId = it }
-            Text("أدخل معرّف الإشعار نفسه لربط النتيجة بهذا العرض. لا تضع بيانات شخصية.", color = OperationsMuted, fontSize = 8.sp)
+            TextButton(
+                enabled = loaded && availableSnapshots.isNotEmpty(),
+                onClick = { snapshotPickerExpanded = true },
+            ) {
+                Text(
+                    "اختيار العرض الأصلي من التوقعات المحفوظة (${availableSnapshots.size})",
+                    color = OperationsAccent,
+                    fontSize = 9.sp,
+                )
+            }
+            DropdownMenu(
+                expanded = snapshotPickerExpanded,
+                onDismissRequest = { snapshotPickerExpanded = false },
+            ) {
+                availableSnapshots.take(20).forEach { snapshot ->
+                    DropdownMenuItem(
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(
+                                    "${snapshot.recommendation.name} · ${snapshot.estimatedNetEgp?.money() ?: "صافي غير متاح"} ج.م",
+                                    color = OperationsText,
+                                    fontSize = 10.sp,
+                                )
+                                Text(
+                                    "عرض ${snapshot.offerId.take(18)} · ${snapshot.capturedAtEpochMillis}",
+                                    color = OperationsMuted,
+                                    fontSize = 8.sp,
+                                )
+                            }
+                        },
+                        onClick = {
+                            sourceOfferId = snapshot.offerId
+                            snapshot.estimatedNetEgp?.let { estimatedNet = it.money() }
+                            snapshot.fareEgp?.let { estimatedFare = it.money() }
+                            snapshotPickerExpanded = false
+                        },
+                    )
+                }
+            }
+            OperationsField("معرّف العرض الأصلي (اختياري / إدخال يدوي)", sourceOfferId) { sourceOfferId = it }
+            Text(
+                "اختر عرضًا محفوظًا لتعبئة المعرّف والتقدير تلقائيًا. تُخفى العروض المرتبطة مسبقًا وتُطابق المنصة المختارة فقط.",
+                color = OperationsMuted,
+                fontSize = 8.sp,
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OperationsField("المبلغ المستلم فعليًا", actualPayout, Modifier.weight(1f)) { actualPayout = it }
                 OperationsField("المسافة الكلية (كم)", actualDistance, Modifier.weight(1f)) { actualDistance = it }
