@@ -225,6 +225,7 @@ fun LiveShiftDecisionPanel(
                     fontSize = 10.sp,
                 )
                 Text("السعر المستخرج: " + fareText + " · المسافة: " + distanceText, color = DecisionMuted, fontSize = 10.sp)
+                Text("معرّف العرض للربط بسجل النتيجة: ${offer.id}", color = DecisionMuted, fontSize = 8.sp)
             }
 
             if (isLiveSignal && decisionState.decisionCard != null) {
