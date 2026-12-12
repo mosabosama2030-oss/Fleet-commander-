@@ -154,8 +154,8 @@ object RideOfferEconomicsEngine {
         val fuelCost = totalKm * consumption / 100.0 * fuelPrice
         val maintenanceCost = totalKm * maintenancePerKm
         val driverPayout = fare - platformFee
-        val totalCost = fuelCost + maintenanceCost + otherCosts
-        val net = driverPayout - totalCost
+        val totalCost = platformFee + fuelCost + maintenanceCost + otherCosts
+        val net = fare - totalCost
         val netPerHour = net / (minutes / 60.0)
         val netPerKm = net / totalKm
 
