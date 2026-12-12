@@ -30,6 +30,7 @@ import com.mosaabai.fleetcommander.economics.RideOfferDecision
 import com.mosaabai.fleetcommander.economics.RideOfferEconomicsEngine
 import com.mosaabai.fleetcommander.economics.RideOfferEconomicsInput
 import com.mosaabai.fleetcommander.economics.RideOfferEconomicsResult
+import com.mosaabai.fleetcommander.economics.RideOfferFareBasis
 import com.mosaabai.fleetcommander.notifications.RideDistanceMeaning
 import com.mosaabai.fleetcommander.notifications.RideOfferEvent
 import com.mosaabai.fleetcommander.notifications.RideOfferEventBus
@@ -50,6 +51,7 @@ fun RideOfferEconomicsPanel() {
     var latestOffer by remember { mutableStateOf<RideOfferEvent?>(null) }
     var expanded by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<RideOfferEconomicsResult?>(null) }
+    var fareBasis by remember { mutableStateOf<RideOfferFareBasis?>(null) }
 
     LaunchedEffect(store) {
         runCatching { withContext(Dispatchers.IO) { store.load().maxByOrNull { it.receivedAtEpochMillis } } }
@@ -79,6 +81,7 @@ fun RideOfferEconomicsPanel() {
     var fuelPrice by remember { mutableStateOf("") }
     var feePercent by remember { mutableStateOf("") }
     var maintenancePerKm by remember { mutableStateOf("") }
+    var otherCosts by remember { mutableStateOf("") }
     var minimumPerHour by remember { mutableStateOf("") }
     var minimumPerKm by remember { mutableStateOf("") }
 
@@ -108,11 +111,20 @@ fun RideOfferEconomicsPanel() {
 
             if (expanded) {
                 Text(
-                    "أدخل المسافتين منفصلتين. مسافة الوصول للراكب ليست مسافة الرحلة. الزمن من قبول العرض حتى النزول. لا تترك أي خانة مجهولة إذا أردت قرارًا.",
+                    "أدخل المسافتين منفصلتين. حدّد هل الأجرة قبل العمولة أم صافي مستحق السائق. الزمن من قبول العرض حتى النزول. أدخل الرسوم الأخرى إن وجدت.",
                     color = EconomicsWarning,
                     fontSize = 9.sp,
                     lineHeight = 14.sp,
                 )
+                Text("نوع الأجرة الظاهرة — اختر بدقة حتى لا تُخصم العمولة مرتين:", color = EconomicsText, fontSize = 9.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = { fareBasis = RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE; result = null }) {
+                        Text(if (fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE) "✓ قبل العمولة" else "قبل العمولة", color = EconomicsAccent, fontSize = 9.sp)
+                    }
+                    TextButton(onClick = { fareBasis = RideOfferFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE; result = null }) {
+                        Text(if (fareBasis == RideOfferFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE) "✓ صافي السائق" else "صافي السائق", color = EconomicsAccent, fontSize = 9.sp)
+                    }
+                }
                 EconomicsField("الأجرة (جنيه)", fare) { fare = it; result = null }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     EconomicsField("إلى الراكب (كم)", pickupKm, Modifier.weight(1f)) { pickupKm = it; result = null }
@@ -128,7 +140,11 @@ fun RideOfferEconomicsPanel() {
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     EconomicsField("صيانة/استهلاك لكل كم", maintenancePerKm, Modifier.weight(1f)) { maintenancePerKm = it; result = null }
-                    EconomicsField("هدف صافي الساعة", minimumPerHour, Modifier.weight(1f)) { minimumPerHour = it; result = null }
+                    EconomicsField("تكاليف أخرى (رسوم/انتظار)", otherCosts, Modifier.weight(1f)) { otherCosts = it; result = null }
+                }
+                EconomicsField("هدف صافي الساعة", minimumPerHour) { minimumPerHour = it; result = null }
+                if (fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE) {
+                    EconomicsField("عمولة المنصة (%)", feePercent) { feePercent = it; result = null }
                 }
                 EconomicsField("هدف صافي الكيلومتر (جنيه)", minimumPerKm) { minimumPerKm = it; result = null }
                 Button(
@@ -136,13 +152,15 @@ fun RideOfferEconomicsPanel() {
                         result = RideOfferEconomicsEngine.evaluate(
                             RideOfferEconomicsInput(
                                 fareEgp = fare.toFiniteDouble(),
+                                fareBasis = fareBasis,
                                 pickupDistanceKm = pickupKm.toFiniteDouble(),
                                 tripDistanceKm = tripKm.toFiniteDouble(),
                                 estimatedMinutes = minutes.toFiniteDouble(),
                                 fuelConsumptionLitersPer100Km = consumption.toFiniteDouble(),
                                 fuelPriceEgpPerLiter = fuelPrice.toFiniteDouble(),
-                                platformFeePercent = feePercent.toFiniteDouble(),
+                                platformFeePercent = if (fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE) feePercent.toFiniteDouble() else null,
                                 maintenanceCostEgpPerKm = maintenancePerKm.toFiniteDouble(),
+                                otherCostsEgp = otherCosts.toFiniteDouble(),
                                 minimumNetPerHourEgp = minimumPerHour.toFiniteDouble(),
                                 minimumNetPerKmEgp = minimumPerKm.toFiniteDouble(),
                             ),
@@ -198,14 +216,14 @@ private fun EconomicsResultView(result: RideOfferEconomicsResult) {
             result.validationErrors.forEach { Text(it, color = Color(0xFFFF8A8A), fontSize = 9.sp) }
         }
         result.netEarningsEgp?.let {
-            Text("الصافي التقديري: ${it.money()} جنيه", color = EconomicsText, fontSize = 10.sp)
+            Text("صافي السائق قبل المصروفات: ${result.driverPayoutBeforeCostsEgp!!.money()} جنيه · الصافي التقديري: ${it.money()} جنيه", color = EconomicsText, fontSize = 10.sp)
             Text(
                 "صافي الساعة: ${result.netPerHourEgp!!.money()} · صافي كم: ${result.netPerKmEgp!!.money()}",
                 color = EconomicsText,
                 fontSize = 10.sp,
             )
             Text(
-                "عمولة: ${result.platformFeeEgp!!.money()} · وقود: ${result.fuelCostEgp!!.money()} · صيانة/استهلاك: ${result.maintenanceCostEgp!!.money()} · إجمالي التكلفة: ${result.totalCostEgp!!.money()}",
+                "عمولة: ${result.platformFeeEgp!!.money()} · وقود: ${result.fuelCostEgp!!.money()} · صيانة: ${result.maintenanceCostEgp!!.money()} · تكاليف أخرى: ${result.otherCostsEgp!!.money()} · إجمالي التكلفة: ${result.totalCostEgp!!.money()}",
                 color = EconomicsMuted,
                 fontSize = 9.sp,
             )
