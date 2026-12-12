@@ -131,6 +131,8 @@ class DriverOperationsRulesTest {
         assertEquals(14.0, summary.actualDistanceTotalKm, 0.0001)
         assertEquals(45.0, summary.actualTimeTotalMinutes, 0.0001)
         assertEquals(173.333333, summary.averageActualNetPerHourEgp!!, 0.0001)
+        assertEquals(1, summary.comparedEstimateCount)
+        assertEquals(10.0, summary.averageActualMinusEstimatedNetEgp!!, 0.0001)
     }
 
     private fun completedRide(recordedAtEpochMillis: Long) =
