@@ -10,12 +10,12 @@ import com.mosaabai.fleetcommander.notifications.RideOfferEvent
 object RideOfferShiftFactMapper {
 
     fun map(event: RideOfferEvent): NotificationRideOfferFacts {
-        val fare = if (event.currency.equals("EGP", ignoreCase = true)) {
+        val fare: SourcedValue<Double> = if (event.currency.equals("EGP", ignoreCase = true)) {
             event.fareAmount?.let { amount ->
-                SourcedValue(amount, ShiftInputSource.NOTIFICATION)
-            } ?: SourcedValue(null, null)
+                SourcedValue<Double>(amount, ShiftInputSource.NOTIFICATION)
+            } ?: SourcedValue<Double>(null, null)
         } else {
-            SourcedValue(null, null)
+            SourcedValue<Double>(null, null)
         }
 
         val meaning = when (event.distanceMeaning) {
@@ -24,9 +24,9 @@ object RideOfferShiftFactMapper {
             RideDistanceMeaning.UNKNOWN -> OfferDistanceMeaning.UNKNOWN
         }
 
-        val distance = event.distanceKm?.let {
-            SourcedValue(it, ShiftInputSource.NOTIFICATION)
-        } ?: SourcedValue(null, null)
+        val distance: SourcedValue<Double> = event.distanceKm?.let {
+            SourcedValue<Double>(it, ShiftInputSource.NOTIFICATION)
+        } ?: SourcedValue<Double>(null, null)
 
         return NotificationRideOfferFacts(
             offerId = SourcedValue(event.id, ShiftInputSource.NOTIFICATION),
