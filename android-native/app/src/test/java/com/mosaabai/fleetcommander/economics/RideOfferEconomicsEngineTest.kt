@@ -14,11 +14,14 @@ class RideOfferEconomicsEngineTest {
         consumption: Double? = 8.0,
         fuelPrice: Double? = 20.0,
         feePercent: Double? = 20.0,
+        fareBasis: RideOfferFareBasis? = RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE,
         maintenancePerKm: Double? = 2.0,
+        otherCosts: Double? = 0.0,
         minimumPerHour: Double? = 150.0,
         minimumPerKm: Double? = 8.0,
     ) = RideOfferEconomicsInput(
         fareEgp = fare,
+        fareBasis = fareBasis,
         pickupDistanceKm = pickupKm,
         tripDistanceKm = tripKm,
         estimatedMinutes = minutes,
@@ -26,6 +29,7 @@ class RideOfferEconomicsEngineTest {
         fuelPriceEgpPerLiter = fuelPrice,
         platformFeePercent = feePercent,
         maintenanceCostEgpPerKm = maintenancePerKm,
+        otherCostsEgp = otherCosts,
         minimumNetPerHourEgp = minimumPerHour,
         minimumNetPerKmEgp = minimumPerKm,
     )
@@ -39,6 +43,7 @@ class RideOfferEconomicsEngineTest {
         assertEquals(19.2, result.fuelCostEgp!!, 0.0001)
         assertEquals(24.0, result.maintenanceCostEgp!!, 0.0001)
         assertEquals(83.2, result.totalCostEgp!!, 0.0001)
+        assertEquals(160.0, result.driverPayoutBeforeCostsEgp!!, 0.0001)
         assertEquals(116.8, result.netEarningsEgp!!, 0.0001)
         assertEquals(12.0, result.totalDistanceKm!!, 0.0001)
         assertEquals(175.2, result.netPerHourEgp!!, 0.0001)
@@ -90,6 +95,40 @@ class RideOfferEconomicsEngineTest {
 
         assertEquals(RideOfferDecision.INVALID_INPUT, result.decision)
         assertFalse(result.validationErrors.isEmpty())
+    }
+
+    @Test
+    fun driverPayoutFareDoesNotHavePlatformFeeDeductedTwice() {
+        val result = RideOfferEconomicsEngine.evaluate(
+            completeInput(fareBasis = RideOfferFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE),
+        )
+
+        assertEquals(0.0, result.platformFeeEgp!!, 0.0001)
+        assertEquals(200.0, result.driverPayoutBeforeCostsEgp!!, 0.0001)
+        assertEquals(116.8, result.netEarningsEgp!!, 0.0001)
+    }
+
+    @Test
+    fun grossFareRequiresExplicitPlatformFeePercentButDriverPayoutDoesNot() {
+        val gross = RideOfferEconomicsEngine.evaluate(completeInput(feePercent = null))
+        val payout = RideOfferEconomicsEngine.evaluate(
+            completeInput(
+                fareBasis = RideOfferFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE,
+                feePercent = null,
+            ),
+        )
+
+        assertEquals(RideOfferDecision.NEEDS_DATA, gross.decision)
+        assertTrue(gross.missingInputs.contains("platformFeePercent"))
+        assertEquals(RideOfferDecision.ACCEPT, payout.decision)
+    }
+
+    @Test
+    fun otherCostsAreIncludedInNetRevenue() {
+        val result = RideOfferEconomicsEngine.evaluate(completeInput(otherCosts = 15.0))
+
+        assertEquals(15.0, result.otherCostsEgp!!, 0.0001)
+        assertEquals(101.8, result.netEarningsEgp!!, 0.0001)
     }
 
     @Test
