@@ -314,6 +314,8 @@ fun FleetCommanderApp() {
                         Spacer(Modifier.height(8.dp))
                         RideJournalPanel(driverOperationsStore)
                         Spacer(Modifier.height(8.dp))
+                        RideHistoryCalibrationPanel(driverOperationsStore)
+                        Spacer(Modifier.height(8.dp))
                     }
                     ShiftClockPanel(
                         repository = repository,
