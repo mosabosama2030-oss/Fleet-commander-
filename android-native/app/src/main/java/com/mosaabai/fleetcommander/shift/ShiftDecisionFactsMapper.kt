@@ -35,7 +35,7 @@ object ShiftDecisionFactsMapper {
         profile: VehicleOperatingProfile?,
         manual: ShiftManualDecisionInputs
     ): ShiftDecisionFacts {
-        val fareFromNotification = if (offer.currency == "EGP") {
+        val fareFromNotification: SourcedValue<Double> = if (offer.currency == "EGP") {
             sourced(offer.fareAmount, ShiftInputSource.NOTIFICATION)
         } else {
             SourcedValue(null, null)
