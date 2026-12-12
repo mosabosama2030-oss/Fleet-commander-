@@ -27,6 +27,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mosaabai.fleetcommander.operations.DriverOperationsState
+import com.mosaabai.fleetcommander.operations.DriverOperationsRules
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.operations.RideHistoryAnalytics
 import com.mosaabai.fleetcommander.operations.RideHistoryRecord
@@ -47,7 +48,6 @@ private val OperationsWarning = Color(0xFFFFD38A)
 @Composable
 fun VehicleOperatingProfilePanel(store: DriverOperationsStore) {
     val scope = rememberCoroutineScope()
-    var profile by remember { mutableStateOf<VehicleOperatingProfile?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("تحميل ملف السيارة المحلي المشفر…") }
     var expanded by remember { mutableStateOf(false) }
@@ -60,7 +60,6 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore) {
     LaunchedEffect(store) {
         runCatching { withContext(Dispatchers.IO) { store.load().vehicleProfile } }
             .onSuccess { saved ->
-                profile = saved
                 consumption = saved?.fuelConsumptionLitersPer100Km?.plain() ?: ""
                 fuelPrice = saved?.fuelPriceEgpPerLiter?.plain() ?: ""
                 maintenancePerKm = saved?.maintenanceCostEgpPerKm?.plain() ?: ""
@@ -105,24 +104,29 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore) {
             Button(
                 enabled = loaded,
                 onClick = {
-                    val candidate = VehicleOperatingProfile(
-                        fuelConsumptionLitersPer100Km = consumption.toOptionalDouble(),
-                        fuelPriceEgpPerLiter = fuelPrice.toOptionalDouble(),
-                        maintenanceCostEgpPerKm = maintenancePerKm.toOptionalDouble(),
-                        minimumNetPerHourEgp = minimumPerHour.toOptionalDouble(),
-                        minimumNetPerKmEgp = minimumPerKm.toOptionalDouble(),
-                        updatedAtEpochMillis = System.currentTimeMillis(),
-                    )
-                    scope.launch {
-                        status = "جارٍ التحقق والحفظ على الجهاز…"
-                        runCatching {
-                            withContext(Dispatchers.IO) { store.saveVehicleProfile(candidate) }
-                        }.onSuccess {
-                            profile = candidate
-                            status = "حُفظ ملف السيارة محليًا بتشفير Android Keystore."
-                        }.onFailure { error ->
-                            status = error.message ?: "تعذر حفظ ملف السيارة. راجع القيم المدخلة."
+                    val candidateResult = runCatching {
+                        VehicleOperatingProfile(
+                            fuelConsumptionLitersPer100Km = consumption.toOptionalDouble(),
+                            fuelPriceEgpPerLiter = fuelPrice.toOptionalDouble(),
+                            maintenanceCostEgpPerKm = maintenancePerKm.toOptionalDouble(),
+                            minimumNetPerHourEgp = minimumPerHour.toOptionalDouble(),
+                            minimumNetPerKmEgp = minimumPerKm.toOptionalDouble(),
+                            updatedAtEpochMillis = System.currentTimeMillis(),
+                        )
+                    }
+                    candidateResult.onSuccess { candidate ->
+                        scope.launch {
+                            status = "جارٍ التحقق والحفظ على الجهاز…"
+                            runCatching {
+                                withContext(Dispatchers.IO) { store.saveVehicleProfile(candidate) }
+                            }.onSuccess {
+                                status = "حُفظ ملف السيارة محليًا بتشفير Android Keystore."
+                            }.onFailure { error ->
+                                status = error.message ?: "تعذر حفظ ملف السيارة. راجع القيم المدخلة."
+                            }
                         }
+                    }.onFailure { error ->
+                        status = error.message ?: "قيمة رقمية غير صحيحة."
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -220,38 +224,44 @@ fun RideJournalPanel(store: DriverOperationsStore) {
             Button(
                 enabled = loaded,
                 onClick = {
-                    val record = RideHistoryRecord(
-                        id = UUID.randomUUID().toString(),
-                        provider = provider,
-                        status = RideLogStatus.COMPLETED,
-                        recordedAtEpochMillis = System.currentTimeMillis(),
-                        estimatedFareEgp = estimatedFare.toOptionalDouble(),
-                        estimatedNetEgp = estimatedNet.toOptionalSignedDouble(),
-                        actualDriverPayoutEgp = actualPayout.toOptionalDouble(),
-                        actualTotalDistanceKm = actualDistance.toOptionalDouble(),
-                        actualDurationMinutes = actualMinutes.toOptionalDouble(),
-                        actualFuelCostEgp = actualFuel.toOptionalDouble(),
-                        actualMaintenanceCostEgp = actualMaintenance.toOptionalDouble(),
-                        actualOtherCostsEgp = actualOther.toOptionalDouble(),
-                    )
-                    scope.launch {
-                        status = "جارٍ التحقق من البيانات وحفظ الرحلة…"
-                        runCatching { withContext(Dispatchers.IO) { store.appendRide(record) } }
-                            .onSuccess {
-                                state = withContext(Dispatchers.IO) { store.load() }
-                                estimatedFare = ""
-                                estimatedNet = ""
-                                actualPayout = ""
-                                actualDistance = ""
-                                actualMinutes = ""
-                                actualFuel = ""
-                                actualMaintenance = ""
-                                actualOther = "0"
-                                status = "تم تسجيل الرحلة المكتملة وحفظها مشفرة."
-                            }
-                            .onFailure { error ->
-                                status = error.message ?: "لم تُحفظ الرحلة. راجع البيانات المطلوبة."
-                            }
+                    val recordResult = runCatching {
+                        RideHistoryRecord(
+                            id = UUID.randomUUID().toString(),
+                            provider = provider,
+                            status = RideLogStatus.COMPLETED,
+                            recordedAtEpochMillis = System.currentTimeMillis(),
+                            estimatedFareEgp = estimatedFare.toOptionalDouble(),
+                            estimatedNetEgp = estimatedNet.toOptionalSignedDouble(),
+                            actualDriverPayoutEgp = actualPayout.toOptionalDouble(),
+                            actualTotalDistanceKm = actualDistance.toOptionalDouble(),
+                            actualDurationMinutes = actualMinutes.toOptionalDouble(),
+                            actualFuelCostEgp = actualFuel.toOptionalDouble(),
+                            actualMaintenanceCostEgp = actualMaintenance.toOptionalDouble(),
+                            actualOtherCostsEgp = actualOther.toOptionalDouble(),
+                        ).also(DriverOperationsRules::validateRecord)
+                    }
+                    recordResult.onSuccess { record ->
+                        scope.launch {
+                            status = "جارٍ التحقق من البيانات وحفظ الرحلة…"
+                            runCatching { withContext(Dispatchers.IO) { store.appendRide(record) } }
+                                .onSuccess {
+                                    state = withContext(Dispatchers.IO) { store.load() }
+                                    estimatedFare = ""
+                                    estimatedNet = ""
+                                    actualPayout = ""
+                                    actualDistance = ""
+                                    actualMinutes = ""
+                                    actualFuel = ""
+                                    actualMaintenance = ""
+                                    actualOther = "0"
+                                    status = "تم تسجيل الرحلة المكتملة وحفظها مشفرة."
+                                }
+                                .onFailure { error ->
+                                    status = error.message ?: "لم تُحفظ الرحلة. راجع البيانات المطلوبة."
+                                }
+                        }
+                    }.onFailure { error ->
+                        status = error.message ?: "أدخل بيانات الرحلة الفعلية كاملة."
                     }
                 },
                 modifier = Modifier.fillMaxWidth(),
@@ -261,25 +271,31 @@ fun RideJournalPanel(store: DriverOperationsStore) {
             TextButton(
                 enabled = loaded,
                 onClick = {
-                    val record = RideHistoryRecord(
-                        id = UUID.randomUUID().toString(),
-                        provider = provider,
-                        status = RideLogStatus.SKIPPED,
-                        recordedAtEpochMillis = System.currentTimeMillis(),
-                        estimatedFareEgp = estimatedFare.toOptionalDouble(),
-                        estimatedNetEgp = estimatedNet.toOptionalSignedDouble(),
-                    )
-                    scope.launch {
-                        runCatching { withContext(Dispatchers.IO) { store.appendRide(record) } }
-                            .onSuccess {
-                                state = withContext(Dispatchers.IO) { store.load() }
-                                estimatedFare = ""
-                                estimatedNet = ""
-                                status = "تم تسجيل العرض المتروك. لم تتم إضافة دخل فعلي."
-                            }
-                            .onFailure { error ->
-                                status = error.message ?: "تعذر تسجيل العرض المتروك."
-                            }
+                    val recordResult = runCatching {
+                        RideHistoryRecord(
+                            id = UUID.randomUUID().toString(),
+                            provider = provider,
+                            status = RideLogStatus.SKIPPED,
+                            recordedAtEpochMillis = System.currentTimeMillis(),
+                            estimatedFareEgp = estimatedFare.toOptionalDouble(),
+                            estimatedNetEgp = estimatedNet.toOptionalSignedDouble(),
+                        ).also(DriverOperationsRules::validateRecord)
+                    }
+                    recordResult.onSuccess { record ->
+                        scope.launch {
+                            runCatching { withContext(Dispatchers.IO) { store.appendRide(record) } }
+                                .onSuccess {
+                                    state = withContext(Dispatchers.IO) { store.load() }
+                                    estimatedFare = ""
+                                    estimatedNet = ""
+                                    status = "تم تسجيل العرض المتروك. لم تتم إضافة دخل فعلي."
+                                }
+                                .onFailure { error ->
+                                    status = error.message ?: "تعذر تسجيل العرض المتروك."
+                                }
+                        }
+                    }.onFailure { error ->
+                        status = error.message ?: "تعذر تسجيل العرض المتروك."
                     }
                 },
             ) {
