@@ -46,6 +46,8 @@ data class RideHistoryRecord(
     val actualFuelCostEgp: Double? = null,
     val actualMaintenanceCostEgp: Double? = null,
     val actualOtherCostsEgp: Double? = null,
+    /** Stable ID of the originating notification offer, when this outcome is linked to a live recommendation. */
+    val sourceOfferId: String? = null,
 ) {
     /** Null until every amount needed for an actual net calculation is supplied. */
     fun actualNetEgpOrNull(): Double? {
@@ -127,6 +129,11 @@ object DriverOperationsRules {
         checkOptional("actualFuelCostEgp", record.actualFuelCostEgp)
         checkOptional("actualMaintenanceCostEgp", record.actualMaintenanceCostEgp)
         checkOptional("actualOtherCostsEgp", record.actualOtherCostsEgp)
+        record.sourceOfferId?.let {
+            require(it.isNotBlank() && it.length <= 128 && it == it.trim()) {
+                "sourceOfferId must be a non-blank stable identifier of at most 128 characters"
+            }
+        }
 
         if (record.status == RideLogStatus.COMPLETED) {
             require(record.actualDriverPayoutEgp != null) { "A completed ride needs its actual driver payout" }
