@@ -112,6 +112,8 @@ class DriverOperationsStore(context: Context) {
                     writeNullableDouble(data, record.actualFuelCostEgp)
                     writeNullableDouble(data, record.actualMaintenanceCostEgp)
                     writeNullableDouble(data, record.actualOtherCostsEgp)
+                    data.writeBoolean(record.sourceOfferId != null)
+                    record.sourceOfferId?.let(data::writeUTF)
                 }
             }
             bytes.toByteArray()
@@ -122,7 +124,10 @@ class DriverOperationsStore(context: Context) {
     private fun decode(plain: ByteArray): DriverOperationsState =
         DataInputStream(ByteArrayInputStream(plain)).use { data ->
             if (data.readInt() != MAGIC) throw IOException("Driver operations data has an invalid header")
-            if (data.readInt() != FORMAT_VERSION) throw IOException("Unsupported driver operations data version")
+            val dataVersion = data.readInt()
+            if (dataVersion !in LEGACY_FORMAT_VERSION..FORMAT_VERSION) {
+                throw IOException("Unsupported driver operations data version")
+            }
             val profile = if (data.readBoolean()) {
                 VehicleOperatingProfile(
                     fuelConsumptionLitersPer100Km = readNullableDouble(data),
@@ -154,6 +159,7 @@ class DriverOperationsStore(context: Context) {
                             actualFuelCostEgp = readNullableDouble(data),
                             actualMaintenanceCostEgp = readNullableDouble(data),
                             actualOtherCostsEgp = readNullableDouble(data),
+                            sourceOfferId = if (dataVersion >= 2 && data.readBoolean()) data.readUTF() else null,
                         ),
                     )
                 }
@@ -184,7 +190,11 @@ class DriverOperationsStore(context: Context) {
             throw IOException("Encrypted driver operations file has an invalid size")
         }
         val header = envelope.copyOfRange(0, HEADER_BYTES)
-        if (!header.contentEquals(header())) throw IOException("Unsupported driver operations envelope")
+        val headerMagic = header.copyOfRange(0, 4)
+        val headerVersion = header[4].toInt() and 0xFF
+        if (!headerMagic.contentEquals(MAGIC_BYTES) ||
+            headerVersion !in LEGACY_FORMAT_VERSION..FORMAT_VERSION
+        ) throw IOException("Unsupported driver operations envelope")
         val nonce = envelope.copyOfRange(HEADER_BYTES, HEADER_BYTES + NONCE_BYTES)
         val encrypted = envelope.copyOfRange(HEADER_BYTES + NONCE_BYTES, envelope.size)
         return try {
@@ -254,7 +264,9 @@ class DriverOperationsStore(context: Context) {
         private const val FILE_NAME = "fleet-commander-driver-operations.enc"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "fleet_commander_driver_ops_aes_v1"
-        private const val FORMAT_VERSION = 1
+        private const val LEGACY_FORMAT_VERSION = 1
+        private const val FORMAT_VERSION = 2
+        private val MAGIC_BYTES = byteArrayOf(0x46, 0x43, 0x4F, 0x50) // FCOP
         private const val MAGIC = 0x46434F50 // FCOP
         private const val HEADER_BYTES = 5
         private const val NONCE_BYTES = 12
