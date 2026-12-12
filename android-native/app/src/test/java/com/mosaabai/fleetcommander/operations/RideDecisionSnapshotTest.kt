@@ -143,6 +143,33 @@ class RideDecisionSnapshotTest {
     }
 
     @Test
+    fun snapshotSelectionReturnsOnlyUnlinkedOffersNewestFirstWithoutGuessing() {
+        val older = snapshot("offer-older").copy(capturedAtEpochMillis = 1_000L)
+        val linked = snapshot("offer-linked").copy(capturedAtEpochMillis = 2_000L)
+        val newer = snapshot("offer-newer").copy(capturedAtEpochMillis = 3_000L)
+        val state = DriverOperationsState(
+            rideHistory = listOf(completedOutcome("offer-linked")),
+            decisionSnapshots = listOf(older, linked, newer),
+        )
+
+        val available = RideDecisionSnapshotSelection.availableForOutcome(state)
+
+        assertEquals(listOf("offer-newer", "offer-older"), available.map { it.offerId })
+        assertFalse(available.any { it.offerId == "offer-linked" })
+    }
+
+    @Test
+    fun snapshotSelectionReturnsNoOfferWhenEverySnapshotIsAlreadyLinked() {
+        val only = snapshot("offer-used")
+        val state = DriverOperationsState(
+            rideHistory = listOf(completedOutcome("offer-used")),
+            decisionSnapshots = listOf(only),
+        )
+
+        assertTrue(RideDecisionSnapshotSelection.availableForOutcome(state).isEmpty())
+    }
+
+    @Test
     fun snapshotAppendKeepsOnlyTheConfiguredHistoryWindow() {
         val state = (0 until DriverOperationsRules.MAX_DECISION_SNAPSHOTS).fold(
             DriverOperationsState(),
