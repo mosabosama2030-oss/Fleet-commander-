@@ -47,6 +47,9 @@ data class InMotionContext(
     val vehicleCosts: InMotionVehicleCosts?,
     val currentZone: InMotionZoneEstimate? = null,
     val alternativeZone: InMotionZoneEstimate? = null,
+    /** Route estimate to the alternative zone; must be refreshed with the location signal. */
+    val alternativeTravelKm: Double? = null,
+    val alternativeTravelMinutes: Double? = null,
     val pickupRemainingKm: Double? = null,
     val pickupRemainingMinutes: Double? = null,
     val acceptedOfferId: String? = null
@@ -305,11 +308,62 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
             "ابقَ في المنطقة الحالية", "المنطقة البديلة هي نفس منطقتك الحالية. لا توجد فائدة من التحرك.",
             "لا يوجد انتقال جغرافي فعلي."
         )
-        return result(
+        val travelKm = c.alternativeTravelKm
+        val travelMinutes = c.alternativeTravelMinutes
+        if (travelKm == null || travelMinutes == null) return result(
             InMotionAction.NEEDS_DATA, c, interaction, ShiftGoalRisk.UNKNOWN,
             "مسافة الانتقال مطلوبة",
             "توجد بيانات أداء أفضل في منطقة أخرى، لكن أحتاج مسافة وزمن الانتقال لحساب تكلفة البنزين والوقت قبل التوصية بالحركة.",
             "لا يصدر النظام قرار إعادة تموضع اعتمادًا على معدل دخل المنطقة وحده."
+        )
+        if (!travelKm.isFinite() || travelKm < 0.0 ||
+            !travelMinutes.isFinite() || travelMinutes < 0.0 ||
+            travelMinutes >= c.shift.remainingMinutes
+        ) return result(
+            InMotionAction.WAIT_IN_CURRENT_ZONE, c, interaction, goalRisk(c.shift, null),
+            "ابقَ في المنطقة الحالية",
+            "الانتقال المقترح يستهلك وقتًا أكبر من المتاح أو يحتوي على بيانات غير صالحة.",
+            "مدة أو مسافة إعادة التموضع غير صالحة أو تتجاوز الوقت المتبقي."
+        )
+        if (travelKm > c.shift.remainingKilometers) return result(
+            InMotionAction.WAIT_IN_CURRENT_ZONE, c, interaction, goalRisk(c.shift, null),
+            "لا تستهلك كيلومترات الوردية في الانتقال",
+            "المسافة إلى المنطقة البديلة تتجاوز ميزانية الكيلومترات المتبقية.",
+            "إعادة التموضع تتجاوز المسافة المتاحة."
+        )
+        val vehicle = c.vehicleCosts ?: return result(
+            InMotionAction.NEEDS_DATA, c, interaction, ShiftGoalRisk.UNKNOWN,
+            "بيانات تكلفة السيارة ناقصة", "أحتاج تكلفة الوقود والصيانة وقيمة الوقت قبل المقارنة.",
+            "تعذر حساب تكلفة الانتقال.", missingFields = listOf("vehicleCosts")
+        )
+        val errors = validateVehicle(vehicle)
+        if (errors.isNotEmpty()) return result(
+            InMotionAction.NEEDS_DATA, c, interaction, ShiftGoalRisk.UNKNOWN,
+            "بيانات تكلفة السيارة غير صالحة", "راجع إعدادات السيارة.",
+            "مدخلات تكلفة الانتقال غير صالحة.", validationErrors = errors
+        )
+        val fuel = travelKm * vehicle.fuelConsumptionLitersPer100Km / 100.0 * vehicle.fuelPriceEgpPerLiter
+        val wear = travelKm * vehicle.maintenanceCostEgpPerKm
+        val timeCost = travelMinutes / 60.0 * vehicle.timeValueEgpPerHour
+        val repositionCost = fuel + wear + timeCost
+        val currentExpected = requireNotNull(current).realizedNetPerHourEgp * c.shift.remainingMinutes / 60.0
+        val alternativeWorkingMinutes = c.shift.remainingMinutes - travelMinutes
+        val alternativeExpected = requireNotNull(alternative).realizedNetPerHourEgp *
+            alternativeWorkingMinutes / 60.0 - repositionCost
+        val advantage = alternativeExpected - currentExpected
+        val requiredAdvantage = maxOf(
+            policy.minimumRepositionAdvantageEgp,
+            currentExpected * policy.minimumRepositionAdvantagePercent / 100.0
+        )
+        val shouldMove = advantage >= requiredAdvantage
+        return result(
+            if (shouldMove) InMotionAction.REPOSITION_TO_BETTER_ZONE else InMotionAction.WAIT_IN_CURRENT_ZONE,
+            c, interaction, goalRisk(c.shift, null),
+            if (shouldMove) "تحرّك إلى المنطقة الأعلى عائدًا" else "ابقَ في منطقتك الحالية",
+            if (shouldMove) "بعد خصم تكلفة الوقود والصيانة وقيمة وقت الانتقال، المنطقة البديلة يُتوقع أن تحقق زيادة صافية تقارب ${money(advantage)} جنيه. تحرّك فقط عندما يكون ذلك آمنًا."
+            else "الفرق المتوقع بعد خصم الوقود والوقت لا يبرر الانتقال. وفر البنزين وانتظر عرضًا في منطقتك.",
+            "المقارنة تستخدم متوسط صافي الساعة الفعلي في المنطقتين وعدد العينات وحداثتها.",
+            repositionCostEgp = repositionCost, expectedAdvantageEgp = advantage
         )
     }
 
