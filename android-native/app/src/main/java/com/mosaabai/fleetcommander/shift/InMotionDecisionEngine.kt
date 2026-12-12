@@ -72,6 +72,7 @@ data class InMotionDecision(
     val spokenMessageArabic: String,
     val reasonArabic: String,
     val requiredNetPerHourEgp: Double? = null,
+    val requiredNetPerKmEgp: Double? = null,
     val estimatedNetEgp: Double? = null,
     val estimatedNetPerHourEgp: Double? = null,
     val estimatedNetPerKmEgp: Double? = null,
@@ -198,6 +199,7 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         val shift = c.shift
         val gap = (shift.targetNetEgp - shift.actualNetEgp).coerceAtLeast(0.0)
         val requiredPace = gap / (shift.remainingMinutes / 60.0)
+        val requiredNetPerKm = gap / shift.remainingKilometers
         val pickup = candidate.pickupDistanceKm
         val trip = candidate.tripDistanceKm
         val minutes = candidate.estimatedMinutes
@@ -211,7 +213,7 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
             "بيانات الرحلة ناقصة",
             "لا أستطيع حساب الرحلة دون مسافة الوصول ومسافة الرحلة وزمنها.",
             "مسافة الوصول غير المدفوعة يجب أن تكون منفصلة عن مسافة الرحلة.",
-            requiredNetPerHourEgp = requiredPace, missingFields = missing
+            requiredNetPerHourEgp = requiredPace, requiredNetPerKmEgp = requiredNetPerKm, missingFields = missing
         )
         if (requireNotNull(pickup) + requireNotNull(trip) > shift.remainingKilometers ||
             requireNotNull(minutes) > shift.remainingMinutes
@@ -249,7 +251,7 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
             "لا يمكن تقييم العرض",
             "بيانات الأجرة أو العمولة أو التكاليف ناقصة أو غير صالحة. لن أخمّنها.",
             "محرك اقتصاد الرحلة لم يتمكن من إنتاج صافي موثوق.",
-            requiredNetPerHourEgp = requiredPace,
+            requiredNetPerHourEgp = requiredPace, requiredNetPerKmEgp = requiredNetPerKm,
             missingFields = economics.missingInputs, validationErrors = economics.validationErrors
         )
 
@@ -257,7 +259,7 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         val perHour = requireNotNull(economics.netPerHourEgp)
         val perKm = requireNotNull(economics.netPerKmEgp)
         val minimumPerKm = candidate.minimumNetPerKmEgp ?: 0.0
-        val meetsPace = perHour >= requiredPace
+        val meetsPace = perHour >= requiredPace && perKm >= requiredNetPerKm
         val risk = if (meetsPace) ShiftGoalRisk.ON_TRACK else ShiftGoalRisk.AT_RISK
         if (net <= 0.0 || economics.decision == RideOfferDecision.SKIP) return candidateResult(
             InMotionAction.SKIP_UNPROFITABLE_OFFER, c, interaction, risk,
@@ -268,13 +270,13 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
             InMotionAction.SKIP_UNPROFITABLE_OFFER, c, interaction, risk,
             "سيب العرض — العائد لكل كيلومتر منخفض",
             "العائد لكل كيلومتر أقل من الحد الأدنى لسيارتك. لا تقبل لمجرد تعويض الوقت.",
-            economics, requiredPace
+            economics, requiredPace, requiredNetPerKm
         )
         if (meetsPace && economics.decision == RideOfferDecision.ACCEPT) return candidateResult(
             InMotionAction.ACCEPT_OFFER_TO_KEEP_GOAL_ON_TRACK, c, interaction, ShiftGoalRisk.ON_TRACK,
             "اقبل — يحافظ على وتيرة هدف الوردية",
             "العرض يحقق حد الربحية ويتماشى مع صافي الساعة المطلوب للوصول إلى هدفك. راجع العرض ثم قرر.",
-            economics, requiredPace
+            economics, requiredPace, requiredNetPerKm
         )
 
         val current = c.currentZone
@@ -284,14 +286,14 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
             InMotionAction.ACCEPT_LOW_FARE_AS_BETTER_THAN_WAIT, c, interaction,
             ShiftGoalRisk.AT_RISK, "اقبل كحل تعويضي — الهدف ما زال في خطر",
             "العرض أقل من وتيرة هدفك، لكنه أفضل من متوسط صافي الساعة في منطقتك الحالية ويغطي الحد الأدنى لكل كيلومتر. قبوله يحسن فرصك ولا يضمن بلوغ الهدف. القرار لك.",
-            economics, requiredPace
+            economics, requiredPace, requiredNetPerKm
         )
 
         return candidateResult(
             InMotionAction.WAIT_FOR_BETTER_OFFER, c, interaction, ShiftGoalRisk.AT_RISK,
             "انتظر عرضًا أفضل",
             "العرض لا يحقق وتيرة هدف الوردية، ولا توجد مقارنة محلية موثوقة تثبت أنه أفضل من الانتظار.",
-            economics, requiredPace
+            economics, requiredPace, requiredNetPerKm
         )
     }
 
@@ -371,25 +373,27 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
     private fun candidateResult(
         action: InMotionAction, c: InMotionContext, interaction: DriverInteractionMode,
         risk: ShiftGoalRisk, headline: String, spoken: String,
-        economics: RideOfferEconomicsResult, requiredPace: Double
+        economics: RideOfferEconomicsResult, requiredPace: Double, requiredNetPerKm: Double
     ) = result(
         action, c, interaction, risk, headline, spoken,
         "الحساب يخص صافي العرض بعد الوقود والصيانة ورسوم المنصة، ويشمل مسافة الوصول غير المدفوعة.",
-        requiredNetPerHourEgp = requiredPace, estimatedNetEgp = economics.netEarningsEgp,
+        requiredNetPerHourEgp = requiredPace, requiredNetPerKmEgp = requiredNetPerKm,
+        estimatedNetEgp = economics.netEarningsEgp,
         estimatedNetPerHourEgp = economics.netPerHourEgp, estimatedNetPerKmEgp = economics.netPerKmEgp
     )
 
     private fun result(
         action: InMotionAction, c: InMotionContext, interaction: DriverInteractionMode,
         risk: ShiftGoalRisk, headline: String, spoken: String, reason: String,
-        requiredNetPerHourEgp: Double? = null, estimatedNetEgp: Double? = null,
+        requiredNetPerHourEgp: Double? = null, requiredNetPerKmEgp: Double? = null,
+        estimatedNetEgp: Double? = null,
         estimatedNetPerHourEgp: Double? = null, estimatedNetPerKmEgp: Double? = null,
         unpaidPickupFuelAndWearCostEgp: Double? = null, unpaidPickupTimeCostEgp: Double? = null,
         repositionCostEgp: Double? = null, expectedAdvantageEgp: Double? = null,
         missingFields: List<String> = emptyList(), validationErrors: List<String> = emptyList()
     ) = InMotionDecision(
         action, c.phase, risk, interaction, headline, spoken, reason,
-        requiredNetPerHourEgp, estimatedNetEgp, estimatedNetPerHourEgp, estimatedNetPerKmEgp,
+        requiredNetPerHourEgp, requiredNetPerKmEgp, estimatedNetEgp, estimatedNetPerHourEgp, estimatedNetPerKmEgp,
         unpaidPickupFuelAndWearCostEgp, unpaidPickupTimeCostEgp, repositionCostEgp, expectedAdvantageEgp,
         missingFields, validationErrors
     )
