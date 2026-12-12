@@ -303,6 +303,8 @@ fun FleetCommanderApp() {
                     androidx.compose.runtime.key(localDataResetToken) {
                         RideOfferNotificationPanel()
                         Spacer(Modifier.height(8.dp))
+                        LiveShiftDecisionPanel(driverOperationsStore, vehicleProfileRevision)
+                        Spacer(Modifier.height(8.dp))
                         RideOfferEconomicsPanel(driverOperationsStore, vehicleProfileRevision)
                         Spacer(Modifier.height(8.dp))
                         VehicleOperatingProfilePanel(driverOperationsStore) { vehicleProfileRevision++ }
