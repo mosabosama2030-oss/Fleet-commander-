@@ -1,0 +1,138 @@
+package com.mosaabai.fleetcommander.operations
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.util.UUID
+
+class DriverOperationsRulesTest {
+    private fun profile() = VehicleOperatingProfile(
+        fuelConsumptionLitersPer100Km = 8.5,
+        fuelPriceEgpPerLiter = 17.0,
+        maintenanceCostEgpPerKm = 1.5,
+        minimumNetPerHourEgp = 180.0,
+        minimumNetPerKmEgp = 7.0,
+        updatedAtEpochMillis = 100L,
+    )
+
+    private fun completedRide(
+        payout: Double? = 180.0,
+        distance: Double? = 14.0,
+        minutes: Double? = 45.0,
+        fuel: Double? = 25.0,
+        maintenance: Double? = 21.0,
+        other: Double? = 4.0,
+    ) = RideHistoryRecord(
+        id = UUID.randomUUID().toString(),
+        provider = RideLogProvider.UBER,
+        status = RideLogStatus.COMPLETED,
+        recordedAtEpochMillis = 200L,
+        estimatedFareEgp = 220.0,
+        estimatedNetEgp = 120.0,
+        actualDriverPayoutEgp = payout,
+        actualTotalDistanceKm = distance,
+        actualDurationMinutes = minutes,
+        actualFuelCostEgp = fuel,
+        actualMaintenanceCostEgp = maintenance,
+        actualOtherCostsEgp = other,
+    )
+
+    @Test
+    fun validVehicleProfileIsAcceptedAndMissingValuesStayNull() {
+        val candidate = profile().copy(fuelPriceEgpPerLiter = null)
+        DriverOperationsRules.validateProfile(candidate)
+        assertNull(candidate.fuelPriceEgpPerLiter)
+    }
+
+    @Test
+    fun impossibleFuelConsumptionIsRejected() {
+        val error = runCatching {
+            DriverOperationsRules.validateProfile(profile().copy(fuelConsumptionLitersPer100Km = 80.0))
+        }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
+    fun completedRideActualNetSeparatesPayoutFromCosts() {
+        val record = completedRide()
+        DriverOperationsRules.validateRecord(record)
+        assertEquals(130.0, record.actualNetEgpOrNull()!!, 0.0001)
+    }
+
+    @Test
+    fun incompleteCompletedRideIsRejected() {
+        val error = runCatching {
+            DriverOperationsRules.validateRecord(completedRide(fuel = null))
+        }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
+    fun nonCompletedRideDoesNotClaimActualNet() {
+        val record = RideHistoryRecord(
+            id = UUID.randomUUID().toString(),
+            provider = RideLogProvider.DIDI,
+            status = RideLogStatus.SKIPPED,
+            recordedAtEpochMillis = 300L,
+            estimatedFareEgp = 100.0,
+            estimatedNetEgp = 60.0,
+        )
+        DriverOperationsRules.validateRecord(record)
+        assertNull(record.actualNetEgpOrNull())
+    }
+
+    @Test
+    fun appendKeepsUniqueRecordsAndEnforcesTheHistoryLimit() {
+        val record = completedRide()
+        val first = DriverOperationsRules.append(DriverOperationsState(), record)
+        val sameIdUpdated = DriverOperationsRules.append(
+            first,
+            record.copy(estimatedFareEgp = 230.0),
+        )
+        assertEquals(1, sameIdUpdated.rideHistory.size)
+        assertEquals(230.0, sameIdUpdated.rideHistory.single().estimatedFareEgp!!, 0.0001)
+
+        val filled = (0 until DriverOperationsRules.MAX_RIDE_RECORDS).fold(
+            DriverOperationsState(),
+        ) { state, index ->
+            DriverOperationsRules.append(
+                state,
+                RideHistoryRecord(
+                    id = UUID.randomUUID().toString(),
+                    provider = RideLogProvider.OTHER,
+                    status = RideLogStatus.SKIPPED,
+                    recordedAtEpochMillis = index.toLong(),
+                ),
+            )
+        }
+        val trimmed = DriverOperationsRules.append(filled, completedRide(recordedAtEpochMillis = 10_000L))
+        assertEquals(DriverOperationsRules.MAX_RIDE_RECORDS, trimmed.rideHistory.size)
+        assertFalse(trimmed.rideHistory.any { it.recordedAtEpochMillis == 0L })
+    }
+
+    @Test
+    fun summaryIncludesOnlyCompletedActualRideOutcomes() {
+        val records = listOf(
+            completedRide(),
+            RideHistoryRecord(
+                id = UUID.randomUUID().toString(),
+                provider = RideLogProvider.DIDI,
+                status = RideLogStatus.SKIPPED,
+                recordedAtEpochMillis = 300L,
+                estimatedNetEgp = -5.0,
+            ),
+        )
+        val summary = RideHistoryAnalytics.summarize(records)
+        assertEquals(1, summary.completedCount)
+        assertEquals(1, summary.skippedCount)
+        assertEquals(130.0, summary.actualNetTotalEgp!!, 0.0001)
+        assertEquals(14.0, summary.actualDistanceTotalKm, 0.0001)
+        assertEquals(45.0, summary.actualTimeTotalMinutes, 0.0001)
+        assertEquals(173.333333, summary.averageActualNetPerHourEgp!!, 0.0001)
+    }
+
+    private fun completedRide(recordedAtEpochMillis: Long) =
+        completedRide().copy(recordedAtEpochMillis = recordedAtEpochMillis)
+}
