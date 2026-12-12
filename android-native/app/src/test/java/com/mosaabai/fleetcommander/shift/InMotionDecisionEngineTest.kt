@@ -209,4 +209,11 @@ class InMotionDecisionEngineTest {
 
         assertEquals(DriverInteractionMode.VOICE_ONLY, result.interactionMode)
     }
+
+    @Test
+    fun unknownSpeedDefaultsToVoiceOnly() {
+        val result = engine.evaluate(context(speed = null))
+
+        assertEquals(DriverInteractionMode.VOICE_ONLY, result.interactionMode)
+    }
 }
