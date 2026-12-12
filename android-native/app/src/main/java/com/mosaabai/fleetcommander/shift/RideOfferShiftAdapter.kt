@@ -58,11 +58,11 @@ object RideOfferShiftAdapter {
             estimatedDurationMinutes = SourcedValue(null, null)
         )
 
-        fun manualValue(value: Double?) = value?.let {
+        fun manualValue(value: Double?): SourcedValue<Double> = value?.let {
             SourcedValue(it, ShiftInputSource.MANUAL_ENTRY)
         } ?: SourcedValue<Double>(null, null)
 
-        fun profile(value: Double?) = value?.let {
+        fun profile(value: Double?): SourcedValue<Double> = value?.let {
             SourcedValue(it, ShiftInputSource.VEHICLE_PROFILE)
         } ?: SourcedValue<Double>(null, null)
 
