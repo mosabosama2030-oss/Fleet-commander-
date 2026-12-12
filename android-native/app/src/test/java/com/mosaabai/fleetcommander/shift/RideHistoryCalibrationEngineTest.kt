@@ -86,11 +86,11 @@ class RideHistoryCalibrationEngineTest {
     @Test
     fun reportsMedianCorrectionButNeverChangesDecisionThresholds() {
         val records = listOf(
-            completed(estimatedNet = 100.0, actualPayout = 120.0), // residual 0
-            completed(estimatedNet = 100.0, actualPayout = 130.0), // residual +10
-            completed(estimatedNet = 100.0, actualPayout = 110.0), // residual -10
-            completed(estimatedNet = 100.0, actualPayout = 140.0), // residual +20
-            completed(estimatedNet = 100.0, actualPayout = 120.0)  // residual 0
+            completed(estimatedNet = 100.0, actualPayout = 130.0), // residual 0
+            completed(estimatedNet = 100.0, actualPayout = 140.0), // residual +10
+            completed(estimatedNet = 100.0, actualPayout = 120.0), // residual -10
+            completed(estimatedNet = 100.0, actualPayout = 150.0), // residual +20
+            completed(estimatedNet = 100.0, actualPayout = 130.0)  // residual 0
         )
         val report = RideHistoryCalibrationEngine.analyze(records)
         val provider = report.providers.single()
