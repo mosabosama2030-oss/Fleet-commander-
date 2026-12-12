@@ -100,6 +100,7 @@ fun FleetCommanderApp() {
     var voiceInputEnabled by remember { mutableStateOf(true) }
     var voiceOutputEnabled by remember { mutableStateOf(true) }
     var assistantResponding by remember { mutableStateOf(false) }
+    var vehicleProfileRevision by remember { mutableStateOf(0) }
 
     val voiceController = remember(context) {
         OnDeviceVoiceController(
@@ -300,9 +301,9 @@ fun FleetCommanderApp() {
                     Spacer(Modifier.height(6.dp))
                     RideOfferNotificationPanel()
                     Spacer(Modifier.height(8.dp))
-                    RideOfferEconomicsPanel(driverOperationsStore)
+                    RideOfferEconomicsPanel(driverOperationsStore, vehicleProfileRevision)
                     Spacer(Modifier.height(8.dp))
-                    VehicleOperatingProfilePanel(driverOperationsStore)
+                    VehicleOperatingProfilePanel(driverOperationsStore) { vehicleProfileRevision++ }
                     Spacer(Modifier.height(8.dp))
                     RideJournalPanel(driverOperationsStore)
                     Spacer(Modifier.height(8.dp))
