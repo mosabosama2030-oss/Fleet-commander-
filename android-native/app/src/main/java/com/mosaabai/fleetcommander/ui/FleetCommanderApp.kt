@@ -101,6 +101,7 @@ fun FleetCommanderApp() {
     var voiceOutputEnabled by remember { mutableStateOf(true) }
     var assistantResponding by remember { mutableStateOf(false) }
     var vehicleProfileRevision by remember { mutableStateOf(0) }
+    var localDataResetToken by remember { mutableStateOf(0) }
 
     val voiceController = remember(context) {
         OnDeviceVoiceController(
@@ -299,14 +300,16 @@ fun FleetCommanderApp() {
                         credentialsResetToken = providerSettingsResetToken,
                     )
                     Spacer(Modifier.height(6.dp))
-                    RideOfferNotificationPanel()
-                    Spacer(Modifier.height(8.dp))
-                    RideOfferEconomicsPanel(driverOperationsStore, vehicleProfileRevision)
-                    Spacer(Modifier.height(8.dp))
-                    VehicleOperatingProfilePanel(driverOperationsStore) { vehicleProfileRevision++ }
-                    Spacer(Modifier.height(8.dp))
-                    RideJournalPanel(driverOperationsStore)
-                    Spacer(Modifier.height(8.dp))
+                    androidx.compose.runtime.key(localDataResetToken) {
+                        RideOfferNotificationPanel()
+                        Spacer(Modifier.height(8.dp))
+                        RideOfferEconomicsPanel(driverOperationsStore, vehicleProfileRevision)
+                        Spacer(Modifier.height(8.dp))
+                        VehicleOperatingProfilePanel(driverOperationsStore) { vehicleProfileRevision++ }
+                        Spacer(Modifier.height(8.dp))
+                        RideJournalPanel(driverOperationsStore)
+                        Spacer(Modifier.height(8.dp))
+                    }
                     ShiftClockPanel(
                         repository = repository,
                         messages = messages.toList(),
@@ -369,6 +372,8 @@ fun FleetCommanderApp() {
                                     }
                                     activeLlmConfiguration = null
                                     llmConfigurationReady = false
+                                    localDataResetToken++
+                                    vehicleProfileRevision = 0
                                     providerSettingsResetToken++
                                     messages.clear()
                                     shiftSessions.clear()
