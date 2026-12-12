@@ -1,0 +1,343 @@
+package com.mosaabai.fleetcommander.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mosaabai.fleetcommander.operations.DriverOperationsState
+import com.mosaabai.fleetcommander.operations.DriverOperationsStore
+import com.mosaabai.fleetcommander.operations.RideHistoryAnalytics
+import com.mosaabai.fleetcommander.operations.RideHistoryRecord
+import com.mosaabai.fleetcommander.operations.RideLogProvider
+import com.mosaabai.fleetcommander.operations.RideLogStatus
+import com.mosaabai.fleetcommander.operations.VehicleOperatingProfile
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
+import java.util.UUID
+
+private val OperationsText = Color(0xFFEAF4F7)
+private val OperationsMuted = Color(0xFF9CB0BC)
+private val OperationsAccent = Color(0xFF42E6D0)
+private val OperationsWarning = Color(0xFFFFD38A)
+
+@Composable
+fun VehicleOperatingProfilePanel(store: DriverOperationsStore) {
+    val scope = rememberCoroutineScope()
+    var profile by remember { mutableStateOf<VehicleOperatingProfile?>(null) }
+    var loaded by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("تحميل ملف السيارة المحلي المشفر…") }
+    var consumption by remember { mutableStateOf("") }
+    var fuelPrice by remember { mutableStateOf("") }
+    var maintenancePerKm by remember { mutableStateOf("") }
+    var minimumPerHour by remember { mutableStateOf("") }
+    var minimumPerKm by remember { mutableStateOf("") }
+
+    LaunchedEffect(store) {
+        runCatching { withContext(Dispatchers.IO) { store.load().vehicleProfile } }
+            .onSuccess { saved ->
+                profile = saved
+                consumption = saved?.fuelConsumptionLitersPer100Km?.plain() ?: ""
+                fuelPrice = saved?.fuelPriceEgpPerLiter?.plain() ?: ""
+                maintenancePerKm = saved?.maintenanceCostEgpPerKm?.plain() ?: ""
+                minimumPerHour = saved?.minimumNetPerHourEgp?.plain() ?: ""
+                minimumPerKm = saved?.minimumNetPerKmEgp?.plain() ?: ""
+                status = if (saved == null) "لم يتم إعداد تكاليف السيارة بعد." else "تم تحميل إعدادات السيارة المحفوظة."
+            }
+            .onFailure { status = "تعذر قراءة إعدادات السيارة المشفرة." }
+        loaded = true
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF10212D)),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Text("ملف السيارة وتكاليف التشغيل", color = OperationsText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text(
+                "إعدادات محلية خاصة بسيارتك. لا نضع أرقامًا افتراضية ولا نستخدم قيمة ناقصة كأنها صفر.",
+                color = OperationsMuted,
+                fontSize = 9.sp,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OperationsField("استهلاك (لتر/100 كم)", consumption, Modifier.weight(1f)) { consumption = it }
+                OperationsField("سعر اللتر (جنيه)", fuelPrice, Modifier.weight(1f)) { fuelPrice = it }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OperationsField("صيانة/استهلاك لكل كم", maintenancePerKm, Modifier.weight(1f)) { maintenancePerKm = it }
+                OperationsField("هدف صافي الساعة", minimumPerHour, Modifier.weight(1f)) { minimumPerHour = it }
+            }
+            OperationsField("هدف صافي الكيلومتر (جنيه)", minimumPerKm) { minimumPerKm = it }
+            Button(
+                enabled = loaded,
+                onClick = {
+                    val candidate = VehicleOperatingProfile(
+                        fuelConsumptionLitersPer100Km = consumption.toOptionalDouble(),
+                        fuelPriceEgpPerLiter = fuelPrice.toOptionalDouble(),
+                        maintenanceCostEgpPerKm = maintenancePerKm.toOptionalDouble(),
+                        minimumNetPerHourEgp = minimumPerHour.toOptionalDouble(),
+                        minimumNetPerKmEgp = minimumPerKm.toOptionalDouble(),
+                        updatedAtEpochMillis = System.currentTimeMillis(),
+                    )
+                    scope.launch {
+                        status = "جارٍ التحقق والحفظ على الجهاز…"
+                        runCatching {
+                            withContext(Dispatchers.IO) { store.saveVehicleProfile(candidate) }
+                        }.onSuccess {
+                            profile = candidate
+                            status = "حُفظ ملف السيارة محليًا بتشفير Android Keystore."
+                        }.onFailure { error ->
+                            status = error.message ?: "تعذر حفظ ملف السيارة. راجع القيم المدخلة."
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("حفظ إعدادات السيارة", fontSize = 10.sp)
+            }
+            Text(status, color = OperationsWarning, fontSize = 9.sp)
+        }
+    }
+}
+
+@Composable
+fun RideJournalPanel(store: DriverOperationsStore) {
+    val scope = rememberCoroutineScope()
+    var state by remember { mutableStateOf(DriverOperationsState()) }
+    var loaded by remember { mutableStateOf(false) }
+    var provider by remember { mutableStateOf(RideLogProvider.UBER) }
+    var estimatedFare by remember { mutableStateOf("") }
+    var estimatedNet by remember { mutableStateOf("") }
+    var actualPayout by remember { mutableStateOf("") }
+    var actualDistance by remember { mutableStateOf("") }
+    var actualMinutes by remember { mutableStateOf("") }
+    var actualFuel by remember { mutableStateOf("") }
+    var actualMaintenance by remember { mutableStateOf("") }
+    var actualOther by remember { mutableStateOf("0") }
+    var status by remember { mutableStateOf("دفتر الرحلات محلي ومشفّر.") }
+
+    LaunchedEffect(store) {
+        runCatching { withContext(Dispatchers.IO) { store.load() } }
+            .onSuccess {
+                state = it
+                status = "تم تحميل ${it.rideHistory.size} سجلًا محليًا."
+            }
+            .onFailure { status = "تعذر قراءة دفتر الرحلات المشفر." }
+        loaded = true
+    }
+
+    val summary = remember(state.rideHistory) { RideHistoryAnalytics.summarize(state.rideHistory) }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF10212D)),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Text("دفتر الرحلات والنتائج الفعلية", color = OperationsText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text(
+                "سجّل ما حدث فعلًا بعد انتهاء الرحلة. لا نخلط التقدير السابق بما استلمته أو أنفقته بالفعل.",
+                color = OperationsMuted,
+                fontSize = 9.sp,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                RideLogProvider.entries.forEach { option ->
+                    TextButton(onClick = { provider = option }) {
+                        Text(
+                            if (provider == option) "✓ ${option.label()}" else option.label(),
+                            color = if (provider == option) OperationsAccent else OperationsMuted,
+                            fontSize = 9.sp,
+                        )
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OperationsField("الأجرة المقدرة", estimatedFare, Modifier.weight(1f)) { estimatedFare = it }
+                OperationsField("صافي متوقع", estimatedNet, Modifier.weight(1f)) { estimatedNet = it }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OperationsField("المبلغ المستلم فعليًا", actualPayout, Modifier.weight(1f)) { actualPayout = it }
+                OperationsField("المسافة الكلية (كم)", actualDistance, Modifier.weight(1f)) { actualDistance = it }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OperationsField("الوقت (دقيقة)", actualMinutes, Modifier.weight(1f)) { actualMinutes = it }
+                OperationsField("تكلفة الوقود الفعلية", actualFuel, Modifier.weight(1f)) { actualFuel = it }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OperationsField("صيانة/استهلاك فعلي", actualMaintenance, Modifier.weight(1f)) { actualMaintenance = it }
+                OperationsField("تكاليف أخرى", actualOther, Modifier.weight(1f)) { actualOther = it }
+            }
+            Button(
+                enabled = loaded,
+                onClick = {
+                    val record = RideHistoryRecord(
+                        id = UUID.randomUUID().toString(),
+                        provider = provider,
+                        status = RideLogStatus.COMPLETED,
+                        recordedAtEpochMillis = System.currentTimeMillis(),
+                        estimatedFareEgp = estimatedFare.toOptionalDouble(),
+                        estimatedNetEgp = estimatedNet.toOptionalSignedDouble(),
+                        actualDriverPayoutEgp = actualPayout.toOptionalDouble(),
+                        actualTotalDistanceKm = actualDistance.toOptionalDouble(),
+                        actualDurationMinutes = actualMinutes.toOptionalDouble(),
+                        actualFuelCostEgp = actualFuel.toOptionalDouble(),
+                        actualMaintenanceCostEgp = actualMaintenance.toOptionalDouble(),
+                        actualOtherCostsEgp = actualOther.toOptionalDouble(),
+                    )
+                    scope.launch {
+                        status = "جارٍ التحقق من البيانات وحفظ الرحلة…"
+                        runCatching { withContext(Dispatchers.IO) { store.appendRide(record) } }
+                            .onSuccess {
+                                state = withContext(Dispatchers.IO) { store.load() }
+                                estimatedFare = ""
+                                estimatedNet = ""
+                                actualPayout = ""
+                                actualDistance = ""
+                                actualMinutes = ""
+                                actualFuel = ""
+                                actualMaintenance = ""
+                                actualOther = "0"
+                                status = "تم تسجيل الرحلة المكتملة وحفظها مشفرة."
+                            }
+                            .onFailure { error ->
+                                status = error.message ?: "لم تُحفظ الرحلة. راجع البيانات المطلوبة."
+                            }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text("تسجيل رحلة مكتملة", fontSize = 10.sp)
+            }
+            TextButton(
+                enabled = loaded,
+                onClick = {
+                    val record = RideHistoryRecord(
+                        id = UUID.randomUUID().toString(),
+                        provider = provider,
+                        status = RideLogStatus.SKIPPED,
+                        recordedAtEpochMillis = System.currentTimeMillis(),
+                        estimatedFareEgp = estimatedFare.toOptionalDouble(),
+                        estimatedNetEgp = estimatedNet.toOptionalSignedDouble(),
+                    )
+                    scope.launch {
+                        runCatching { withContext(Dispatchers.IO) { store.appendRide(record) } }
+                            .onSuccess {
+                                state = withContext(Dispatchers.IO) { store.load() }
+                                estimatedFare = ""
+                                estimatedNet = ""
+                                status = "تم تسجيل العرض المتروك. لم تتم إضافة دخل فعلي."
+                            }
+                            .onFailure { error ->
+                                status = error.message ?: "تعذر تسجيل العرض المتروك."
+                            }
+                    }
+                },
+            ) {
+                Text("تسجيل عرض تم تركه", color = OperationsWarning, fontSize = 10.sp)
+            }
+
+            Text("النتائج المسجلة", color = OperationsAccent, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+            Text(
+                "مكتملة: ${summary.completedCount} · متروكة: ${summary.skippedCount} · المسافة الفعلية: ${summary.actualDistanceTotalKm.oneDecimal()} كم · الزمن: ${summary.actualTimeTotalMinutes.oneDecimal()} دقيقة",
+                color = OperationsText,
+                fontSize = 9.sp,
+            )
+            Text(
+                "صافي الدخل الفعلي المسجل: ${summary.actualNetTotalEgp?.money() ?: "غير متاح"} جنيه · متوسط صافي الساعة: ${summary.averageActualNetPerHourEgp?.money() ?: "غير متاح"}",
+                color = OperationsText,
+                fontSize = 9.sp,
+            )
+            state.rideHistory.takeLast(4).asReversed().forEach { record ->
+                val label = when (record.status) {
+                    RideLogStatus.COMPLETED -> "مكتملة"
+                    RideLogStatus.ACCEPTED -> "مقبولة ولم تسجل كمكتملة"
+                    RideLogStatus.SKIPPED -> "متروكة"
+                    RideLogStatus.CANCELLED -> "ملغاة"
+                }
+                Text(
+                    "${record.provider.label()} · $label · ${record.actualNetEgpOrNull()?.money()?.plus(" جنيه") ?: "لا يوجد صافي فعلي"}",
+                    color = OperationsMuted,
+                    fontSize = 9.sp,
+                )
+            }
+            Text(status, color = OperationsWarning, fontSize = 9.sp)
+        }
+    }
+}
+
+@Composable
+private fun OperationsField(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    onValueChange: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onValueChange(it.take(16)) },
+        label = { Text(label, fontSize = 9.sp) },
+        modifier = modifier,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+    )
+}
+
+private fun String.toOptionalDouble(): Double? {
+    if (isBlank()) return null
+    val parsed = toNormalizedNumber().toDoubleOrNull()
+        ?: throw IllegalArgumentException("قيمة رقمية غير صحيحة")
+    require(parsed.isFinite()) { "القيمة يجب أن تكون رقمًا صالحًا" }
+    return parsed
+}
+
+private fun String.toOptionalSignedDouble(): Double? = toOptionalDouble()
+
+private fun String.toNormalizedNumber(): String = map { char ->
+    when (char) {
+        in '٠'..'٩' -> '0' + (char - '٠')
+        in '۰'..'۹' -> '0' + (char - '۰')
+        '٫', ',' -> '.'
+        else -> char
+    }
+}.joinToString("").trim()
+
+private fun Double.plain(): String = String.format(Locale.US, "%.2f", this)
+private fun Double.money(): String = String.format(Locale.US, "%.2f", this)
+private fun Double.oneDecimal(): String = String.format(Locale.US, "%.1f", this)
+
+private fun RideLogProvider.label(): String = when (this) {
+    RideLogProvider.UBER -> "Uber"
+    RideLogProvider.DIDI -> "DiDi"
+    RideLogProvider.INDRIVE -> "inDrive"
+    RideLogProvider.OTHER -> "أخرى"
+}
