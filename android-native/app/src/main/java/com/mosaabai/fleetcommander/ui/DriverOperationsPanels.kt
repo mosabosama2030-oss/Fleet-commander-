@@ -335,6 +335,7 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                             recordedAtEpochMillis = System.currentTimeMillis(),
                             estimatedFareEgp = estimatedFare.toOptionalDouble(),
                             estimatedNetEgp = estimatedNet.toOptionalSignedDouble(),
+                            sourceOfferId = sourceOfferId.trim().takeIf { it.isNotEmpty() },
                         ).also(DriverOperationsRules::validateRecord)
                     }
                     recordResult.onSuccess { record ->
