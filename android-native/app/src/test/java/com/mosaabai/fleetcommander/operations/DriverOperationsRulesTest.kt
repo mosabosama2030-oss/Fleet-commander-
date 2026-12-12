@@ -151,6 +151,13 @@ class DriverOperationsRulesTest {
     }
 
     @Test
+    fun appendPreservesOriginatingOfferLink() {
+        val linked = completedRide().copy(sourceOfferId = "offer-abc")
+        val saved = DriverOperationsRules.append(DriverOperationsState(), linked)
+        assertEquals("offer-abc", saved.rideHistory.single().sourceOfferId)
+    }
+
+    @Test
     fun summaryIncludesOnlyCompletedActualRideOutcomes() {
         val records = listOf(
             completedRide(),
