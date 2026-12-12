@@ -31,6 +31,10 @@ import com.mosaabai.fleetcommander.shift.RideHistoryCalibrationReport
 import com.mosaabai.fleetcommander.shift.RideDecisionSnapshotCalibrationEngine
 import com.mosaabai.fleetcommander.shift.SnapshotCalibrationReport
 import com.mosaabai.fleetcommander.shift.SnapshotProviderCalibration
+import com.mosaabai.fleetcommander.shift.DecisionOutcomeCohort
+import com.mosaabai.fleetcommander.shift.DecisionOutcomeIntelligenceReport
+import com.mosaabai.fleetcommander.shift.OutcomeSampleMaturity
+import com.mosaabai.fleetcommander.shift.RideDecisionOutcomeIntelligence
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -51,6 +55,7 @@ fun RideHistoryCalibrationPanel(driverOperationsStore: DriverOperationsStore) {
     val scope = rememberCoroutineScope()
     var report by remember { mutableStateOf<RideHistoryCalibrationReport?>(null) }
     var snapshotReport by remember { mutableStateOf<SnapshotCalibrationReport?>(null) }
+    var outcomeReport by remember { mutableStateOf<DecisionOutcomeIntelligenceReport?>(null) }
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("جارٍ تحليل الرحلات المكتملة المسجلة محليًا…") }
 
@@ -62,6 +67,10 @@ fun RideHistoryCalibrationPanel(driverOperationsStore: DriverOperationsStore) {
                     val stored = withContext(Dispatchers.IO) { driverOperationsStore.load() }
                     report = RideHistoryCalibrationEngine.analyze(stored.rideHistory)
                     snapshotReport = RideDecisionSnapshotCalibrationEngine.analyze(
+                        records = stored.rideHistory,
+                        snapshots = stored.decisionSnapshots,
+                    )
+                    outcomeReport = RideDecisionOutcomeIntelligence.analyze(
                         records = stored.rideHistory,
                         snapshots = stored.decisionSnapshots,
                     )
@@ -134,6 +143,7 @@ fun RideHistoryCalibrationPanel(driverOperationsStore: DriverOperationsStore) {
             }
             Text(status, color = CalibrationMuted, fontSize = 9.sp)
             snapshotReport?.let { SnapshotLinkedCalibrationSection(it) }
+            outcomeReport?.let { DecisionOutcomeIntelligenceSection(it) }
         }
     }
 }
@@ -247,4 +257,97 @@ private fun SnapshotProviderCalibrationRow(calibration: SnapshotProviderCalibrat
         color = CalibrationText,
         fontSize = 9.sp,
     )
+}
+
+
+@Composable
+private fun DecisionOutcomeIntelligenceSection(report: DecisionOutcomeIntelligenceReport) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(
+            "ذكاء نتائج القرارات",
+            color = CalibrationAccent,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp,
+        )
+        Text(
+            "سجلات الرحلات: ${report.totalRideRecords} · ربط دقيق وفريد: ${report.exactLinkedOutcomes}",
+            color = CalibrationText,
+            fontSize = 9.sp,
+        )
+        Text(
+            "بلا معرّف: ${report.unlinkedOutcomes} · اللقطة مفقودة: ${report.missingSnapshotOutcomes} · ربط مكرر: ${report.ambiguousSnapshotOutcomes} · اختلاف المنصة: ${report.providerMismatchOutcomes}",
+            color = CalibrationMuted,
+            fontSize = 8.sp,
+        )
+        if (report.cohorts.isEmpty()) {
+            Text(
+                "لا توجد نتائج مرتبطة بلقطة قرار فريدة حتى الآن. لا يتم تخمين الربط حسب الوقت أو اسم المنصة.",
+                color = CalibrationMuted,
+                fontSize = 9.sp,
+            )
+        } else {
+            report.cohorts.forEach { DecisionOutcomeCohortRow(it) }
+        }
+        Text(
+            "مستوى العينة وصفي فقط وليس فاصل ثقة إحصائيًا. لا تُحتسب الرحلات المتروكة كدخل صفري، ولا تتغير سياسة القبول تلقائيًا.",
+            color = Color(0xFFFFD38A),
+            fontSize = 8.sp,
+        )
+    }
+}
+
+@Composable
+private fun DecisionOutcomeCohortRow(cohort: DecisionOutcomeCohort) {
+    val provider = when (cohort.provider) {
+        RideLogProvider.UBER -> "Uber"
+        RideLogProvider.DIDI -> "DiDi"
+        RideLogProvider.INDRIVE -> "inDrive"
+        RideLogProvider.OTHER -> "منصات أخرى"
+    }
+    val recommendation = when (cohort.recommendation) {
+        com.mosaabai.fleetcommander.shift.ShiftRecommendation.ACCEPT -> "اقبل"
+        com.mosaabai.fleetcommander.shift.ShiftRecommendation.SKIP -> "سيب"
+        com.mosaabai.fleetcommander.shift.ShiftRecommendation.WAIT -> "انتظر"
+        com.mosaabai.fleetcommander.shift.ShiftRecommendation.NEEDS_DATA -> "بيانات ناقصة"
+        com.mosaabai.fleetcommander.shift.ShiftRecommendation.INVALID_INPUT -> "مدخل غير صالح"
+    }
+    val maturity = when (cohort.sampleMaturity) {
+        OutcomeSampleMaturity.EXPLORATORY -> "استكشافية"
+        OutcomeSampleMaturity.LIMITED -> "محدودة"
+        OutcomeSampleMaturity.PROVISIONAL -> "أولية"
+    }
+    val agreement = cohort.actionAgreementPercent?.let {
+        String.format(Locale.US, "%.1f%%", it)
+    } ?: "غير قابل للقياس"
+    val medianNet = cohort.medianActualNetEgp?.let {
+        String.format(Locale.US, "%.2f ج.م", it)
+    } ?: "غير متاح"
+    val hourlyNet = cohort.meanActualNetPerHourEgp?.let {
+        String.format(Locale.US, "%.2f ج.م/ساعة", it)
+    } ?: "غير متاح"
+
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(2.dp),
+    ) {
+        Text(
+            "$provider · توصية $recommendation · ${cohort.linkedOutcomeCount} نتائج · عينة $maturity",
+            color = CalibrationAccent,
+            fontWeight = FontWeight.Bold,
+            fontSize = 9.sp,
+        )
+        Text(
+            "توافق السلوك مع التوصية: $agreement · متوافق: ${cohort.recommendationFollowedCount} · مخالف: ${cohort.recommendationOverriddenCount} · غير محسوم: ${cohort.cancelledCount}",
+            color = CalibrationText,
+            fontSize = 8.sp,
+        )
+        Text(
+            "مكتمل بصافي فعلي: ${cohort.completedWithActualNetCount} · وسيط الصافي: $medianNet · متوسط صافي الساعة: $hourlyNet",
+            color = CalibrationMuted,
+            fontSize = 8.sp,
+        )
+    }
 }
