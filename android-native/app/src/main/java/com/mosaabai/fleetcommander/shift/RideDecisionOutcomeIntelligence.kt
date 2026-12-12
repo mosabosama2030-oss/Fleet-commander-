@@ -175,7 +175,9 @@ object RideDecisionOutcomeIntelligence {
             RideLogStatus.ACCEPTED, RideLogStatus.COMPLETED -> false
             RideLogStatus.CANCELLED -> null
         }
-        ShiftRecommendation.WAIT -> null
+        ShiftRecommendation.WAIT,
+        ShiftRecommendation.NEEDS_DATA,
+        ShiftRecommendation.INVALID_INPUT -> null
     }
 
     private fun maturity(sampleCount: Int): OutcomeSampleMaturity = when {
