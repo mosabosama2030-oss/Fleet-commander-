@@ -157,6 +157,9 @@ data class RideHistorySummary(
     val actualDistanceTotalKm: Double,
     val actualTimeTotalMinutes: Double,
     val averageActualNetPerHourEgp: Double?,
+    val comparedEstimateCount: Int,
+    /** Positive means actual net exceeded the earlier estimate; negative means it was overestimated. */
+    val averageActualMinusEstimatedNetEgp: Double?,
 )
 
 object RideHistoryAnalytics {
@@ -166,6 +169,12 @@ object RideHistoryAnalytics {
         val actualNets = completed.mapNotNull(RideHistoryRecord::actualNetEgpOrNull)
         val allHaveNet = completed.isNotEmpty() && actualNets.size == completed.size
         val totalNet = actualNets.sum().takeIf { allHaveNet && it.isFinite() }
+        val estimateDeltas = completed.mapNotNull { record ->
+            val actual = record.actualNetEgpOrNull() ?: return@mapNotNull null
+            val estimate = record.estimatedNetEgp ?: return@mapNotNull null
+            (actual - estimate).takeIf { it.isFinite() }
+        }
+        val averageEstimateDelta = estimateDeltas.average().takeIf { estimateDeltas.isNotEmpty() && it.isFinite() }
         val totalMinutes = completed.mapNotNull { it.actualDurationMinutes }.sum()
         val averagePerHour = if (totalNet != null && totalMinutes > 0.0) {
             totalNet / (totalMinutes / 60.0)
@@ -177,6 +186,8 @@ object RideHistoryAnalytics {
             actualDistanceTotalKm = completed.mapNotNull { it.actualTotalDistanceKm }.sum(),
             actualTimeTotalMinutes = totalMinutes,
             averageActualNetPerHourEgp = averagePerHour?.takeIf { it.isFinite() },
+            comparedEstimateCount = estimateDeltas.size,
+            averageActualMinusEstimatedNetEgp = averageEstimateDelta,
         )
     }
 }
