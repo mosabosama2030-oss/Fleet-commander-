@@ -26,6 +26,7 @@ on:
       - agent/CHATGPT-1/FC-NOTIFICATION-INGEST-01
       - agent/CHATGPT-1/FC-PROFIT-ENGINE-01
       - agent/CHATGPT-1/FC-LIVE-SHIFT-ANDROID-UI-01
+      - agent/CHATGPT-1/FC-SHIFT-DATA-QUALITY-01
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"
