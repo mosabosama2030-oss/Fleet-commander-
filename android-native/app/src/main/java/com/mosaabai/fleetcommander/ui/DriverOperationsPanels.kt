@@ -31,6 +31,7 @@ import com.mosaabai.fleetcommander.operations.DriverOperationsRules
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.operations.RideHistoryAnalytics
 import com.mosaabai.fleetcommander.operations.RideHistoryRecord
+import com.mosaabai.fleetcommander.operations.RideDecisionSnapshotSelection
 import com.mosaabai.fleetcommander.operations.RideLogProvider
 import com.mosaabai.fleetcommander.operations.RideLogStatus
 import com.mosaabai.fleetcommander.operations.VehicleOperatingProfile
@@ -149,6 +150,7 @@ fun RideJournalPanel(store: DriverOperationsStore) {
     var estimatedFare by remember { mutableStateOf("") }
     var estimatedNet by remember { mutableStateOf("") }
     var sourceOfferId by remember { mutableStateOf("") }
+    var selectedSnapshotOfferId by remember { mutableStateOf<String?>(null) }
     var actualPayout by remember { mutableStateOf("") }
     var actualDistance by remember { mutableStateOf("") }
     var actualMinutes by remember { mutableStateOf("") }
@@ -211,7 +213,59 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                 OperationsField("الأجرة المقدرة", estimatedFare, Modifier.weight(1f)) { estimatedFare = it }
                 OperationsField("صافي متوقع", estimatedNet, Modifier.weight(1f)) { estimatedNet = it }
             }
-            OperationsField("معرّف العرض الأصلي (اختياري)", sourceOfferId) { sourceOfferId = it }
+            val availableSnapshots = remember(state.decisionSnapshots, state.rideHistory) {
+                RideDecisionSnapshotSelection.availableForOutcome(state)
+            }
+            Text(
+                "اربط الرحلة بلقطة التوصية الأصلية (اختياري)",
+                color = OperationsAccent,
+                fontWeight = FontWeight.Bold,
+                fontSize = 10.sp,
+            )
+            if (availableSnapshots.isEmpty()) {
+                Text(
+                    "لا توجد لقطات غير مرتبطة حاليًا. يمكنك إدخال المعرّف يدويًا إذا كان لديك سجل عرض موثوق.",
+                    color = OperationsMuted,
+                    fontSize = 8.sp,
+                )
+            } else {
+                availableSnapshots.take(5).forEach { snapshot ->
+                    val recommendationLabel = when (snapshot.recommendation.name) {
+                        "ACCEPT" -> "اقبل"
+                        "SKIP" -> "سيب"
+                        "WAIT" -> "انتظر"
+                        else -> snapshot.recommendation.name
+                    }
+                    val estimateLabel = snapshot.estimatedNetEgp?.let { "${it.money()} جنيه صافي متوقع" }
+                        ?: "لا يوجد صافي متوقع"
+                    TextButton(
+                        onClick = {
+                            sourceOfferId = snapshot.offerId
+                            selectedSnapshotOfferId = snapshot.offerId
+                            estimatedNet = snapshot.estimatedNetEgp?.plain() ?: estimatedNet
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            "${if (sourceOfferId == snapshot.offerId) "✓ " else ""}${snapshot.provider} · $recommendationLabel · $estimateLabel · …${snapshot.offerId.takeLast(8)}",
+                            color = if (sourceOfferId == snapshot.offerId) OperationsAccent else OperationsText,
+                            fontSize = 9.sp,
+                        )
+                    }
+                }
+            }
+            OperationsField("معرّف العرض الأصلي (يدوي عند الحاجة)", sourceOfferId) {
+                sourceOfferId = it
+                selectedSnapshotOfferId = null
+            }
+            Text(
+                if (selectedSnapshotOfferId == sourceOfferId && selectedSnapshotOfferId != null)
+                    "تم اختيار اللقطة مباشرة؛ سيُحفظ معرّف العرض نفسه مع نتيجة الرحلة."
+                else
+                    "لا يتم التخمين حسب الوقت أو المنصة. الربط اليدوي لا يدخل معايرة اللقطات إلا إذا طابق معرّفًا فريدًا.",
+                color = OperationsMuted,
+                fontSize = 8.sp,
+            )
             Text("أدخل معرّف الإشعار نفسه لربط النتيجة بهذا العرض. لا تضع بيانات شخصية.", color = OperationsMuted, fontSize = 8.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OperationsField("المبلغ المستلم فعليًا", actualPayout, Modifier.weight(1f)) { actualPayout = it }
@@ -254,6 +308,7 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                                     estimatedFare = ""
                                     estimatedNet = ""
                                     sourceOfferId = ""
+                                    selectedSnapshotOfferId = null
                                     actualPayout = ""
                                     actualDistance = ""
                                     actualMinutes = ""
