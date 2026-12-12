@@ -47,7 +47,7 @@ private val EconomicsAccent = Color(0xFF42E6D0)
 private val EconomicsWarning = Color(0xFFFFD38A)
 
 @Composable
-fun RideOfferEconomicsPanel(operationsStore: DriverOperationsStore) {
+fun RideOfferEconomicsPanel(operationsStore: DriverOperationsStore, profileRevision: Int) {
     val context = LocalContext.current
     val store = remember(context) { RideOfferInboxStore(context.applicationContext) }
     var latestOffer by remember { mutableStateOf<RideOfferEvent?>(null) }
@@ -88,16 +88,24 @@ fun RideOfferEconomicsPanel(operationsStore: DriverOperationsStore) {
     var minimumPerKm by remember { mutableStateOf("") }
     var vehicleProfile by remember { mutableStateOf<VehicleOperatingProfile?>(null) }
 
-    LaunchedEffect(operationsStore) {
+    LaunchedEffect(operationsStore, profileRevision) {
         runCatching { withContext(Dispatchers.IO) { operationsStore.load().vehicleProfile } }
             .onSuccess { saved ->
                 vehicleProfile = saved
                 if (saved != null) {
-                    consumption = consumption.ifBlank { saved.fuelConsumptionLitersPer100Km?.toString().orEmpty() }
-                    fuelPrice = fuelPrice.ifBlank { saved.fuelPriceEgpPerLiter?.toString().orEmpty() }
-                    maintenancePerKm = maintenancePerKm.ifBlank { saved.maintenanceCostEgpPerKm?.toString().orEmpty() }
-                    minimumPerHour = minimumPerHour.ifBlank { saved.minimumNetPerHourEgp?.toString().orEmpty() }
-                    minimumPerKm = minimumPerKm.ifBlank { saved.minimumNetPerKmEgp?.toString().orEmpty() }
+                    if (profileRevision == 0) {
+                        consumption = consumption.ifBlank { saved.fuelConsumptionLitersPer100Km?.toString().orEmpty() }
+                        fuelPrice = fuelPrice.ifBlank { saved.fuelPriceEgpPerLiter?.toString().orEmpty() }
+                        maintenancePerKm = maintenancePerKm.ifBlank { saved.maintenanceCostEgpPerKm?.toString().orEmpty() }
+                        minimumPerHour = minimumPerHour.ifBlank { saved.minimumNetPerHourEgp?.toString().orEmpty() }
+                        minimumPerKm = minimumPerKm.ifBlank { saved.minimumNetPerKmEgp?.toString().orEmpty() }
+                    } else {
+                        consumption = saved.fuelConsumptionLitersPer100Km?.toString().orEmpty()
+                        fuelPrice = saved.fuelPriceEgpPerLiter?.toString().orEmpty()
+                        maintenancePerKm = saved.maintenanceCostEgpPerKm?.toString().orEmpty()
+                        minimumPerHour = saved.minimumNetPerHourEgp?.toString().orEmpty()
+                        minimumPerKm = saved.minimumNetPerKmEgp?.toString().orEmpty()
+                    }
                 }
             }
     }
