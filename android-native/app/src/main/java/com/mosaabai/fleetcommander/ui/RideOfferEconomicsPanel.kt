@@ -134,10 +134,7 @@ fun RideOfferEconomicsPanel() {
                     EconomicsField("الوقت الكلي (دقيقة)", minutes, Modifier.weight(1f)) { minutes = it; result = null }
                     EconomicsField("استهلاك السيارة (لتر/100كم)", consumption, Modifier.weight(1f)) { consumption = it; result = null }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    EconomicsField("سعر اللتر (جنيه)", fuelPrice, Modifier.weight(1f)) { fuelPrice = it; result = null }
-                    EconomicsField("عمولة المنصة (%)", feePercent, Modifier.weight(1f)) { feePercent = it; result = null }
-                }
+                EconomicsField("سعر اللتر (جنيه)", fuelPrice) { fuelPrice = it; result = null }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     EconomicsField("صيانة/استهلاك لكل كم", maintenancePerKm, Modifier.weight(1f)) { maintenancePerKm = it; result = null }
                     EconomicsField("تكاليف أخرى (رسوم/انتظار)", otherCosts, Modifier.weight(1f)) { otherCosts = it; result = null }
