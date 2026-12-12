@@ -70,6 +70,19 @@ class DriverOperationsRulesTest {
     }
 
     @Test
+    fun implausibleManualAmountsAndDistanceAreRejected() {
+        val largeDistance = runCatching {
+            DriverOperationsRules.validateRecord(completedRide(distance = 20_000.0))
+        }.exceptionOrNull()
+        val largePayout = runCatching {
+            DriverOperationsRules.validateRecord(completedRide(payout = 2_000_000.0))
+        }.exceptionOrNull()
+
+        assertTrue(largeDistance is IllegalArgumentException)
+        assertTrue(largePayout is IllegalArgumentException)
+    }
+
+    @Test
     fun nonCompletedRideDoesNotClaimActualNet() {
         val record = RideHistoryRecord(
             id = UUID.randomUUID().toString(),
