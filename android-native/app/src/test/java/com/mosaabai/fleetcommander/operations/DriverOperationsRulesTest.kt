@@ -134,6 +134,23 @@ class DriverOperationsRulesTest {
     }
 
     @Test
+    fun sourceOfferLinkMustBeNonBlankAndBounded() {
+        val valid = completedRide().copy(sourceOfferId = "offer-123")
+        DriverOperationsRules.validateRecord(valid)
+        assertEquals("offer-123", valid.sourceOfferId)
+
+        val blank = runCatching {
+            DriverOperationsRules.validateRecord(completedRide().copy(sourceOfferId = "  "))
+        }.exceptionOrNull()
+        val tooLong = runCatching {
+            DriverOperationsRules.validateRecord(completedRide().copy(sourceOfferId = "x".repeat(129)))
+        }.exceptionOrNull()
+
+        assertTrue(blank is IllegalArgumentException)
+        assertTrue(tooLong is IllegalArgumentException)
+    }
+
+    @Test
     fun summaryIncludesOnlyCompletedActualRideOutcomes() {
         val records = listOf(
             completedRide(),
