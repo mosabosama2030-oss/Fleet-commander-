@@ -89,7 +89,7 @@ data class InMotionDecision(
 class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy()) {
 
     fun evaluate(context: InMotionContext, candidate: RideOfferEconomicsInput? = null): InMotionDecision {
-        val interaction = if ((context.speedKmh ?: 0.0) >= MOVING_SPEED_THRESHOLD_KMH)
+        val interaction = if (context.speedKmh == null || context.speedKmh >= MOVING_SPEED_THRESHOLD_KMH)
             DriverInteractionMode.VOICE_ONLY else DriverInteractionMode.SCREEN_ALLOWED
         val invalid = validateContext(context)
         if (invalid.isNotEmpty()) return result(
