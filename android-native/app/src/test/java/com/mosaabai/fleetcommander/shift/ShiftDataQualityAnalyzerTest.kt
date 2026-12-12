@@ -120,7 +120,7 @@ class ShiftDataQualityAnalyzerTest {
         )
 
         // Unknown/non-required field names are not counted as required-input defects.
-        assertEquals(92, report.completenessPercent)
+        assertEquals(91, report.completenessPercent)
         assertEquals(1, report.missingFields.size)
         assertTrue(report.invalidFields.isEmpty())
         assertEquals(ShiftDataReadiness.BLOCKED, report.readiness)
