@@ -122,7 +122,21 @@ class InMotionDecisionEngineTest {
         assertEquals(InMotionAction.ACCEPT_OFFER_TO_KEEP_GOAL_ON_TRACK, result.action)
         assertEquals(150.0, result.requiredNetPerHourEgp!!, 0.0001)
         assertEquals(170.0, result.estimatedNetPerHourEgp!!, 0.0001)
+        assertEquals(3.0, result.requiredNetPerKmEgp!!, 0.0001)
         assertEquals(ShiftGoalRisk.ON_TRACK, result.goalRisk)
+    }
+
+    @Test
+    fun remainingDistanceCreatesAnIndependentRequiredNetPerKmPace() {
+        val result = engine.evaluate(
+            context(target = 800.0, actual = 500.0, remainingMinutes = 120.0, remainingKm = 10.0),
+            offer()
+        )
+
+        assertEquals(150.0, result.requiredNetPerHourEgp!!, 0.0001)
+        assertEquals(30.0, result.requiredNetPerKmEgp!!, 0.0001)
+        assertEquals(ShiftGoalRisk.AT_RISK, result.goalRisk)
+        assertEquals(InMotionAction.WAIT_FOR_BETTER_OFFER, result.action)
     }
 
     @Test
