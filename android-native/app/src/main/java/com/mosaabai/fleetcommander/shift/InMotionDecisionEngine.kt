@@ -1,0 +1,375 @@
+package com.mosaabai.fleetcommander.shift
+
+import com.mosaabai.fleetcommander.economics.RideOfferEconomicsInput
+import com.mosaabai.fleetcommander.economics.RideOfferEconomicsEngine
+import com.mosaabai.fleetcommander.economics.RideOfferEconomicsResult
+import com.mosaabai.fleetcommander.economics.RideOfferDecision
+
+enum class InMotionPhase { SEARCHING_EMPTY, APPROACHING_PICKUP_UNPAID, PASSENGER_ONBOARD, UNKNOWN }
+enum class InMotionAction {
+    WAIT_IN_CURRENT_ZONE, REPOSITION_TO_BETTER_ZONE,
+    ACCEPT_OFFER_TO_KEEP_GOAL_ON_TRACK, ACCEPT_LOW_FARE_AS_BETTER_THAN_WAIT,
+    WAIT_FOR_BETTER_OFFER, SKIP_UNPROFITABLE_OFFER, CONTINUE_TO_PICKUP,
+    CONTINUE_PASSENGER_TRIP, STOP_SHIFT_GOAL_REACHED, STOP_SHIFT_NO_REMAINING_CAPACITY,
+    NEEDS_DATA, STALE_TELEMETRY
+}
+enum class ShiftGoalRisk { ON_TRACK, AT_RISK, REACHED, UNKNOWN }
+enum class DriverInteractionMode { VOICE_ONLY, SCREEN_ALLOWED }
+
+data class InMotionZoneEstimate(
+    val zoneId: String,
+    /** Historical realized net EGP/hour, including typical waiting time. */
+    val realizedNetPerHourEgp: Double,
+    val sampleCount: Int,
+    val observedAtEpochMillis: Long
+)
+
+data class InMotionVehicleCosts(
+    val fuelConsumptionLitersPer100Km: Double,
+    val fuelPriceEgpPerLiter: Double,
+    val maintenanceCostEgpPerKm: Double,
+    val timeValueEgpPerHour: Double
+)
+
+data class InMotionShiftBudget(
+    val targetNetEgp: Double,
+    val actualNetEgp: Double,
+    val remainingMinutes: Double,
+    val remainingKilometers: Double
+)
+
+data class InMotionContext(
+    val phase: InMotionPhase,
+    val speedKmh: Double?,
+    val telemetryAgeSeconds: Long,
+    val nowEpochMillis: Long,
+    val shift: InMotionShiftBudget,
+    val vehicleCosts: InMotionVehicleCosts?,
+    val currentZone: InMotionZoneEstimate? = null,
+    val alternativeZone: InMotionZoneEstimate? = null,
+    val pickupRemainingKm: Double? = null,
+    val pickupRemainingMinutes: Double? = null,
+    val acceptedOfferId: String? = null
+)
+
+data class InMotionPolicy(
+    val maximumTelemetryAgeSeconds: Long = 30L,
+    val maximumZoneEvidenceAgeMillis: Long = 15L * 60L * 1000L,
+    val minimumZoneSamples: Int = 5,
+    val minimumRepositionAdvantageEgp: Double = 20.0,
+    val minimumRepositionAdvantagePercent: Double = 10.0
+)
+
+data class InMotionDecision(
+    val action: InMotionAction,
+    val phase: InMotionPhase,
+    val goalRisk: ShiftGoalRisk,
+    val interactionMode: DriverInteractionMode,
+    val headlineArabic: String,
+    val spokenMessageArabic: String,
+    val reasonArabic: String,
+    val requiredNetPerHourEgp: Double? = null,
+    val estimatedNetEgp: Double? = null,
+    val estimatedNetPerHourEgp: Double? = null,
+    val estimatedNetPerKmEgp: Double? = null,
+    val unpaidPickupFuelAndWearCostEgp: Double? = null,
+    val unpaidPickupTimeCostEgp: Double? = null,
+    val repositionCostEgp: Double? = null,
+    val expectedAdvantageEgp: Double? = null,
+    val missingFields: List<String> = emptyList(),
+    val validationErrors: List<String> = emptyList(),
+    val requiresDriverConfirmation: Boolean = true,
+    val automaticRideActionPerformed: Boolean = false
+)
+
+/** Offline, deterministic in-motion advisor. It never accepts/rejects rides automatically. */
+class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy()) {
+
+    fun evaluate(context: InMotionContext, candidate: RideOfferEconomicsInput? = null): InMotionDecision {
+        val interaction = if ((context.speedKmh ?: 0.0) >= MOVING_SPEED_THRESHOLD_KMH)
+            DriverInteractionMode.VOICE_ONLY else DriverInteractionMode.SCREEN_ALLOWED
+        val invalid = validateContext(context)
+        if (invalid.isNotEmpty()) return result(
+            InMotionAction.NEEDS_DATA, context, interaction, ShiftGoalRisk.UNKNOWN,
+            "بيانات الوردية غير مكتملة",
+            "لا أستطيع حساب القرار الآن. أكمل بيانات الهدف والوقت والكيلومترات المتبقية.",
+            "لا يتم افتراض أي قيمة ناقصة.", validationErrors = invalid
+        )
+
+        when (context.phase) {
+            InMotionPhase.PASSENGER_ONBOARD -> return result(
+                InMotionAction.CONTINUE_PASSENGER_TRIP, context, interaction,
+                goalRisk(context.shift, null), "استمر في الرحلة الحالية",
+                "أنت في رحلة فعلية. أكمل الرحلة بأمان، وسأعيد حساب وضع الوردية بعد انتهائها.",
+                "لا يصدر النظام قرار توقف أو قبول رحلة جديدة أثناء وجود راكب."
+            )
+            InMotionPhase.APPROACHING_PICKUP_UNPAID -> {
+                if (context.telemetryAgeSeconds > policy.maximumTelemetryAgeSeconds) return result(
+                    InMotionAction.STALE_TELEMETRY, context, interaction,
+                    goalRisk(context.shift, null), "بيانات الحركة قديمة",
+                    "استمر في التوجه الآمن إلى نقطة الالتقاء. بيانات الموقع قديمة؛ لن أقدّر تكلفة الوصول الآن.",
+                    "لا يتم إلغاء رحلة مقبولة بناءً على موقع قديم."
+                )
+                return evaluatePickupApproach(context, interaction)
+            }
+            InMotionPhase.UNKNOWN -> return result(
+                InMotionAction.NEEDS_DATA, context, interaction, ShiftGoalRisk.UNKNOWN,
+                "حدد حالة التشغيل",
+                "هل تبحث عن رحلة، أم تتوجه إلى الراكب، أم يوجد راكب معك؟",
+                "حالة التشغيل غير معروفة."
+            )
+            InMotionPhase.SEARCHING_EMPTY -> Unit
+        }
+
+        if (context.telemetryAgeSeconds > policy.maximumTelemetryAgeSeconds) return result(
+            InMotionAction.STALE_TELEMETRY, context, interaction,
+            goalRisk(context.shift, null), "إشارة الحركة قديمة",
+            "ابقَ على قرارك الحالي ولا تتحرك إلى منطقة أخرى اعتمادًا على بيانات قديمة.",
+            "يلزم تحديث بيانات الحركة قبل توصية التحرك."
+        )
+        if (context.shift.remainingMinutes <= 0.0 || context.shift.remainingKilometers <= 0.0) {
+            val reached = context.shift.targetNetEgp <= context.shift.actualNetEgp
+            return result(
+                if (reached) InMotionAction.STOP_SHIFT_GOAL_REACHED else InMotionAction.STOP_SHIFT_NO_REMAINING_CAPACITY,
+                context, interaction, if (reached) ShiftGoalRisk.REACHED else ShiftGoalRisk.AT_RISK,
+                if (reached) "وصلت إلى هدف الوردية" else "انتهت سعة الوردية المتاحة",
+                if (reached) "حققت صافي هدفك. يمكنك إنهاء الوردية في مكان آمن."
+                else "الوقت أو الكيلومترات المتبقية وصلت إلى الصفر. أوقف استقبال رحلات جديدة وراجع الوردية بأمان.",
+                "لا توجد سعة زمنية أو مسافية متبقية لرحلة جديدة."
+            )
+        }
+        if (context.shift.targetNetEgp <= context.shift.actualNetEgp && candidate == null) return result(
+            InMotionAction.STOP_SHIFT_GOAL_REACHED, context, interaction, ShiftGoalRisk.REACHED,
+            "وصلت إلى هدف الوردية", "حققت صافي هدفك. يمكنك إنهاء الوردية في مكان آمن.",
+            "صافي الدخل الفعلي بلغ الهدف المسجل."
+        )
+        if (candidate != null) return evaluateCandidate(context, interaction, candidate)
+        return evaluateZones(context, interaction)
+    }
+
+    private fun evaluatePickupApproach(c: InMotionContext, interaction: DriverInteractionMode): InMotionDecision {
+        val vehicle = c.vehicleCosts
+        val km = c.pickupRemainingKm
+        val minutes = c.pickupRemainingMinutes
+        val missing = buildList {
+            if (vehicle == null) add("vehicleCosts")
+            if (km == null) add("pickupRemainingKm")
+            if (minutes == null) add("pickupRemainingMinutes")
+        }
+        if (missing.isNotEmpty()) return result(
+            InMotionAction.CONTINUE_TO_PICKUP, c, interaction, goalRisk(c.shift, null),
+            "توجّه إلى الراكب",
+            "أنت في طريقك إلى الراكب. أكمل التوجه بأمان؛ لا تتوفر بيانات كافية لحساب تكلفة الوصول غير المدفوعة.",
+            "لا يتم إسقاط رحلة مقبولة بسبب نقص تقدير التكلفة.", missingFields = missing
+        )
+        val v = requireNotNull(vehicle)
+        val distance = requireNotNull(km)
+        val duration = requireNotNull(minutes)
+        val errors = validateVehicle(v) + buildList {
+            if (!distance.isFinite() || distance < 0.0) add("pickupRemainingKm")
+            if (!duration.isFinite() || duration < 0.0) add("pickupRemainingMinutes")
+        }
+        if (errors.isNotEmpty()) return result(
+            InMotionAction.CONTINUE_TO_PICKUP, c, interaction, goalRisk(c.shift, null),
+            "توجّه بحذر إلى الراكب",
+            "تعذر حساب تكلفة الوصول غير المدفوعة. أكمل بأمان وراجع بيانات السيارة لاحقًا.",
+            "قيمة مسافة أو زمن الوصول غير صالحة.", validationErrors = errors
+        )
+        val fuel = distance * v.fuelConsumptionLitersPer100Km / 100.0 * v.fuelPriceEgpPerLiter
+        val wear = distance * v.maintenanceCostEgpPerKm
+        val cost = fuel + wear
+        val timeCost = duration / 60.0 * v.timeValueEgpPerHour
+        return result(
+            InMotionAction.CONTINUE_TO_PICKUP, c, interaction, goalRisk(c.shift, null),
+            "الوصول إلى الراكب تكلفة غير مدفوعة",
+            "تكلفة الوقود والاستهلاك للوصول ${money(cost)} جنيه، وقيمة الوقت ${money(timeCost)} جنيه. أكمل بأمان.",
+            "مسافة الوصول قبل بدء الرحلة لا تدخل ضمن أجرة الراكب، لذلك نحتسبها كتكلفة منفصلة.",
+            unpaidPickupFuelAndWearCostEgp = cost, unpaidPickupTimeCostEgp = timeCost
+        )
+    }
+
+    private fun evaluateCandidate(
+        c: InMotionContext, interaction: DriverInteractionMode, candidate: RideOfferEconomicsInput
+    ): InMotionDecision {
+        val shift = c.shift
+        val gap = (shift.targetNetEgp - shift.actualNetEgp).coerceAtLeast(0.0)
+        val requiredPace = gap / (shift.remainingMinutes / 60.0)
+        val pickup = candidate.pickupDistanceKm
+        val trip = candidate.tripDistanceKm
+        val minutes = candidate.estimatedMinutes
+        val missing = buildList {
+            if (pickup == null) add("pickupDistanceKm")
+            if (trip == null) add("tripDistanceKm")
+            if (minutes == null) add("estimatedMinutes")
+        }
+        if (missing.isNotEmpty()) return result(
+            InMotionAction.NEEDS_DATA, c, interaction, ShiftGoalRisk.UNKNOWN,
+            "بيانات الرحلة ناقصة",
+            "لا أستطيع حساب الرحلة دون مسافة الوصول ومسافة الرحلة وزمنها.",
+            "مسافة الوصول غير المدفوعة يجب أن تكون منفصلة عن مسافة الرحلة.",
+            requiredNetPerHourEgp = requiredPace, missingFields = missing
+        )
+        if (requireNotNull(pickup) + requireNotNull(trip) > shift.remainingKilometers ||
+            requireNotNull(minutes) > shift.remainingMinutes
+        ) return result(
+            InMotionAction.SKIP_UNPROFITABLE_OFFER, c, interaction, ShiftGoalRisk.AT_RISK,
+            "سيب العرض — يتجاوز ميزانية الوردية",
+            "هذه الرحلة تتجاوز الوقت أو الكيلومترات المتبقية في ورديتك. لا تخاطر بهدفك بقبولها.",
+            "مسافة أو مدة العرض أكبر من السعة المتبقية.", requiredNetPerHourEgp = requiredPace
+        )
+        val vehicle = c.vehicleCosts ?: return result(
+            InMotionAction.NEEDS_DATA, c, interaction, ShiftGoalRisk.UNKNOWN,
+            "بيانات تكلفة السيارة ناقصة",
+            "أحتاج استهلاك الوقود وسعره وتكلفة الكيلومتر قبل تقييم العرض.",
+            "لا يمكن حساب صافي الرحلة دون تكلفة تشغيل السيارة.",
+            requiredNetPerHourEgp = requiredPace, missingFields = listOf("vehicleCosts")
+        )
+        val vehicleErrors = validateVehicle(vehicle)
+        if (vehicleErrors.isNotEmpty()) return result(
+            InMotionAction.NEEDS_DATA, c, interaction, ShiftGoalRisk.UNKNOWN,
+            "بيانات السيارة غير صالحة", "راجع إعدادات الوقود وتكلفة الكيلومتر وقيمة الوقت.",
+            "مدخلات تشغيل السيارة خارج النطاق.", requiredNetPerHourEgp = requiredPace,
+            validationErrors = vehicleErrors
+        )
+
+        // Preserve the driver's configured profitability floors; goal pace is assessed separately.
+        val economics = RideOfferEconomicsEngine.evaluate(candidate.copy(
+            fuelConsumptionLitersPer100Km = vehicle.fuelConsumptionLitersPer100Km,
+            fuelPriceEgpPerLiter = vehicle.fuelPriceEgpPerLiter,
+            maintenanceCostEgpPerKm = vehicle.maintenanceCostEgpPerKm
+        ))
+        if (economics.decision == RideOfferDecision.NEEDS_DATA ||
+            economics.decision == RideOfferDecision.INVALID_INPUT
+        ) return result(
+            InMotionAction.NEEDS_DATA, c, interaction, ShiftGoalRisk.UNKNOWN,
+            "لا يمكن تقييم العرض",
+            "بيانات الأجرة أو العمولة أو التكاليف ناقصة أو غير صالحة. لن أخمّنها.",
+            "محرك اقتصاد الرحلة لم يتمكن من إنتاج صافي موثوق.",
+            requiredNetPerHourEgp = requiredPace,
+            missingFields = economics.missingInputs, validationErrors = economics.validationErrors
+        )
+
+        val net = requireNotNull(economics.netEarningsEgp)
+        val perHour = requireNotNull(economics.netPerHourEgp)
+        val perKm = requireNotNull(economics.netPerKmEgp)
+        val minimumPerKm = candidate.minimumNetPerKmEgp ?: 0.0
+        val meetsPace = perHour >= requiredPace
+        val risk = if (meetsPace) ShiftGoalRisk.ON_TRACK else ShiftGoalRisk.AT_RISK
+        if (net <= 0.0 || economics.decision == RideOfferDecision.SKIP) return candidateResult(
+            InMotionAction.SKIP_UNPROFITABLE_OFFER, c, interaction, risk,
+            "سيب العرض — صافي الرحلة غير موجب",
+            "العرض لا يغطي تكاليفه التشغيلية. سيبه وانتظر عرضًا أفضل.", economics, requiredPace
+        )
+        if (perKm < minimumPerKm) return candidateResult(
+            InMotionAction.SKIP_UNPROFITABLE_OFFER, c, interaction, risk,
+            "سيب العرض — العائد لكل كيلومتر منخفض",
+            "العائد لكل كيلومتر أقل من الحد الأدنى لسيارتك. لا تقبل لمجرد تعويض الوقت.",
+            economics, requiredPace
+        )
+        if (meetsPace && economics.decision == RideOfferDecision.ACCEPT) return candidateResult(
+            InMotionAction.ACCEPT_OFFER_TO_KEEP_GOAL_ON_TRACK, c, interaction, ShiftGoalRisk.ON_TRACK,
+            "اقبل — يحافظ على وتيرة هدف الوردية",
+            "العرض يحقق حد الربحية ويتماشى مع صافي الساعة المطلوب للوصول إلى هدفك. راجع العرض ثم قرر.",
+            economics, requiredPace
+        )
+
+        val current = c.currentZone
+        if (perKm >= minimumPerKm && isUsable(current, c.nowEpochMillis) &&
+            perHour > requireNotNull(current).realizedNetPerHourEgp
+        ) return candidateResult(
+            InMotionAction.ACCEPT_LOW_FARE_AS_BETTER_THAN_WAIT, c, interaction,
+            ShiftGoalRisk.AT_RISK, "اقبل كحل تعويضي — الهدف ما زال في خطر",
+            "العرض أقل من وتيرة هدفك، لكنه أفضل من متوسط صافي الساعة في منطقتك الحالية ويغطي الحد الأدنى لكل كيلومتر. قبوله يحسن فرصك ولا يضمن بلوغ الهدف. القرار لك.",
+            economics, requiredPace
+        )
+
+        return candidateResult(
+            InMotionAction.WAIT_FOR_BETTER_OFFER, c, interaction, ShiftGoalRisk.AT_RISK,
+            "انتظر عرضًا أفضل",
+            "العرض لا يحقق وتيرة هدف الوردية، ولا توجد مقارنة محلية موثوقة تثبت أنه أفضل من الانتظار.",
+            economics, requiredPace
+        )
+    }
+
+    private fun evaluateZones(c: InMotionContext, interaction: DriverInteractionMode): InMotionDecision {
+        val current = c.currentZone
+        val alternative = c.alternativeZone
+        if (!isUsable(current, c.nowEpochMillis) || !isUsable(alternative, c.nowEpochMillis)) return result(
+            InMotionAction.WAIT_IN_CURRENT_ZONE, c, interaction, goalRisk(c.shift, null),
+            "انتظر في منطقتك الحالية",
+            "لا توجد مقارنة حديثة وكافية بين منطقتك ومنطقة بديلة. تجنب استهلاك البنزين في تنقل غير مدعوم ببيانات.",
+            "قرار إعادة التموضع يحتاج سجلات صافي ربح فعلية وحديثة في المنطقتين."
+        )
+        if (requireNotNull(current).zoneId == requireNotNull(alternative).zoneId) return result(
+            InMotionAction.WAIT_IN_CURRENT_ZONE, c, interaction, goalRisk(c.shift, null),
+            "ابقَ في المنطقة الحالية", "المنطقة البديلة هي نفس منطقتك الحالية. لا توجد فائدة من التحرك.",
+            "لا يوجد انتقال جغرافي فعلي."
+        )
+        return result(
+            InMotionAction.NEEDS_DATA, c, interaction, ShiftGoalRisk.UNKNOWN,
+            "مسافة الانتقال مطلوبة",
+            "توجد بيانات أداء أفضل في منطقة أخرى، لكن أحتاج مسافة وزمن الانتقال لحساب تكلفة البنزين والوقت قبل التوصية بالحركة.",
+            "لا يصدر النظام قرار إعادة تموضع اعتمادًا على معدل دخل المنطقة وحده."
+        )
+    }
+
+    private fun candidateResult(
+        action: InMotionAction, c: InMotionContext, interaction: DriverInteractionMode,
+        risk: ShiftGoalRisk, headline: String, spoken: String,
+        economics: RideOfferEconomicsResult, requiredPace: Double
+    ) = result(
+        action, c, interaction, risk, headline, spoken,
+        "الحساب يخص صافي العرض بعد الوقود والصيانة ورسوم المنصة، ويشمل مسافة الوصول غير المدفوعة.",
+        requiredNetPerHourEgp = requiredPace, estimatedNetEgp = economics.netEarningsEgp,
+        estimatedNetPerHourEgp = economics.netPerHourEgp, estimatedNetPerKmEgp = economics.netPerKmEgp
+    )
+
+    private fun result(
+        action: InMotionAction, c: InMotionContext, interaction: DriverInteractionMode,
+        risk: ShiftGoalRisk, headline: String, spoken: String, reason: String,
+        requiredNetPerHourEgp: Double? = null, estimatedNetEgp: Double? = null,
+        estimatedNetPerHourEgp: Double? = null, estimatedNetPerKmEgp: Double? = null,
+        unpaidPickupFuelAndWearCostEgp: Double? = null, unpaidPickupTimeCostEgp: Double? = null,
+        repositionCostEgp: Double? = null, expectedAdvantageEgp: Double? = null,
+        missingFields: List<String> = emptyList(), validationErrors: List<String> = emptyList()
+    ) = InMotionDecision(
+        action, c.phase, risk, interaction, headline, spoken, reason,
+        requiredNetPerHourEgp, estimatedNetEgp, estimatedNetPerHourEgp, estimatedNetPerKmEgp,
+        unpaidPickupFuelAndWearCostEgp, unpaidPickupTimeCostEgp, repositionCostEgp, expectedAdvantageEgp,
+        missingFields, validationErrors
+    )
+
+    private fun validateContext(c: InMotionContext): List<String> = buildList {
+        if (c.nowEpochMillis < 0L) add("nowEpochMillis")
+        if (c.telemetryAgeSeconds < 0L) add("telemetryAgeSeconds")
+        c.speedKmh?.let { if (!it.isFinite() || it !in 0.0..250.0) add("speedKmh") }
+        if (!c.shift.targetNetEgp.isFinite() || c.shift.targetNetEgp < 0.0) add("targetNetEgp")
+        if (!c.shift.actualNetEgp.isFinite()) add("actualNetEgp")
+        if (!c.shift.remainingMinutes.isFinite() || c.shift.remainingMinutes < 0.0) add("remainingMinutes")
+        if (!c.shift.remainingKilometers.isFinite() || c.shift.remainingKilometers < 0.0) add("remainingKilometers")
+    }
+
+    private fun validateVehicle(v: InMotionVehicleCosts): List<String> = buildList {
+        if (!v.fuelConsumptionLitersPer100Km.isFinite() || v.fuelConsumptionLitersPer100Km !in 1.0..50.0) add("fuelConsumptionLitersPer100Km")
+        if (!v.fuelPriceEgpPerLiter.isFinite() || v.fuelPriceEgpPerLiter <= 0.0) add("fuelPriceEgpPerLiter")
+        if (!v.maintenanceCostEgpPerKm.isFinite() || v.maintenanceCostEgpPerKm < 0.0) add("maintenanceCostEgpPerKm")
+        if (!v.timeValueEgpPerHour.isFinite() || v.timeValueEgpPerHour < 0.0) add("timeValueEgpPerHour")
+    }
+
+    private fun isUsable(zone: InMotionZoneEstimate?, now: Long): Boolean =
+        zone != null && zone.zoneId.isNotBlank() && zone.realizedNetPerHourEgp.isFinite() &&
+            zone.realizedNetPerHourEgp >= 0.0 && zone.sampleCount >= policy.minimumZoneSamples &&
+            zone.observedAtEpochMillis in (now - policy.maximumZoneEvidenceAgeMillis)..now
+
+    private fun goalRisk(s: InMotionShiftBudget, candidatePerHour: Double?): ShiftGoalRisk {
+        val gap = s.targetNetEgp - s.actualNetEgp
+        if (gap <= 0.0) return ShiftGoalRisk.REACHED
+        if (s.remainingMinutes <= 0.0 || s.remainingKilometers <= 0.0) return ShiftGoalRisk.AT_RISK
+        if (candidatePerHour == null) return ShiftGoalRisk.UNKNOWN
+        return if (candidatePerHour >= gap / (s.remainingMinutes / 60.0)) ShiftGoalRisk.ON_TRACK else ShiftGoalRisk.AT_RISK
+    }
+
+    private fun money(value: Double) = String.format(java.util.Locale.US, "%.2f", value)
+
+    companion object { private const val MOVING_SPEED_THRESHOLD_KMH = 5.0 }
+}
