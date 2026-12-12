@@ -65,6 +65,7 @@ import com.mosaabai.fleetcommander.core.VoiceState
 import com.mosaabai.fleetcommander.data.LocalConversationRepository
 import com.mosaabai.fleetcommander.data.ProviderCredentialsVault
 import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
+import com.mosaabai.fleetcommander.ui.RideOfferEconomicsPanel
 import com.mosaabai.fleetcommander.voice.OnDeviceVoiceController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -297,6 +298,8 @@ fun FleetCommanderApp() {
                     )
                     Spacer(Modifier.height(6.dp))
                     RideOfferNotificationPanel()
+                    Spacer(Modifier.height(8.dp))
+                    RideOfferEconomicsPanel()
                     Spacer(Modifier.height(8.dp))
                     ShiftClockPanel(
                         repository = repository,
