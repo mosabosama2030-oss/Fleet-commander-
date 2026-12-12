@@ -50,6 +50,7 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore) {
     var profile by remember { mutableStateOf<VehicleOperatingProfile?>(null) }
     var loaded by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("تحميل ملف السيارة المحلي المشفر…") }
+    var expanded by remember { mutableStateOf(false) }
     var consumption by remember { mutableStateOf("") }
     var fuelPrice by remember { mutableStateOf("") }
     var maintenancePerKm by remember { mutableStateOf("") }
@@ -80,7 +81,13 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore) {
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            Text("ملف السيارة وتكاليف التشغيل", color = OperationsText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("ملف السيارة وتكاليف التشغيل", color = OperationsText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(if (expanded) "إخفاء" else "إعداد", color = OperationsAccent, fontSize = 9.sp)
+                }
+            }
+            if (expanded) {
             Text(
                 "إعدادات محلية خاصة بسيارتك. لا نضع أرقامًا افتراضية ولا نستخدم قيمة ناقصة كأنها صفر.",
                 color = OperationsMuted,
@@ -123,6 +130,7 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore) {
                 Text("حفظ إعدادات السيارة", fontSize = 10.sp)
             }
             Text(status, color = OperationsWarning, fontSize = 9.sp)
+            }
         }
     }
 }
@@ -142,6 +150,7 @@ fun RideJournalPanel(store: DriverOperationsStore) {
     var actualMaintenance by remember { mutableStateOf("") }
     var actualOther by remember { mutableStateOf("0") }
     var status by remember { mutableStateOf("دفتر الرحلات محلي ومشفّر.") }
+    var expanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(store) {
         runCatching { withContext(Dispatchers.IO) { store.load() } }
@@ -164,7 +173,18 @@ fun RideJournalPanel(store: DriverOperationsStore) {
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(7.dp),
         ) {
-            Text("دفتر الرحلات والنتائج الفعلية", color = OperationsText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("دفتر الرحلات والنتائج الفعلية", color = OperationsText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(if (expanded) "إخفاء" else "تسجيل", color = OperationsAccent, fontSize = 9.sp)
+                }
+            }
+            Text(
+                "مكتملة: ${summary.completedCount} · متروكة: ${summary.skippedCount} · صافي فعلي: ${summary.actualNetTotalEgp?.money() ?: "غير متاح"} جنيه",
+                color = OperationsMuted,
+                fontSize = 9.sp,
+            )
+            if (expanded) {
             Text(
                 "سجّل ما حدث فعلًا بعد انتهاء الرحلة. لا نخلط التقدير السابق بما استلمته أو أنفقته بالفعل.",
                 color = OperationsMuted,
@@ -291,6 +311,7 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                 )
             }
             Text(status, color = OperationsWarning, fontSize = 9.sp)
+            }
         }
     }
 }
