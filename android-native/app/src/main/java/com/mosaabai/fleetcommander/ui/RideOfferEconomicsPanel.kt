@@ -1,0 +1,249 @@
+package com.mosaabai.fleetcommander.ui
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mosaabai.fleetcommander.economics.RideOfferDecision
+import com.mosaabai.fleetcommander.economics.RideOfferEconomicsEngine
+import com.mosaabai.fleetcommander.economics.RideOfferEconomicsInput
+import com.mosaabai.fleetcommander.economics.RideOfferEconomicsResult
+import com.mosaabai.fleetcommander.economics.RideOfferFareBasis
+import com.mosaabai.fleetcommander.notifications.RideDistanceMeaning
+import com.mosaabai.fleetcommander.notifications.RideOfferEvent
+import com.mosaabai.fleetcommander.notifications.RideOfferEventBus
+import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.util.Locale
+
+private val EconomicsText = Color(0xFFEAF4F7)
+private val EconomicsMuted = Color(0xFF9CB0BC)
+private val EconomicsAccent = Color(0xFF42E6D0)
+private val EconomicsWarning = Color(0xFFFFD38A)
+
+@Composable
+fun RideOfferEconomicsPanel() {
+    val context = LocalContext.current
+    val store = remember(context) { RideOfferInboxStore(context.applicationContext) }
+    var latestOffer by remember { mutableStateOf<RideOfferEvent?>(null) }
+    var expanded by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<RideOfferEconomicsResult?>(null) }
+    var fareBasis by remember { mutableStateOf<RideOfferFareBasis?>(null) }
+
+    LaunchedEffect(store) {
+        runCatching { withContext(Dispatchers.IO) { store.load().maxByOrNull { it.receivedAtEpochMillis } } }
+            .onSuccess { latestOffer = it }
+        RideOfferEventBus.events.collect { latestOffer = it }
+    }
+
+    var fare by remember(latestOffer?.id) {
+        mutableStateOf(
+            latestOffer?.takeIf { it.currency == "EGP" }?.fareAmount?.toString().orEmpty(),
+        )
+    }
+    var pickupKm by remember(latestOffer?.id) {
+        mutableStateOf(
+            latestOffer?.takeIf { it.distanceMeaning == RideDistanceMeaning.TO_PICKUP }
+                ?.distanceKm?.toString().orEmpty(),
+        )
+    }
+    var tripKm by remember(latestOffer?.id) {
+        mutableStateOf(
+            latestOffer?.takeIf { it.distanceMeaning == RideDistanceMeaning.TRIP }
+                ?.distanceKm?.toString().orEmpty(),
+        )
+    }
+    var minutes by remember { mutableStateOf("") }
+    var consumption by remember { mutableStateOf("") }
+    var fuelPrice by remember { mutableStateOf("") }
+    var feePercent by remember { mutableStateOf("") }
+    var maintenancePerKm by remember { mutableStateOf("") }
+    var otherCosts by remember { mutableStateOf("") }
+    var minimumPerHour by remember { mutableStateOf("") }
+    var minimumPerKm by remember { mutableStateOf("") }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF10212D)),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("محرك ربحية الرحلات", color = EconomicsText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Text(
+                        latestOffer?.let { "آخر عرض: ${it.provider.displayName} · راجع الأجرة والمسافة قبل الحساب" }
+                            ?: "حساب محلي حتمي — لا يرسل بيانات الرحلة إلى أي نموذج",
+                        color = EconomicsMuted,
+                        fontSize = 9.sp,
+                    )
+                }
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(if (expanded) "إخفاء" else "الحاسبة", color = EconomicsAccent, fontSize = 10.sp)
+                }
+            }
+
+            if (expanded) {
+                Text(
+                    "أدخل المسافتين منفصلتين. حدّد هل الأجرة قبل العمولة أم صافي مستحق السائق. الزمن من قبول العرض حتى النزول. أدخل الرسوم الأخرى إن وجدت.",
+                    color = EconomicsWarning,
+                    fontSize = 9.sp,
+                    lineHeight = 14.sp,
+                )
+                Text("نوع الأجرة الظاهرة — اختر بدقة حتى لا تُخصم العمولة مرتين:", color = EconomicsText, fontSize = 9.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = { fareBasis = RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE; result = null }) {
+                        Text(if (fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE) "✓ قبل العمولة" else "قبل العمولة", color = EconomicsAccent, fontSize = 9.sp)
+                    }
+                    TextButton(onClick = { fareBasis = RideOfferFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE; result = null }) {
+                        Text(if (fareBasis == RideOfferFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE) "✓ صافي السائق" else "صافي السائق", color = EconomicsAccent, fontSize = 9.sp)
+                    }
+                }
+                EconomicsField("الأجرة (جنيه)", fare) { fare = it; result = null }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    EconomicsField("إلى الراكب (كم)", pickupKm, Modifier.weight(1f)) { pickupKm = it; result = null }
+                    EconomicsField("مسافة الرحلة (كم)", tripKm, Modifier.weight(1f)) { tripKm = it; result = null }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    EconomicsField("الوقت الكلي (دقيقة)", minutes, Modifier.weight(1f)) { minutes = it; result = null }
+                    EconomicsField("استهلاك السيارة (لتر/100كم)", consumption, Modifier.weight(1f)) { consumption = it; result = null }
+                }
+                EconomicsField("سعر اللتر (جنيه)", fuelPrice) { fuelPrice = it; result = null }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    EconomicsField("صيانة/استهلاك لكل كم", maintenancePerKm, Modifier.weight(1f)) { maintenancePerKm = it; result = null }
+                    EconomicsField("تكاليف أخرى (رسوم/انتظار)", otherCosts, Modifier.weight(1f)) { otherCosts = it; result = null }
+                }
+                EconomicsField("هدف صافي الساعة", minimumPerHour) { minimumPerHour = it; result = null }
+                if (fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE) {
+                    EconomicsField("عمولة المنصة (%)", feePercent) { feePercent = it; result = null }
+                }
+                EconomicsField("هدف صافي الكيلومتر (جنيه)", minimumPerKm) { minimumPerKm = it; result = null }
+                Button(
+                    onClick = {
+                        result = RideOfferEconomicsEngine.evaluate(
+                            RideOfferEconomicsInput(
+                                fareEgp = fare.toFiniteDouble(),
+                                fareBasis = fareBasis,
+                                pickupDistanceKm = pickupKm.toFiniteDouble(),
+                                tripDistanceKm = tripKm.toFiniteDouble(),
+                                estimatedMinutes = minutes.toFiniteDouble(),
+                                fuelConsumptionLitersPer100Km = consumption.toFiniteDouble(),
+                                fuelPriceEgpPerLiter = fuelPrice.toFiniteDouble(),
+                                platformFeePercent = if (fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE) feePercent.toFiniteDouble() else null,
+                                maintenanceCostEgpPerKm = maintenancePerKm.toFiniteDouble(),
+                                otherCostsEgp = otherCosts.toFiniteDouble(),
+                                minimumNetPerHourEgp = minimumPerHour.toFiniteDouble(),
+                                minimumNetPerKmEgp = minimumPerKm.toFiniteDouble(),
+                            ),
+                        )
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("احسب القرار", fontSize = 11.sp)
+                }
+                result?.let { EconomicsResultView(it) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EconomicsField(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    onValueChange: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { onValueChange(it.take(16)) },
+        label = { Text(label, fontSize = 9.sp) },
+        modifier = modifier,
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+    )
+}
+
+@Composable
+private fun EconomicsResultView(result: RideOfferEconomicsResult) {
+    val decisionText = when (result.decision) {
+        RideOfferDecision.NEEDS_DATA -> "بيانات ناقصة — لا تصدر توصية"
+        RideOfferDecision.INVALID_INPUT -> "مدخلات غير صالحة — راجع القيم"
+        RideOfferDecision.ACCEPT -> "اقبل مبدئيًا — الهدفان تحققا"
+        RideOfferDecision.WAIT -> "انتظر — الربح موجب لكنه دون أحد الهدفين"
+        RideOfferDecision.SKIP -> "سيب — صافي العائد غير موجب"
+    }
+    val decisionColor = when (result.decision) {
+        RideOfferDecision.ACCEPT -> EconomicsAccent
+        RideOfferDecision.SKIP, RideOfferDecision.INVALID_INPUT -> Color(0xFFFF8A8A)
+        else -> EconomicsWarning
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Text(decisionText, color = decisionColor, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+        if (result.missingInputs.isNotEmpty()) {
+            Text("الخانات المطلوبة: ${result.missingInputs.joinToString("، ")}", color = EconomicsWarning, fontSize = 9.sp)
+        }
+        if (result.validationErrors.isNotEmpty()) {
+            result.validationErrors.forEach { Text(it, color = Color(0xFFFF8A8A), fontSize = 9.sp) }
+        }
+        result.netEarningsEgp?.let {
+            Text("صافي السائق قبل المصروفات: ${result.driverPayoutBeforeCostsEgp!!.money()} جنيه · الصافي التقديري: ${it.money()} جنيه", color = EconomicsText, fontSize = 10.sp)
+            Text(
+                "صافي الساعة: ${result.netPerHourEgp!!.money()} · صافي كم: ${result.netPerKmEgp!!.money()}",
+                color = EconomicsText,
+                fontSize = 10.sp,
+            )
+            Text(
+                "عمولة: ${result.platformFeeEgp!!.money()} · وقود: ${result.fuelCostEgp!!.money()} · صيانة: ${result.maintenanceCostEgp!!.money()} · تكاليف أخرى: ${result.otherCostsEgp!!.money()} · إجمالي التكلفة: ${result.totalCostEgp!!.money()}",
+                color = EconomicsMuted,
+                fontSize = 9.sp,
+            )
+        }
+        Text(
+            "تقدير أولي لا يضمن ربحًا فعليًا. راجع الأجرة والعمولة والوقت والمسافات على شاشة العرض قبل اتخاذ القرار.",
+            color = EconomicsWarning,
+            fontSize = 9.sp,
+            lineHeight = 13.sp,
+        )
+    }
+}
+
+private fun String.toFiniteDouble(): Double? {
+    val normalized = map { char ->
+        when (char) {
+            in '٠'..'٩' -> '0' + (char - '٠')
+            in '۰'..'۹' -> '0' + (char - '۰')
+            '٫', ',' -> '.'
+            else -> char
+        }
+    }.joinToString("").trim()
+    return normalized.toDoubleOrNull()?.takeIf { it.isFinite() }
+}
+
+private fun Double.money(): String = String.format(Locale.US, "%.2f", this)

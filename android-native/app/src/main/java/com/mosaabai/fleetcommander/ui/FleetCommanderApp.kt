@@ -298,6 +298,8 @@ fun FleetCommanderApp() {
                     Spacer(Modifier.height(6.dp))
                     RideOfferNotificationPanel()
                     Spacer(Modifier.height(8.dp))
+                    RideOfferEconomicsPanel()
+                    Spacer(Modifier.height(8.dp))
                     ShiftClockPanel(
                         repository = repository,
                         messages = messages.toList(),
