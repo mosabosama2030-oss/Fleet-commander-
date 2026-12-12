@@ -310,8 +310,13 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                 fontSize = 9.sp,
             )
             Text(
-                "صافي الدخل الفعلي المسجل: ${summary.actualNetTotalEgp?.money() ?: "غير متاح"} جنيه · متوسط صافي الساعة: ${summary.averageActualNetPerHourEgp?.money() ?: "غير متاح"}",
+                "صافي الدخل الفعلي: ${summary.actualNetTotalEgp?.money() ?: "غير متاح"} جنيه · متوسط صافي الساعة: ${summary.averageActualNetPerHourEgp?.money() ?: "غير متاح"}",
                 color = OperationsText,
+                fontSize = 9.sp,
+            )
+            Text(
+                "متوسط فرق الفعلي عن المتوقع: ${summary.averageActualMinusEstimatedNetEgp?.money() ?: "غير متاح"} جنيه · سجلات مقارنة: ${summary.comparedEstimateCount}",
+                color = OperationsMuted,
                 fontSize = 9.sp,
             )
             state.rideHistory.takeLast(4).asReversed().forEach { record ->
