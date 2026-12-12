@@ -107,7 +107,7 @@ object DriverOperationsRules {
         }
 
         checkOptional("estimatedFareEgp", record.estimatedFareEgp)
-        checkOptional("estimatedNetEgp", record.estimatedNetEgp, allowZero = false)
+        record.estimatedNetEgp?.let { require(it.isFinite()) { "estimatedNetEgp must be finite" } }
         checkOptional("actualDriverPayoutEgp", record.actualDriverPayoutEgp)
         checkOptional("actualTotalDistanceKm", record.actualTotalDistanceKm, allowZero = false)
         checkOptional("actualDurationMinutes", record.actualDurationMinutes, allowZero = false)
