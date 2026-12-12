@@ -7,6 +7,7 @@ import com.mosaabai.fleetcommander.shift.ShiftFareBasis
 import com.mosaabai.fleetcommander.shift.ShiftInputSource
 import com.mosaabai.fleetcommander.shift.ShiftRecommendation
 import com.mosaabai.fleetcommander.shift.SourcedValue
+import java.io.IOException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
@@ -68,10 +69,10 @@ class RideDecisionSnapshotCodecTest {
     fun codecRejectsCorruptHeaderTrailingBytesAndNonFiniteValues() {
         val valid = RideDecisionSnapshotCodec.encode(listOf(snapshot("offer-1")))
         val corrupt = valid.copyOf().also { it[0] = 0 }
-        assertThrows(IllegalArgumentException::class.java) {
+        assertThrows(IOException::class.java) {
             RideDecisionSnapshotCodec.decode(corrupt)
         }
-        assertThrows(IllegalArgumentException::class.java) {
+        assertThrows(IOException::class.java) {
             RideDecisionSnapshotCodec.decode(valid + byteArrayOf(1))
         }
         val invalid = snapshot("offer-2").copy(estimatedNetEgp = Double.NaN)
