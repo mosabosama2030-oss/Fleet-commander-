@@ -125,7 +125,7 @@ fun FleetCommanderApp() {
                 listOf(
                     ChatMessage(
                         id = UUID.randomUUID().toString(),
-                        text = "أنا معاك في تنظيم الشيفت. سجل المحادثة وسجل الشيفت محفوظان محليًا، لكن بيانات الرحلات والدخل والطلب الحي لسه مش متصلة.",
+                        text = "أنا معاك في تنظيم الشيفت. سجل الشيفت والرحلات وتكاليف السيارة يُحفظ محليًا، لكن عروض الرحلات الحقيقية والطلب الحي لا تزال محدودة بالإشعارات ولا توجد بيانات دخل تلقائية.",
                         fromCaptain = false,
                         createdAtEpochMillis = System.currentTimeMillis(),
                     ),
