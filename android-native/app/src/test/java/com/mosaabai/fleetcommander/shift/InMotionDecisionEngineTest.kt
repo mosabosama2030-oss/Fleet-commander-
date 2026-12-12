@@ -81,6 +81,7 @@ class InMotionDecisionEngineTest {
         assertEquals(InMotionAction.CONTINUE_PASSENGER_TRIP, result.action)
         assertFalse(result.automaticRideActionPerformed)
         assertTrue(result.requiresDriverConfirmation)
+        assertEquals(DriverInteractionMode.VOICE_ONLY, result.interactionMode)
     }
 
     @Test
