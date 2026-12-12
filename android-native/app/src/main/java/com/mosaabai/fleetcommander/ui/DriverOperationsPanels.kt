@@ -148,6 +148,7 @@ fun RideJournalPanel(store: DriverOperationsStore) {
     var provider by remember { mutableStateOf(RideLogProvider.UBER) }
     var estimatedFare by remember { mutableStateOf("") }
     var estimatedNet by remember { mutableStateOf("") }
+    var sourceOfferId by remember { mutableStateOf("") }
     var actualPayout by remember { mutableStateOf("") }
     var actualDistance by remember { mutableStateOf("") }
     var actualMinutes by remember { mutableStateOf("") }
@@ -210,6 +211,8 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                 OperationsField("الأجرة المقدرة", estimatedFare, Modifier.weight(1f)) { estimatedFare = it }
                 OperationsField("صافي متوقع", estimatedNet, Modifier.weight(1f)) { estimatedNet = it }
             }
+            OperationsField("معرّف العرض الأصلي (اختياري)", sourceOfferId) { sourceOfferId = it }
+            Text("أدخل معرّف الإشعار نفسه لربط النتيجة بهذا العرض. لا تضع بيانات شخصية.", color = OperationsMuted, fontSize = 8.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OperationsField("المبلغ المستلم فعليًا", actualPayout, Modifier.weight(1f)) { actualPayout = it }
                 OperationsField("المسافة الكلية (كم)", actualDistance, Modifier.weight(1f)) { actualDistance = it }
@@ -239,6 +242,7 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                             actualFuelCostEgp = actualFuel.toOptionalDouble(),
                             actualMaintenanceCostEgp = actualMaintenance.toOptionalDouble(),
                             actualOtherCostsEgp = actualOther.toOptionalDouble(),
+                            sourceOfferId = sourceOfferId.trim().takeIf { it.isNotEmpty() },
                         ).also(DriverOperationsRules::validateRecord)
                     }
                     recordResult.onSuccess { record ->
@@ -249,6 +253,7 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                                     state = withContext(Dispatchers.IO) { store.load() }
                                     estimatedFare = ""
                                     estimatedNet = ""
+                                    sourceOfferId = ""
                                     actualPayout = ""
                                     actualDistance = ""
                                     actualMinutes = ""
@@ -289,6 +294,7 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                                     state = withContext(Dispatchers.IO) { store.load() }
                                     estimatedFare = ""
                                     estimatedNet = ""
+                                    sourceOfferId = ""
                                     actualPayout = ""
                                     actualDistance = ""
                                     actualMinutes = ""
