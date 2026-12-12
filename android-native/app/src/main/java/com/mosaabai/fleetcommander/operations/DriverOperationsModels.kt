@@ -81,7 +81,7 @@ object DriverOperationsRules {
             require(it.isFinite() && it in 1.0..50.0) { "Fuel consumption must be between 1 and 50 L/100 km" }
         }
         profile.fuelPriceEgpPerLiter?.let {
-            require(it.isFinite() && it in 0.0..10_000.0) { "Fuel price must be between zero and 10,000 EGP/litre" }
+            require(it.isFinite() && it > 0.0 && it <= 10_000.0) { "Fuel price must be greater than zero and no more than 10,000 EGP/litre" }
         }
         profile.maintenanceCostEgpPerKm?.let {
             require(it.isFinite() && it in 0.0..1_000.0) { "Maintenance cost per km is outside the supported range" }
