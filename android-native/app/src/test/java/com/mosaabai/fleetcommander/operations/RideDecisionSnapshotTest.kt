@@ -118,49 +118,7 @@ class RideDecisionSnapshotTest {
             ),
         )
     }
-}
 
-
-    @Test
-    fun decisionSnapshotsAreUniqueAndFirstCaptureWins() {
-        val original = snapshot()
-        val state = DriverOperationsRules.appendSnapshot(DriverOperationsState(), original)
-        val repeated = DriverOperationsRules.appendSnapshot(
-            state,
-            original.copy(estimatedNetEgp = 999.0, capturedAtEpochMillis = 9_999L),
-        )
-        assertEquals(1, repeated.decisionSnapshots.size)
-        assertEquals(120.0, repeated.decisionSnapshots.single().estimatedNetEgp!!, 0.0001)
-        assertEquals(1_000L, repeated.decisionSnapshots.single().capturedAtEpochMillis)
-    }
-
-    @Test
-    fun stateValidationRejectsDuplicateDecisionSnapshotOfferIds() {
-        val original = snapshot()
-        val invalid = DriverOperationsState(
-            decisionSnapshots = listOf(original, original.copy(capturedAtEpochMillis = 2_000L)),
-        )
-        val error = runCatching { DriverOperationsRules.validateState(invalid) }.exceptionOrNull()
-        assertTrue(error is IllegalArgumentException)
-    }
-
-    @Test
-    fun snapshotAppendKeepsOnlyTheConfiguredHistoryWindow() {
-        val state = (0 until DriverOperationsRules.MAX_DECISION_SNAPSHOTS).fold(
-            DriverOperationsState(),
-        ) { current, index ->
-            DriverOperationsRules.appendSnapshot(
-                current,
-                snapshot(offerId = "offer-$index").copy(capturedAtEpochMillis = index.toLong()),
-            )
-        }
-        val trimmed = DriverOperationsRules.appendSnapshot(
-            state,
-            snapshot(offerId = "offer-new").copy(capturedAtEpochMillis = 10_000L),
-        )
-        assertEquals(DriverOperationsRules.MAX_DECISION_SNAPSHOTS, trimmed.decisionSnapshots.size)
-        assertFalse(trimmed.decisionSnapshots.any { it.offerId == "offer-0" })
-    
     @Test
     fun decisionSnapshotsAreUniqueAndFirstCaptureWins() {
         val original = snapshot()
