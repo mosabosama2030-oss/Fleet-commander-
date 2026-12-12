@@ -47,6 +47,14 @@ class DriverOperationsRulesTest {
     }
 
     @Test
+    fun zeroFuelPriceIsRejected() {
+        val error = runCatching {
+            DriverOperationsRules.validateProfile(profile().copy(fuelPriceEgpPerLiter = 0.0))
+        }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
     fun impossibleFuelConsumptionIsRejected() {
         val error = runCatching {
             DriverOperationsRules.validateProfile(profile().copy(fuelConsumptionLitersPer100Km = 80.0))
