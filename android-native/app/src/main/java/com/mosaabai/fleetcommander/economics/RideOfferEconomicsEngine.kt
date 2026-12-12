@@ -78,7 +78,6 @@ object RideOfferEconomicsEngine {
             if (input.estimatedMinutes == null) add("estimatedMinutes")
             if (input.fuelConsumptionLitersPer100Km == null) add("fuelConsumptionLitersPer100Km")
             if (input.fuelPriceEgpPerLiter == null) add("fuelPriceEgpPerLiter")
-            if (input.platformFeePercent == null) add("platformFeePercent")
             if (input.maintenanceCostEgpPerKm == null) add("maintenanceCostEgpPerKm")
             if (input.otherCostsEgp == null) add("otherCostsEgp")
             if (input.fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE && input.platformFeePercent == null) {
