@@ -131,7 +131,7 @@ class InMotionDecisionEngineTest {
                 target = 1_000.0, actual = 500.0, remainingMinutes = 120.0,
                 current = zone("current", 60.0)
             ),
-            offer(fare = 110.0, minimumPerHour = 150.0)
+            offer(fare = 150.0, tripKm = 6.0, minimumPerHour = 150.0)
         )
 
         assertEquals(InMotionAction.ACCEPT_LOW_FARE_AS_BETTER_THAN_WAIT, result.action)
