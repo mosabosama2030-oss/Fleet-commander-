@@ -35,6 +35,8 @@ import com.mosaabai.fleetcommander.notifications.RideDistanceMeaning
 import com.mosaabai.fleetcommander.notifications.RideOfferEvent
 import com.mosaabai.fleetcommander.notifications.RideOfferEventBus
 import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
+import com.mosaabai.fleetcommander.operations.DriverOperationsStore
+import com.mosaabai.fleetcommander.operations.VehicleOperatingProfile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -45,7 +47,7 @@ private val EconomicsAccent = Color(0xFF42E6D0)
 private val EconomicsWarning = Color(0xFFFFD38A)
 
 @Composable
-fun RideOfferEconomicsPanel() {
+fun RideOfferEconomicsPanel(operationsStore: DriverOperationsStore, profileRevision: Int) {
     val context = LocalContext.current
     val store = remember(context) { RideOfferInboxStore(context.applicationContext) }
     var latestOffer by remember { mutableStateOf<RideOfferEvent?>(null) }
@@ -84,6 +86,29 @@ fun RideOfferEconomicsPanel() {
     var otherCosts by remember { mutableStateOf("") }
     var minimumPerHour by remember { mutableStateOf("") }
     var minimumPerKm by remember { mutableStateOf("") }
+    var vehicleProfile by remember { mutableStateOf<VehicleOperatingProfile?>(null) }
+
+    LaunchedEffect(operationsStore, profileRevision) {
+        runCatching { withContext(Dispatchers.IO) { operationsStore.load().vehicleProfile } }
+            .onSuccess { saved ->
+                vehicleProfile = saved
+                if (saved != null) {
+                    if (profileRevision == 0) {
+                        consumption = consumption.ifBlank { saved.fuelConsumptionLitersPer100Km?.toString().orEmpty() }
+                        fuelPrice = fuelPrice.ifBlank { saved.fuelPriceEgpPerLiter?.toString().orEmpty() }
+                        maintenancePerKm = maintenancePerKm.ifBlank { saved.maintenanceCostEgpPerKm?.toString().orEmpty() }
+                        minimumPerHour = minimumPerHour.ifBlank { saved.minimumNetPerHourEgp?.toString().orEmpty() }
+                        minimumPerKm = minimumPerKm.ifBlank { saved.minimumNetPerKmEgp?.toString().orEmpty() }
+                    } else {
+                        consumption = saved.fuelConsumptionLitersPer100Km?.toString().orEmpty()
+                        fuelPrice = saved.fuelPriceEgpPerLiter?.toString().orEmpty()
+                        maintenancePerKm = saved.maintenanceCostEgpPerKm?.toString().orEmpty()
+                        minimumPerHour = saved.minimumNetPerHourEgp?.toString().orEmpty()
+                        minimumPerKm = saved.minimumNetPerKmEgp?.toString().orEmpty()
+                    }
+                }
+            }
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -99,7 +124,7 @@ fun RideOfferEconomicsPanel() {
                     Text("محرك ربحية الرحلات", color = EconomicsText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     Text(
                         latestOffer?.let { "آخر عرض: ${it.provider.displayName} · راجع الأجرة والمسافة قبل الحساب" }
-                            ?: "حساب محلي حتمي — لا يرسل بيانات الرحلة إلى أي نموذج",
+                            ?: if (vehicleProfile != null) "ملف السيارة المحفوظ جاهز · الحساب محلي دون إرسال بيانات الرحلة" else "حساب محلي حتمي — لا يرسل بيانات الرحلة إلى أي نموذج",
                         color = EconomicsMuted,
                         fontSize = 9.sp,
                     )

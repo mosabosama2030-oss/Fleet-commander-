@@ -1,0 +1,206 @@
+package com.mosaabai.fleetcommander.operations
+
+import java.util.UUID
+
+/**
+ * Driver-entered local operating assumptions. Null means not configured, never zero.
+ * Values are specific to the vehicle currently used by the driver.
+ */
+data class VehicleOperatingProfile(
+    val fuelConsumptionLitersPer100Km: Double? = null,
+    val fuelPriceEgpPerLiter: Double? = null,
+    val maintenanceCostEgpPerKm: Double? = null,
+    val minimumNetPerHourEgp: Double? = null,
+    val minimumNetPerKmEgp: Double? = null,
+    val updatedAtEpochMillis: Long,
+)
+
+enum class RideLogProvider {
+    UBER,
+    DIDI,
+    INDRIVE,
+    OTHER,
+}
+
+enum class RideLogStatus {
+    ACCEPTED,
+    COMPLETED,
+    SKIPPED,
+    CANCELLED,
+}
+
+/**
+ * One manually confirmed operational event. Completed rides keep actual driver payout
+ * and actual costs distinct from the earlier estimated net shown by the offer calculator.
+ */
+data class RideHistoryRecord(
+    val id: String,
+    val provider: RideLogProvider,
+    val status: RideLogStatus,
+    val recordedAtEpochMillis: Long,
+    val estimatedFareEgp: Double? = null,
+    val estimatedNetEgp: Double? = null,
+    val actualDriverPayoutEgp: Double? = null,
+    val actualTotalDistanceKm: Double? = null,
+    val actualDurationMinutes: Double? = null,
+    val actualFuelCostEgp: Double? = null,
+    val actualMaintenanceCostEgp: Double? = null,
+    val actualOtherCostsEgp: Double? = null,
+) {
+    /** Null until every amount needed for an actual net calculation is supplied. */
+    fun actualNetEgpOrNull(): Double? {
+        val payout = actualDriverPayoutEgp ?: return null
+        val fuel = actualFuelCostEgp ?: return null
+        val maintenance = actualMaintenanceCostEgp ?: return null
+        val other = actualOtherCostsEgp ?: return null
+        return (payout - fuel - maintenance - other).takeIf { it.isFinite() }
+    }
+}
+
+data class DriverOperationsState(
+    val vehicleProfile: VehicleOperatingProfile? = null,
+    val rideHistory: List<RideHistoryRecord> = emptyList(),
+)
+
+object DriverOperationsRules {
+    const val MAX_RIDE_RECORDS = 500
+    private const val MAX_RIDE_AMOUNT_EGP = 1_000_000.0
+    private const val MAX_RIDE_DISTANCE_KM = 10_000.0
+    private const val MAX_RIDE_DURATION_MINUTES = 10_080.0
+
+    fun validateProfile(profile: VehicleOperatingProfile) {
+        require(profile.updatedAtEpochMillis >= 0L) { "Profile timestamp cannot be negative" }
+        require(listOf(
+            profile.fuelConsumptionLitersPer100Km,
+            profile.fuelPriceEgpPerLiter,
+            profile.maintenanceCostEgpPerKm,
+            profile.minimumNetPerHourEgp,
+            profile.minimumNetPerKmEgp,
+        ).any { it != null }) { "At least one vehicle setting must be provided" }
+        profile.fuelConsumptionLitersPer100Km?.let {
+            require(it.isFinite() && it in 1.0..50.0) { "Fuel consumption must be between 1 and 50 L/100 km" }
+        }
+        profile.fuelPriceEgpPerLiter?.let {
+            require(it.isFinite() && it > 0.0 && it <= 10_000.0) { "Fuel price must be greater than zero and no more than 10,000 EGP/litre" }
+        }
+        profile.maintenanceCostEgpPerKm?.let {
+            require(it.isFinite() && it in 0.0..1_000.0) { "Maintenance cost per km is outside the supported range" }
+        }
+        profile.minimumNetPerHourEgp?.let {
+            require(it.isFinite() && it in 0.0..100_000.0) { "Hourly target is outside the supported range" }
+        }
+        profile.minimumNetPerKmEgp?.let {
+            require(it.isFinite() && it in 0.0..10_000.0) { "Per-km target is outside the supported range" }
+        }
+    }
+
+    fun validateRecord(record: RideHistoryRecord) {
+        val parsedId = try {
+            UUID.fromString(record.id)
+        } catch (_: IllegalArgumentException) {
+            throw IllegalArgumentException("Ride record ID must be a canonical UUID")
+        }
+        require(parsedId.toString() == record.id) { "Ride record ID must be a canonical UUID" }
+        require(record.recordedAtEpochMillis >= 0L) { "Ride record timestamp cannot be negative" }
+
+        fun checkOptional(
+            name: String,
+            value: Double?,
+            allowZero: Boolean = true,
+            maximum: Double = MAX_RIDE_AMOUNT_EGP,
+        ) {
+            value ?: return
+            require(value.isFinite()) { "$name must be finite" }
+            require(if (allowZero) value >= 0.0 else value > 0.0) { "$name is outside the supported range" }
+            require(value <= maximum) { "$name exceeds the supported maximum" }
+        }
+
+        checkOptional("estimatedFareEgp", record.estimatedFareEgp)
+        record.estimatedNetEgp?.let {
+            require(it.isFinite() && kotlin.math.abs(it) <= MAX_RIDE_AMOUNT_EGP) {
+                "estimatedNetEgp is outside the supported range"
+            }
+        }
+        checkOptional("actualDriverPayoutEgp", record.actualDriverPayoutEgp)
+        checkOptional("actualTotalDistanceKm", record.actualTotalDistanceKm, allowZero = false, maximum = MAX_RIDE_DISTANCE_KM)
+        checkOptional("actualDurationMinutes", record.actualDurationMinutes, allowZero = false, maximum = MAX_RIDE_DURATION_MINUTES)
+        checkOptional("actualFuelCostEgp", record.actualFuelCostEgp)
+        checkOptional("actualMaintenanceCostEgp", record.actualMaintenanceCostEgp)
+        checkOptional("actualOtherCostsEgp", record.actualOtherCostsEgp)
+
+        if (record.status == RideLogStatus.COMPLETED) {
+            require(record.actualDriverPayoutEgp != null) { "A completed ride needs its actual driver payout" }
+            require(record.actualTotalDistanceKm != null) { "A completed ride needs its actual distance" }
+            require(record.actualDurationMinutes != null) { "A completed ride needs its actual duration" }
+            require(record.actualFuelCostEgp != null) { "A completed ride needs its actual fuel cost" }
+            require(record.actualMaintenanceCostEgp != null) { "A completed ride needs its actual maintenance cost" }
+            require(record.actualOtherCostsEgp != null) { "A completed ride needs its other actual costs (use zero when none)" }
+            require(record.actualNetEgpOrNull() != null) { "Actual net calculation is invalid" }
+        }
+    }
+
+    fun validateState(state: DriverOperationsState) {
+        require(state.rideHistory.size <= MAX_RIDE_RECORDS) { "Too many ride-history records" }
+        state.vehicleProfile?.let(::validateProfile)
+        val ids = HashSet<String>(state.rideHistory.size)
+        state.rideHistory.forEach {
+            validateRecord(it)
+            require(ids.add(it.id)) { "Duplicate ride-history record ID" }
+        }
+    }
+
+    fun append(
+        state: DriverOperationsState,
+        record: RideHistoryRecord,
+    ): DriverOperationsState {
+        validateState(state)
+        validateRecord(record)
+        val updated = (state.rideHistory.filterNot { it.id == record.id } + record)
+            .sortedBy { it.recordedAtEpochMillis }
+            .takeLast(MAX_RIDE_RECORDS)
+        return state.copy(rideHistory = updated).also(::validateState)
+    }
+}
+
+/** Summaries are based only on manually logged completed rides with actual net available. */
+data class RideHistorySummary(
+    val completedCount: Int,
+    val skippedCount: Int,
+    val actualNetTotalEgp: Double?,
+    val actualDistanceTotalKm: Double,
+    val actualTimeTotalMinutes: Double,
+    val averageActualNetPerHourEgp: Double?,
+    val comparedEstimateCount: Int,
+    /** Positive means actual net exceeded the earlier estimate; negative means it was overestimated. */
+    val averageActualMinusEstimatedNetEgp: Double?,
+)
+
+object RideHistoryAnalytics {
+    fun summarize(records: List<RideHistoryRecord>): RideHistorySummary {
+        records.forEach(DriverOperationsRules::validateRecord)
+        val completed = records.filter { it.status == RideLogStatus.COMPLETED }
+        val actualNets = completed.mapNotNull(RideHistoryRecord::actualNetEgpOrNull)
+        val allHaveNet = completed.isNotEmpty() && actualNets.size == completed.size
+        val totalNet = actualNets.sum().takeIf { allHaveNet && it.isFinite() }
+        val estimateDeltas = completed.mapNotNull { record ->
+            val actual = record.actualNetEgpOrNull() ?: return@mapNotNull null
+            val estimate = record.estimatedNetEgp ?: return@mapNotNull null
+            (actual - estimate).takeIf { it.isFinite() }
+        }
+        val averageEstimateDelta = estimateDeltas.average().takeIf { estimateDeltas.isNotEmpty() && it.isFinite() }
+        val totalMinutes = completed.mapNotNull { it.actualDurationMinutes }.sum()
+        val averagePerHour = if (totalNet != null && totalMinutes > 0.0) {
+            totalNet / (totalMinutes / 60.0)
+        } else null
+        return RideHistorySummary(
+            completedCount = completed.size,
+            skippedCount = records.count { it.status == RideLogStatus.SKIPPED },
+            actualNetTotalEgp = totalNet,
+            actualDistanceTotalKm = completed.mapNotNull { it.actualTotalDistanceKm }.sum(),
+            actualTimeTotalMinutes = totalMinutes,
+            averageActualNetPerHourEgp = averagePerHour?.takeIf { it.isFinite() },
+            comparedEstimateCount = estimateDeltas.size,
+            averageActualMinusEstimatedNetEgp = averageEstimateDelta,
+        )
+    }
+}

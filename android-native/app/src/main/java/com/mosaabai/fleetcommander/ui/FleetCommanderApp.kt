@@ -65,6 +65,7 @@ import com.mosaabai.fleetcommander.core.VoiceState
 import com.mosaabai.fleetcommander.data.LocalConversationRepository
 import com.mosaabai.fleetcommander.data.ProviderCredentialsVault
 import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
+import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.voice.OnDeviceVoiceController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -82,6 +83,7 @@ private val Muted = Color(0xFF9CB0BC)
 fun FleetCommanderApp() {
     val context = LocalContext.current
     val repository = remember(context) { LocalConversationRepository(context.applicationContext) }
+    val driverOperationsStore = remember(context) { DriverOperationsStore(context.applicationContext) }
     val scope = rememberCoroutineScope()
     var voiceState by remember { mutableStateOf(VoiceState.IDLE) }
     var draft by remember { mutableStateOf("") }
@@ -98,6 +100,8 @@ fun FleetCommanderApp() {
     var voiceInputEnabled by remember { mutableStateOf(true) }
     var voiceOutputEnabled by remember { mutableStateOf(true) }
     var assistantResponding by remember { mutableStateOf(false) }
+    var vehicleProfileRevision by remember { mutableStateOf(0) }
+    var localDataResetToken by remember { mutableStateOf(0) }
 
     val voiceController = remember(context) {
         OnDeviceVoiceController(
@@ -123,7 +127,7 @@ fun FleetCommanderApp() {
                 listOf(
                     ChatMessage(
                         id = UUID.randomUUID().toString(),
-                        text = "أنا معاك في تنظيم الشيفت. سجل المحادثة وسجل الشيفت محفوظان محليًا، لكن بيانات الرحلات والدخل والطلب الحي لسه مش متصلة.",
+                        text = "أنا معاك في تنظيم الشيفت. سجل الشيفت والرحلات وتكاليف السيارة يُحفظ محليًا، لكن عروض الرحلات الحقيقية والطلب الحي لا تزال محدودة بالإشعارات ولا توجد بيانات دخل تلقائية.",
                         fromCaptain = false,
                         createdAtEpochMillis = System.currentTimeMillis(),
                     ),
@@ -296,10 +300,16 @@ fun FleetCommanderApp() {
                         credentialsResetToken = providerSettingsResetToken,
                     )
                     Spacer(Modifier.height(6.dp))
-                    RideOfferNotificationPanel()
-                    Spacer(Modifier.height(8.dp))
-                    RideOfferEconomicsPanel()
-                    Spacer(Modifier.height(8.dp))
+                    androidx.compose.runtime.key(localDataResetToken) {
+                        RideOfferNotificationPanel()
+                        Spacer(Modifier.height(8.dp))
+                        RideOfferEconomicsPanel(driverOperationsStore, vehicleProfileRevision)
+                        Spacer(Modifier.height(8.dp))
+                        VehicleOperatingProfilePanel(driverOperationsStore) { vehicleProfileRevision++ }
+                        Spacer(Modifier.height(8.dp))
+                        RideJournalPanel(driverOperationsStore)
+                        Spacer(Modifier.height(8.dp))
+                    }
                     ShiftClockPanel(
                         repository = repository,
                         messages = messages.toList(),
@@ -356,18 +366,21 @@ fun FleetCommanderApp() {
                                 try {
                                     withContext(Dispatchers.IO) {
                                         RideOfferInboxStore(context.applicationContext).clear()
+                                        driverOperationsStore.clear()
                                         ProviderCredentialsVault(context.applicationContext).clear()
                                         repository.clear()
                                     }
                                     activeLlmConfiguration = null
                                     llmConfigurationReady = false
+                                    localDataResetToken++
+                                    vehicleProfileRevision = 0
                                     providerSettingsResetToken++
                                     messages.clear()
                                     shiftSessions.clear()
                                     draft = ""
                                     lastAssistantReply = ""
                                     storageReady = true
-                                    storageStatus = "تم حذف المحادثة والشيفتات وعروض الرحلات ومفاتيح Groq/Gemini ومفاتيح التشفير المحلية. النسخ الخارجية لم تتأثر."
+                                    storageStatus = "تم حذف المحادثة والشيفتات وعروض الرحلات وملف السيارة ودفتر الرحلات ومفاتيح Groq/Gemini ومفاتيح التشفير المحلية. النسخ الخارجية لم تتأثر."
                                 } catch (_: Exception) {
                                     storageStatus = "تعذر إكمال حذف كل البيانات؛ قد يكون الحذف جزئيًا. راجع مساحة التطبيق والخزنة قبل المتابعة."
                                 } finally {
