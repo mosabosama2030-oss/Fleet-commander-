@@ -22,6 +22,7 @@ on:
       - agent/CHATGPT-1/FC-RIDE-JOURNAL-SNAPSHOT-PICKER-01
       - agent/CHATGPT-1/FC-DECISION-OUTCOME-INTELLIGENCE-01
       - agent/CHATGPT-1/FC-DECISION-OUTCOME-DASHBOARD-01
+      - agent/CHATGPT-1/FC-IN-MOTION-INTELLIGENCE-01
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"
@@ -42,6 +43,7 @@ on:
       - agent/CHATGPT-1/FC-SNAPSHOT-CALIBRATION-UI-01
       - agent/CHATGPT-1/FC-DECISION-OUTCOME-INTELLIGENCE-01
       - agent/CHATGPT-1/FC-DECISION-OUTCOME-DASHBOARD-01
+      - agent/CHATGPT-1/FC-IN-MOTION-INTELLIGENCE-01
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"
