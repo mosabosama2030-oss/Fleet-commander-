@@ -58,7 +58,7 @@ object RideOfferShiftAdapter {
             estimatedDurationMinutes = SourcedValue(null, null)
         )
 
-        fun manual(value: Double?) = value?.let {
+        fun manualValue(value: Double?) = value?.let {
             SourcedValue(it, ShiftInputSource.MANUAL_ENTRY)
         } ?: SourcedValue<Double>(null, null)
 
@@ -67,17 +67,17 @@ object RideOfferShiftAdapter {
         } ?: SourcedValue<Double>(null, null)
 
         val operations = ShiftOperationalFacts(
-            fareManualOverrideEgp = manual(manual.fareOverrideEgp),
-            fareBasis = manual.fareBasis,
-            commissionPercent = manual(manual.commissionPercent),
-            pickupDistanceManualKm = manual(manual.pickupDistanceKm),
-            tripDistanceManualKm = manual(manual.tripDistanceKm),
-            emptyReturnDistanceKm = manual(manual.emptyReturnDistanceKm),
-            durationManualMinutes = manual(manual.durationMinutes),
+            fareManualOverrideEgp = manualValue(manual.fareOverrideEgp),
+            fareBasis = manual.fareBasis?.let { SourcedValue(it, ShiftInputSource.MANUAL_ENTRY) } ?: SourcedValue(null, null),
+            commissionPercent = manualValue(manual.commissionPercent),
+            pickupDistanceManualKm = manualValue(manual.pickupDistanceKm),
+            tripDistanceManualKm = manualValue(manual.tripDistanceKm),
+            emptyReturnDistanceKm = manualValue(manual.emptyReturnDistanceKm),
+            durationManualMinutes = manualValue(manual.durationMinutes),
             fuelConsumptionLitersPer100Km = profile(vehicleProfile?.fuelConsumptionLitersPer100Km),
             fuelPriceEgpPerLiter = profile(vehicleProfile?.fuelPriceEgpPerLiter),
             maintenanceCostEgpPerKm = profile(vehicleProfile?.maintenanceCostEgpPerKm),
-            otherCostEgp = manual(manual.otherCostEgp),
+            otherCostEgp = manualValue(manual.otherCostEgp),
             minimumNetPerHourEgp = profile(vehicleProfile?.minimumNetPerHourEgp),
             minimumNetPerKmEgp = profile(vehicleProfile?.minimumNetPerKmEgp)
         )
