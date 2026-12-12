@@ -13,6 +13,8 @@ on:
       - agent/CHATGPT-1/FC-PROFIT-ENGINE-01
       - agent/CHATGPT-1/FC-LIVE-SHIFT-SESSION-01
       - agent/CHATGPT-1/FC-LIVE-SHIFT-ANDROID-UI-01
+      - agent/CHATGPT-1/FC-HISTORY-CALIBRATION-01
+      - agent/CHATGPT-1/FC-TRIP-OUTCOME-LINKAGE-01
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"
@@ -28,6 +30,7 @@ on:
       - agent/CHATGPT-1/FC-PROFIT-ENGINE-01
       - agent/CHATGPT-1/FC-LIVE-SHIFT-ANDROID-UI-01
       - agent/CHATGPT-1/FC-HISTORY-CALIBRATION-01
+      - agent/CHATGPT-1/FC-TRIP-OUTCOME-LINKAGE-01
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"
