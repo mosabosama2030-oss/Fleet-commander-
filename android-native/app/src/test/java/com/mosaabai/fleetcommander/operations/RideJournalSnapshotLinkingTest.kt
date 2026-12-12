@@ -48,11 +48,19 @@ class RideJournalSnapshotLinkingTest {
                     actualMaintenanceCostEgp = 5.0,
                     actualOtherCostsEgp = 0.0,
                     sourceOfferId = "already-linked",
-                )
+                ),
+                RideHistoryRecord(
+                    id = "acdb4c8e-65d9-45f7-9bb6-0b5e59b56b9d",
+                    provider = RideLogProvider.UBER,
+                    status = RideLogStatus.SKIPPED,
+                    recordedAtEpochMillis = 6_000L,
+                    sourceOfferId = "already-skipped",
+                ),
             ),
             decisionSnapshots = listOf(
                 snapshot("older", capturedAt = 1_000L),
                 snapshot("already-linked", capturedAt = 2_000L),
+                snapshot("already-skipped", capturedAt = 2_500L),
                 snapshot("newer", capturedAt = 3_000L),
                 snapshot("didi", provider = "DIDI", capturedAt = 4_000L),
             ),
