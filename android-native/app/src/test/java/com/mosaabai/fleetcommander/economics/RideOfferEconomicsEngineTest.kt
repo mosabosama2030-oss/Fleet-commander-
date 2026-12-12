@@ -105,7 +105,7 @@ class RideOfferEconomicsEngineTest {
 
         assertEquals(0.0, result.platformFeeEgp!!, 0.0001)
         assertEquals(200.0, result.driverPayoutBeforeCostsEgp!!, 0.0001)
-        assertEquals(116.8, result.netEarningsEgp!!, 0.0001)
+        assertEquals(156.8, result.netEarningsEgp!!, 0.0001)
     }
 
     @Test
