@@ -81,6 +81,10 @@ object RideDecisionSnapshotRules {
         require(snapshot.provider.isNotBlank() && snapshot.provider.length <= MAX_PROVIDER_LENGTH) {
             "Snapshot provider is required"
         }
+        require(snapshot.fareBasis == null || snapshot.fareBasis.length <= 64) {
+            "Snapshot fare basis is too long"
+        }
+        require(snapshot.inputSources.size <= 32) { "Snapshot has too many provenance fields" }
         require(snapshot.capturedAtEpochMillis >= 0L) { "Snapshot timestamp cannot be negative" }
         val numericValues = listOf(
             snapshot.estimatedNetEgp,

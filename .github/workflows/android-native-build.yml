@@ -16,6 +16,7 @@ on:
       - agent/CHATGPT-1/FC-HISTORY-CALIBRATION-01
       - agent/CHATGPT-1/FC-TRIP-OUTCOME-LINKAGE-01
       - agent/CHATGPT-1/FC-DECISION-SNAPSHOT-01
+      - agent/CHATGPT-1/FC-DECISION-MEMORY-PERSISTENCE-01
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"
@@ -32,6 +33,7 @@ on:
       - agent/CHATGPT-1/FC-LIVE-SHIFT-ANDROID-UI-01
       - agent/CHATGPT-1/FC-HISTORY-CALIBRATION-01
       - agent/CHATGPT-1/FC-TRIP-OUTCOME-LINKAGE-01
+      - agent/CHATGPT-1/FC-DECISION-MEMORY-PERSISTENCE-01
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"

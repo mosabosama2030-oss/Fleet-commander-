@@ -62,10 +62,12 @@ data class RideHistoryRecord(
 data class DriverOperationsState(
     val vehicleProfile: VehicleOperatingProfile? = null,
     val rideHistory: List<RideHistoryRecord> = emptyList(),
+    val decisionSnapshots: List<RideDecisionSnapshot> = emptyList(),
 )
 
 object DriverOperationsRules {
     const val MAX_RIDE_RECORDS = 500
+    const val MAX_DECISION_SNAPSHOTS = 500
     private const val MAX_RIDE_AMOUNT_EGP = 1_000_000.0
     private const val MAX_RIDE_DISTANCE_KM = 10_000.0
     private const val MAX_RIDE_DURATION_MINUTES = 10_080.0
@@ -148,12 +150,32 @@ object DriverOperationsRules {
 
     fun validateState(state: DriverOperationsState) {
         require(state.rideHistory.size <= MAX_RIDE_RECORDS) { "Too many ride-history records" }
+        require(state.decisionSnapshots.size <= MAX_DECISION_SNAPSHOTS) { "Too many decision snapshots" }
         state.vehicleProfile?.let(::validateProfile)
         val ids = HashSet<String>(state.rideHistory.size)
         state.rideHistory.forEach {
             validateRecord(it)
             require(ids.add(it.id)) { "Duplicate ride-history record ID" }
         }
+        val offerIds = HashSet<String>(state.decisionSnapshots.size)
+        state.decisionSnapshots.forEach {
+            RideDecisionSnapshotRules.validate(it)
+            require(offerIds.add(it.offerId)) { "Duplicate decision snapshot offer ID" }
+        }
+    }
+
+    /** Preserve the first decision captured for an offer; repeated delivery is idempotent. */
+    fun appendSnapshot(
+        state: DriverOperationsState,
+        snapshot: RideDecisionSnapshot,
+    ): DriverOperationsState {
+        validateState(state)
+        RideDecisionSnapshotRules.validate(snapshot)
+        if (state.decisionSnapshots.any { it.offerId == snapshot.offerId }) return state
+        val updated = (state.decisionSnapshots + snapshot)
+            .sortedBy { it.capturedAtEpochMillis }
+            .takeLast(MAX_DECISION_SNAPSHOTS)
+        return state.copy(decisionSnapshots = updated).also(::validateState)
     }
 
     fun append(

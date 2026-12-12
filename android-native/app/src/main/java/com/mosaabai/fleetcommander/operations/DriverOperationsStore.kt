@@ -115,6 +115,33 @@ class DriverOperationsStore(context: Context) {
                     data.writeBoolean(record.sourceOfferId != null)
                     record.sourceOfferId?.let(data::writeUTF)
                 }
+                data.writeInt(state.decisionSnapshots.size)
+                state.decisionSnapshots.forEach { snapshot ->
+                    data.writeUTF(snapshot.offerId)
+                    data.writeUTF(snapshot.provider)
+                    data.writeLong(snapshot.capturedAtEpochMillis)
+                    data.writeUTF(snapshot.recommendation.name)
+                    writeNullableDouble(data, snapshot.estimatedNetEgp)
+                    writeNullableDouble(data, snapshot.estimatedNetPerHourEgp)
+                    writeNullableDouble(data, snapshot.estimatedNetPerKmEgp)
+                    writeNullableDouble(data, snapshot.totalDistanceKm)
+                    writeNullableDouble(data, snapshot.fareEgp)
+                    writeNullableString(data, snapshot.fareBasis)
+                    writeNullableDouble(data, snapshot.commissionPercent)
+                    writeNullableDouble(data, snapshot.pickupDistanceKm)
+                    writeNullableDouble(data, snapshot.tripDistanceKm)
+                    writeNullableDouble(data, snapshot.emptyReturnDistanceKm)
+                    writeNullableDouble(data, snapshot.durationMinutes)
+                    writeNullableDouble(data, snapshot.fuelConsumptionLitersPer100Km)
+                    writeNullableDouble(data, snapshot.fuelPriceEgpPerLiter)
+                    writeNullableDouble(data, snapshot.maintenanceCostEgpPerKm)
+                    writeNullableDouble(data, snapshot.otherCostEgp)
+                    data.writeInt(snapshot.inputSources.size)
+                    snapshot.inputSources.toSortedMap().forEach { (field, source) ->
+                        data.writeUTF(field)
+                        data.writeUTF(source.name)
+                    }
+                }
             }
             bytes.toByteArray()
         }.also {
@@ -164,8 +191,51 @@ class DriverOperationsStore(context: Context) {
                     )
                 }
             }
+            val snapshots = if (dataVersion >= 3) {
+                val snapshotCount = data.readInt()
+                if (snapshotCount !in 0..DriverOperationsRules.MAX_DECISION_SNAPSHOTS) {
+                    throw IOException("Decision snapshot count is invalid")
+                }
+                buildList(snapshotCount) {
+                    repeat(snapshotCount) {
+                        val offerId = data.readUTF()
+                        val provider = data.readUTF()
+                        val capturedAt = data.readLong()
+                        val recommendation = enumValue<com.mosaabai.fleetcommander.shift.ShiftRecommendation>(data.readUTF())
+                        val estimatedNet = readNullableDouble(data)
+                        val netPerHour = readNullableDouble(data)
+                        val netPerKm = readNullableDouble(data)
+                        val totalDistance = readNullableDouble(data)
+                        val fare = readNullableDouble(data)
+                        val fareBasis = readNullableString(data)
+                        val commission = readNullableDouble(data)
+                        val pickup = readNullableDouble(data)
+                        val trip = readNullableDouble(data)
+                        val emptyReturn = readNullableDouble(data)
+                        val duration = readNullableDouble(data)
+                        val fuelConsumption = readNullableDouble(data)
+                        val fuelPrice = readNullableDouble(data)
+                        val maintenance = readNullableDouble(data)
+                        val otherCost = readNullableDouble(data)
+                        val sourceCount = data.readInt()
+                        if (sourceCount !in 0..32) throw IOException("Decision snapshot source count is invalid")
+                        val sources = buildMap {
+                            repeat(sourceCount) {
+                                val field = data.readUTF()
+                                val source = enumValue<com.mosaabai.fleetcommander.shift.ShiftInputSource>(data.readUTF())
+                                if (put(field, source) != null) throw IOException("Duplicate decision snapshot source field")
+                            }
+                        }
+                        add(RideDecisionSnapshot(
+                            offerId, provider, capturedAt, recommendation, estimatedNet, netPerHour,
+                            netPerKm, totalDistance, fare, fareBasis, commission, pickup, trip,
+                            emptyReturn, duration, fuelConsumption, fuelPrice, maintenance, otherCost, sources,
+                        ))
+                    }
+                }
+            } else emptyList()
             if (data.available() != 0) throw IOException("Driver operations data contains trailing bytes")
-            DriverOperationsState(profile, records)
+            DriverOperationsState(profile, records, snapshots)
         }
 
     private fun encrypt(plain: ByteArray): ByteArray {
@@ -249,6 +319,14 @@ class DriverOperationsStore(context: Context) {
     private fun readNullableDouble(data: DataInputStream): Double? =
         if (data.readBoolean()) data.readDouble() else null
 
+    private fun writeNullableString(data: DataOutputStream, value: String?) {
+        data.writeBoolean(value != null)
+        value?.let(data::writeUTF)
+    }
+
+    private fun readNullableString(data: DataInputStream): String? =
+        if (data.readBoolean()) data.readUTF() else null
+
     private inline fun <reified T : Enum<T>> enumValue(value: String): T =
         try {
             enumValueOf<T>(value)
@@ -265,7 +343,7 @@ class DriverOperationsStore(context: Context) {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "fleet_commander_driver_ops_aes_v1"
         private const val LEGACY_FORMAT_VERSION = 1
-        private const val FORMAT_VERSION = 2
+        private const val FORMAT_VERSION = 3
         private val MAGIC_BYTES = byteArrayOf(0x46, 0x43, 0x4F, 0x50) // FCOP
         private const val MAGIC = 0x46434F50 // FCOP
         private const val HEADER_BYTES = 5
