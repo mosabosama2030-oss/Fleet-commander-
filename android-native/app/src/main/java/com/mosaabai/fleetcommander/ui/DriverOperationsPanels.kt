@@ -46,7 +46,7 @@ private val OperationsAccent = Color(0xFF42E6D0)
 private val OperationsWarning = Color(0xFFFFD38A)
 
 @Composable
-fun VehicleOperatingProfilePanel(store: DriverOperationsStore) {
+fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: () -> Unit) {
     val scope = rememberCoroutineScope()
     var loaded by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("تحميل ملف السيارة المحلي المشفر…") }
@@ -121,6 +121,7 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore) {
                                 withContext(Dispatchers.IO) { store.saveVehicleProfile(candidate) }
                             }.onSuccess {
                                 status = "حُفظ ملف السيارة محليًا بتشفير Android Keystore."
+                                onProfileSaved()
                             }.onFailure { error ->
                                 status = error.message ?: "تعذر حفظ ملف السيارة. راجع القيم المدخلة."
                             }
