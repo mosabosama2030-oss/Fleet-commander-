@@ -28,6 +28,9 @@ import com.mosaabai.fleetcommander.shift.CalibrationEvidenceLevel
 import com.mosaabai.fleetcommander.shift.ProviderEstimateCalibration
 import com.mosaabai.fleetcommander.shift.RideHistoryCalibrationEngine
 import com.mosaabai.fleetcommander.shift.RideHistoryCalibrationReport
+import com.mosaabai.fleetcommander.shift.RideDecisionSnapshotCalibrationEngine
+import com.mosaabai.fleetcommander.shift.SnapshotCalibrationReport
+import com.mosaabai.fleetcommander.shift.SnapshotProviderCalibration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -47,6 +50,7 @@ private val CalibrationAccent = Color(0xFF42E6D0)
 fun RideHistoryCalibrationPanel(driverOperationsStore: DriverOperationsStore) {
     val scope = rememberCoroutineScope()
     var report by remember { mutableStateOf<RideHistoryCalibrationReport?>(null) }
+    var snapshotReport by remember { mutableStateOf<SnapshotCalibrationReport?>(null) }
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("جارٍ تحليل الرحلات المكتملة المسجلة محليًا…") }
 
@@ -55,12 +59,13 @@ fun RideHistoryCalibrationPanel(driverOperationsStore: DriverOperationsStore) {
             scope.launch {
                 loading = true
                 try {
-                    report = withContext(Dispatchers.IO) {
-                        RideHistoryCalibrationEngine.analyze(
-                            driverOperationsStore.load().rideHistory
-                        )
-                    }
-                    status = "تم تحديث المقارنة من سجل الرحلات المحلي."
+                    val stored = withContext(Dispatchers.IO) { driverOperationsStore.load() }
+                    report = RideHistoryCalibrationEngine.analyze(stored.rideHistory)
+                    snapshotReport = RideDecisionSnapshotCalibrationEngine.analyze(
+                        records = stored.rideHistory,
+                        snapshots = stored.decisionSnapshots,
+                    )
+                    status = "تم تحديث التحليلين من سجل الجهاز المشفّر."
                 } catch (_: Exception) {
                     status = "تعذر قراءة سجل الرحلات؛ لم نغيّر أي إعداد أو هدف."
                 } finally {
@@ -128,6 +133,7 @@ fun RideHistoryCalibrationPanel(driverOperationsStore: DriverOperationsStore) {
                 )
             }
             Text(status, color = CalibrationMuted, fontSize = 9.sp)
+            snapshotReport?.let { SnapshotLinkedCalibrationSection(it) }
         }
     }
 }
@@ -181,4 +187,64 @@ private fun ProviderCalibrationRow(calibration: ProviderEstimateCalibration) {
             fontSize = 9.sp,
         )
     }
+}
+
+
+@Composable
+private fun SnapshotLinkedCalibrationSection(report: SnapshotCalibrationReport) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(
+            "دقة التوقعات المرتبطة بعرضه الأصلي",
+            color = CalibrationAccent,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp,
+        )
+        Text(
+            "رحلات مكتملة: ${report.completedRecords} · مقارنات مرتبطة صالحة: ${report.eligibleComparisons}",
+            color = CalibrationText,
+            fontSize = 9.sp,
+        )
+        Text(
+            "غير مربوط: ${report.unlinkedRecords} · لا توجد لقطة: ${report.missingSnapshotRecords} · ربط ملتبس: ${report.ambiguousSnapshotRecords}",
+            color = CalibrationMuted,
+            fontSize = 9.sp,
+        )
+        Text(
+            "اختلاف المنصة: ${report.providerMismatchRecords} · لا يوجد صافي متوقع: ${report.missingEstimateRecords} · بيانات فعلية ناقصة: ${report.incompleteActualRecords}",
+            color = CalibrationMuted,
+            fontSize = 9.sp,
+        )
+        if (report.providers.isEmpty()) {
+            Text(
+                "لا توجد مقارنة مرتبطة مؤهلة بعد. اربط الرحلة بمعرّف العرض الأصلي وأكمل بيانات الصافي الفعلي.",
+                color = CalibrationMuted,
+                fontSize = 9.sp,
+            )
+        } else {
+            report.providers.forEach { SnapshotProviderCalibrationRow(it) }
+        }
+        Text(
+            "هذا القياس يستخدم لقطة التوصية الأصلية المطابقة لمعرّف العرض، ولا يغيّر قرارات القبول أو إعدادات السيارة تلقائيًا.",
+            color = Color(0xFFFFD38A),
+            fontSize = 9.sp,
+        )
+    }
+}
+
+@Composable
+private fun SnapshotProviderCalibrationRow(calibration: SnapshotProviderCalibration) {
+    val providerLabel = when (calibration.provider) {
+        RideLogProvider.UBER -> "Uber"
+        RideLogProvider.DIDI -> "DiDi"
+        RideLogProvider.INDRIVE -> "inDrive"
+        RideLogProvider.OTHER -> "منصات أخرى"
+    }
+    Text(
+        "$providerLabel · ${calibration.sampleCount} مقارنة · وسيط الفرق: ${String.format(Locale.US, "%+.2f", calibration.medianResidualEgp)} ج.م · متوسط الخطأ المطلق: ${String.format(Locale.US, "%.2f", calibration.meanAbsoluteErrorEgp)} ج.م",
+        color = CalibrationText,
+        fontSize = 9.sp,
+    )
 }
