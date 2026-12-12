@@ -64,6 +64,9 @@ data class DriverOperationsState(
 
 object DriverOperationsRules {
     const val MAX_RIDE_RECORDS = 500
+    private const val MAX_RIDE_AMOUNT_EGP = 1_000_000.0
+    private const val MAX_RIDE_DISTANCE_KM = 10_000.0
+    private const val MAX_RIDE_DURATION_MINUTES = 10_080.0
 
     fun validateProfile(profile: VehicleOperatingProfile) {
         require(profile.updatedAtEpochMillis >= 0L) { "Profile timestamp cannot be negative" }
@@ -78,7 +81,7 @@ object DriverOperationsRules {
             require(it.isFinite() && it in 1.0..50.0) { "Fuel consumption must be between 1 and 50 L/100 km" }
         }
         profile.fuelPriceEgpPerLiter?.let {
-            require(it.isFinite() && it > 0.0) { "Fuel price must be greater than zero" }
+            require(it.isFinite() && it in 0.0..10_000.0) { "Fuel price must be between zero and 10,000 EGP/litre" }
         }
         profile.maintenanceCostEgpPerKm?.let {
             require(it.isFinite() && it in 0.0..1_000.0) { "Maintenance cost per km is outside the supported range" }
@@ -100,17 +103,27 @@ object DriverOperationsRules {
         require(parsedId.toString() == record.id) { "Ride record ID must be a canonical UUID" }
         require(record.recordedAtEpochMillis >= 0L) { "Ride record timestamp cannot be negative" }
 
-        fun checkOptional(name: String, value: Double?, allowZero: Boolean = true) {
+        fun checkOptional(
+            name: String,
+            value: Double?,
+            allowZero: Boolean = true,
+            maximum: Double = MAX_RIDE_AMOUNT_EGP,
+        ) {
             value ?: return
             require(value.isFinite()) { "$name must be finite" }
             require(if (allowZero) value >= 0.0 else value > 0.0) { "$name is outside the supported range" }
+            require(value <= maximum) { "$name exceeds the supported maximum" }
         }
 
         checkOptional("estimatedFareEgp", record.estimatedFareEgp)
-        record.estimatedNetEgp?.let { require(it.isFinite()) { "estimatedNetEgp must be finite" } }
+        record.estimatedNetEgp?.let {
+            require(it.isFinite() && kotlin.math.abs(it) <= MAX_RIDE_AMOUNT_EGP) {
+                "estimatedNetEgp is outside the supported range"
+            }
+        }
         checkOptional("actualDriverPayoutEgp", record.actualDriverPayoutEgp)
-        checkOptional("actualTotalDistanceKm", record.actualTotalDistanceKm, allowZero = false)
-        checkOptional("actualDurationMinutes", record.actualDurationMinutes, allowZero = false)
+        checkOptional("actualTotalDistanceKm", record.actualTotalDistanceKm, allowZero = false, maximum = MAX_RIDE_DISTANCE_KM)
+        checkOptional("actualDurationMinutes", record.actualDurationMinutes, allowZero = false, maximum = MAX_RIDE_DURATION_MINUTES)
         checkOptional("actualFuelCostEgp", record.actualFuelCostEgp)
         checkOptional("actualMaintenanceCostEgp", record.actualMaintenanceCostEgp)
         checkOptional("actualOtherCostsEgp", record.actualOtherCostsEgp)
