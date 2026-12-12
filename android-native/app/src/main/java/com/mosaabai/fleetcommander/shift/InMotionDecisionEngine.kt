@@ -221,20 +221,20 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
             InMotionAction.SKIP_UNPROFITABLE_OFFER, c, interaction, ShiftGoalRisk.AT_RISK,
             "سيب العرض — يتجاوز ميزانية الوردية",
             "هذه الرحلة تتجاوز الوقت أو الكيلومترات المتبقية في ورديتك. لا تخاطر بهدفك بقبولها.",
-            "مسافة أو مدة العرض أكبر من السعة المتبقية.", requiredNetPerHourEgp = requiredPace
+            "مسافة أو مدة العرض أكبر من السعة المتبقية.", requiredNetPerHourEgp = requiredPace, requiredNetPerKmEgp = requiredNetPerKm
         )
         val vehicle = c.vehicleCosts ?: return result(
             InMotionAction.NEEDS_DATA, c, interaction, ShiftGoalRisk.UNKNOWN,
             "بيانات تكلفة السيارة ناقصة",
             "أحتاج استهلاك الوقود وسعره وتكلفة الكيلومتر قبل تقييم العرض.",
             "لا يمكن حساب صافي الرحلة دون تكلفة تشغيل السيارة.",
-            requiredNetPerHourEgp = requiredPace, missingFields = listOf("vehicleCosts")
+            requiredNetPerHourEgp = requiredPace, requiredNetPerKmEgp = requiredNetPerKm, missingFields = listOf("vehicleCosts")
         )
         val vehicleErrors = validateVehicle(vehicle)
         if (vehicleErrors.isNotEmpty()) return result(
             InMotionAction.NEEDS_DATA, c, interaction, ShiftGoalRisk.UNKNOWN,
             "بيانات السيارة غير صالحة", "راجع إعدادات الوقود وتكلفة الكيلومتر وقيمة الوقت.",
-            "مدخلات تشغيل السيارة خارج النطاق.", requiredNetPerHourEgp = requiredPace,
+            "مدخلات تشغيل السيارة خارج النطاق.", requiredNetPerHourEgp = requiredPace, requiredNetPerKmEgp = requiredNetPerKm,
             validationErrors = vehicleErrors
         )
 
@@ -264,7 +264,7 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         if (net <= 0.0 || economics.decision == RideOfferDecision.SKIP) return candidateResult(
             InMotionAction.SKIP_UNPROFITABLE_OFFER, c, interaction, risk,
             "سيب العرض — صافي الرحلة غير موجب",
-            "العرض لا يغطي تكاليفه التشغيلية. سيبه وانتظر عرضًا أفضل.", economics, requiredPace
+            "العرض لا يغطي تكاليفه التشغيلية. سيبه وانتظر عرضًا أفضل.", economics, requiredPace, requiredNetPerKm
         )
         if (perKm < minimumPerKm) return candidateResult(
             InMotionAction.SKIP_UNPROFITABLE_OFFER, c, interaction, risk,
