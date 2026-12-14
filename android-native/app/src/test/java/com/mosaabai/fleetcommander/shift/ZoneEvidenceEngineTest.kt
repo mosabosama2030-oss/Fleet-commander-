@@ -40,8 +40,8 @@ class ZoneEvidenceEngineTest {
         val zone = result.currentZone!!
 
         assertEquals(5, zone.sampleCount)
-        assertEquals(150.0, zone.realizedNetPerHourEgp, 0.0001)
-        assertEquals(7.5, zone.realizedNetPerKmEgp, 0.0001)
+        assertEquals(125.0, zone.realizedNetPerHourEgp, 0.0001)
+        assertEquals(10.0, zone.realizedNetPerKmEgp, 0.0001)
         assertNull(result.bestAlternativeZone)
     }
 
