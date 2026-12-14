@@ -403,7 +403,7 @@ fun LiveDrivingPanel(
 
                 Text("ميزانية الشيفت — تُحفظ لكل وردية", color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 NumberField("هدف صافي الدخل بالجنيه", targetNetText) { targetNetText = it }
-                NumberField("صافي دخل الوردية حتى الآن (قيمة مؤكدة يدويًا)", actualNetText) { actualNetText = it }
+                NumberField("صافي دخل الوردية حتى الآن (قيمة مؤكدة يدويًا)", actualNetText, allowNegative = true) { actualNetText = it }
                 NumberField("مدة الشيفت المخططة بالدقائق", plannedMinutesText) { plannedMinutesText = it }
                 NumberField("حد كيلومترات الشيفت بالكامل", shiftKilometersText) { shiftKilometersText = it }
                 NumberField("المسافة قبل تشغيل GPS بالكيلومتر (اكتب 0 عند البدء من الصفر)", beforeTrackingKmText) { beforeTrackingKmText = it }
@@ -488,11 +488,17 @@ private fun RowScope.PhaseButton(
 private fun NumberField(
     label: String,
     value: String,
+    allowNegative: Boolean = false,
     onValueChange: (String) -> Unit,
 ) {
     OutlinedTextField(
         value = value,
-        onValueChange = { next -> onValueChange(next.filter { it.isDigit() || it == '.' }) },
+        onValueChange = { next ->
+            val filtered = next.filterIndexed { index, char ->
+                char.isDigit() || char == '.' || (allowNegative && char == '-' && index == 0)
+            }
+            onValueChange(filtered)
+        },
         label = { Text(label, fontSize = 10.sp) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
