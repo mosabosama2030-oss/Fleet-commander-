@@ -248,6 +248,21 @@ class InMotionDecisionEngineTest {
     }
 
     @Test
+    fun negativeRealizedZoneYieldCanBeComparedAgainstAProfitableAlternative() {
+        val result = engine.evaluate(
+            context(
+                current = zone("loss-making", rate = -40.0, netPerKm = -2.0),
+                alternative = zone("profitable", rate = 200.0, netPerKm = 20.0),
+                travelKm = 2.0,
+                travelMinutes = 5.0,
+            )
+        )
+
+        assertEquals(InMotionAction.REPOSITION_TO_BETTER_ZONE, result.action)
+        assertTrue(result.expectedAdvantageEgp!! > 20.0)
+    }
+
+    @Test
     fun insufficientOrStaleZoneEvidenceDoesNotCauseMovement() {
         val insufficient = engine.evaluate(
             context(current = zone("current", 50.0), alternative = zone("other", 250.0, samples = 2),
