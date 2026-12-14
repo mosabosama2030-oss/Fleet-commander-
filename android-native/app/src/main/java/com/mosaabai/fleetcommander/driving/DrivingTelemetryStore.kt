@@ -92,6 +92,9 @@ class DrivingTelemetryStore(context: Context) {
     }
 
     private fun validate(snapshot: DrivingTelemetrySnapshot) {
+        require(snapshot.shiftId == null || (snapshot.shiftId.isNotBlank() && snapshot.shiftId.length <= 128)) {
+            "Shift ID is invalid"
+        }
         require(snapshot.accumulatedDistanceMeters.isFinite() && snapshot.accumulatedDistanceMeters >= 0.0) {
             "Accumulated distance is invalid"
         }
