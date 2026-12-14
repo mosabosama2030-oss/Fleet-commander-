@@ -288,11 +288,31 @@ fun LiveDrivingPanel(
             nowEpochMillis = nowEpochMillis,
         )
     }
+    val rankedDecisionZone = zoneRepositionReport?.recommendedZoneId?.let { zoneId ->
+        ZonePerformanceIntelligenceEngine.toLiveEstimate(
+            zoneReport.zones.firstOrNull { it.zoneId == zoneId },
+            nowEpochMillis,
+        )
+    }
+    val rankedDecisionRoute = zoneRepositionReport?.recommendedZoneId?.let { zoneId ->
+        confirmedDestinationRoutes.firstOrNull { it.zoneId == zoneId }
+    }
+    val decisionAlternativeZone = if (confirmedDestinationRoutes.isNotEmpty()) {
+        rankedDecisionZone
+    } else alternativeZoneEstimate
+    val decisionAlternativeTravelKm = if (confirmedDestinationRoutes.isNotEmpty()) {
+        rankedDecisionRoute?.travelDistanceKm
+    } else alternativeTravelKmText.toDoubleOrNull()
+    val decisionAlternativeTravelMinutes = if (confirmedDestinationRoutes.isNotEmpty()) {
+        rankedDecisionRoute?.travelDurationMinutes
+    } else alternativeTravelMinutesText.toDoubleOrNull()
+
     val decision: InMotionDecision? = remember(
         inputsReady, telemetry, targetNet, actualNetEgp, remainingMinutes,
         remainingKilometers, vehicleCosts, pickupKmText, pickupMinutesText,
-        currentZoneEstimate, alternativeZoneEstimate, alternativeTravelKmText,
-        alternativeTravelMinutesText, nowEpochMillis
+        currentZoneEstimate, decisionAlternativeZone, decisionAlternativeTravelKm,
+        decisionAlternativeTravelMinutes, zoneRepositionReport, confirmedDestinationRoutes,
+        nowEpochMillis
     ) {
         if (!inputsReady) null else LiveDrivingDecisionAdapter().evaluate(
             telemetry = telemetry,
@@ -303,9 +323,9 @@ fun LiveDrivingPanel(
                 remainingKilometers = remainingKilometers!!,
                 vehicleCosts = vehicleCosts,
                 currentZone = currentZoneEstimate,
-                alternativeZone = alternativeZoneEstimate,
-                alternativeTravelKm = alternativeTravelKmText.toDoubleOrNull(),
-                alternativeTravelMinutes = alternativeTravelMinutesText.toDoubleOrNull(),
+                alternativeZone = decisionAlternativeZone,
+                alternativeTravelKm = decisionAlternativeTravelKm,
+                alternativeTravelMinutes = decisionAlternativeTravelMinutes,
                 pickupRemainingKm = pickupKmText.toDoubleOrNull(),
                 pickupRemainingMinutes = pickupMinutesText.toDoubleOrNull()
             ),
@@ -567,7 +587,7 @@ fun LiveDrivingPanel(
                             )
                             if (parsed.error == null) {
                                 confirmedDestinationRoutes = parsed.routes
-                                destinationRouteStatus = "تم اعتماد \${parsed.routes.size} مسارات. صلاحيتها دقيقتان فقط؛ حدّثها بعد ذلك."
+                                destinationRouteStatus = "تم اعتماد ${parsed.routes.size} مسارات. صلاحيتها دقيقتان فقط؛ حدّثها بعد ذلك."
                             } else {
                                 confirmedDestinationRoutes = emptyList()
                                 destinationRouteStatus = parsed.error
@@ -579,11 +599,11 @@ fun LiveDrivingPanel(
                     Text(destinationRouteStatus, color = DrivingPanelMuted, fontSize = 9.sp)
                     zoneRepositionReport?.let { report ->
                         report.blockingReason?.let {
-                            Text("لا توجد توصية انتقال: \$it", color = Color(0xFFFFD38A), fontSize = 10.sp)
+                            Text("لا توجد توصية انتقال: $it", color = Color(0xFFFFD38A), fontSize = 10.sp)
                         }
                         if (report.recommendedZoneId != null) {
                             Text(
-                                "أفضل انتقال محسوب: \${report.recommendedZoneId}",
+                                "أفضل انتقال محسوب: ${report.recommendedZoneId}",
                                 color = DrivingPanelAccent,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
@@ -605,14 +625,14 @@ fun LiveDrivingPanel(
                                 ZoneRepositionStatus.UNUSABLE_ZONE_EVIDENCE -> "عينة المنطقة غير كافية"
                             }
                             Text(
-                                "\${assessment.rank}. \${assessment.zoneId} — \$statusLabel",
+                                "${assessment.rank}. ${assessment.zoneId} — $statusLabel",
                                 color = if (assessment.status == ZoneRepositionStatus.RECOMMEND_MOVE) DrivingPanelAccent else DrivingPanelText,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 10.sp,
                             )
                             assessment.expectedAdvantageEgp?.let { advantage ->
                                 Text(
-                                    "الميزة المتوقعة: \${String.format(Locale.US, "%.2f", advantage)} ج.م · تكلفة الانتقال: \${String.format(Locale.US, "%.2f", assessment.repositionCostEgp ?: 0.0)} ج.م",
+                                    "الميزة المتوقعة: ${String.format(Locale.US, "%.2f", advantage)} ج.م · تكلفة الانتقال: ${String.format(Locale.US, "%.2f", assessment.repositionCostEgp ?: 0.0)} ج.م",
                                     color = DrivingPanelMuted,
                                     fontSize = 9.sp,
                                 )

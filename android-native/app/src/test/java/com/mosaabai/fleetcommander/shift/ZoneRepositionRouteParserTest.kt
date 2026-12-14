@@ -31,7 +31,7 @@ class ZoneRepositionRouteParserTest {
 
     @Test
     fun enforcesMaximumDestinationCount() {
-        val rows = (1..13).joinToString("\n") { "zone-\$it|1|3" }
+        val rows = (1..13).joinToString("\n") { "zone-$it|1|3" }
         val result = ZoneRepositionRouteParser.parse(rows, 1_000L)
         assertFalse(result.isValid)
         assertTrue(result.error!!.contains("12"))

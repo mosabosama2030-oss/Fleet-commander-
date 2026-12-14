@@ -23,18 +23,18 @@ object ZoneRepositionRouteParser {
         val routes = mutableListOf<ZoneRepositionRouteInput>()
         rows.forEachIndexed { index, row ->
             val fields = row.split('|')
-            if (fields.size != 3) return invalid("السطر \${index + 1}: استخدم zoneId|distanceKm|durationMinutes.")
+            if (fields.size != 3) return invalid("السطر ${index + 1}: استخدم zoneId|distanceKm|durationMinutes.")
             val zoneId = fields[0].trim()
-            if (!zoneIdPattern.matches(zoneId)) return invalid("السطر \${index + 1}: رمز المنطقة غير صالح.")
-            if (!seen.add(zoneId)) return invalid("السطر \${index + 1}: رمز المنطقة مكرر.")
+            if (!zoneIdPattern.matches(zoneId)) return invalid("السطر ${index + 1}: رمز المنطقة غير صالح.")
+            if (!seen.add(zoneId)) return invalid("السطر ${index + 1}: رمز المنطقة مكرر.")
             val distanceKm = fields[1].trim().toDoubleOrNull()
             val durationMinutes = fields[2].trim().toDoubleOrNull()
             if (distanceKm == null || !distanceKm.isFinite() || distanceKm <= 0.0 || distanceKm > 500.0) {
-                return invalid("السطر \${index + 1}: المسافة يجب أن تكون أكبر من صفر وحتى 500 كم.")
+                return invalid("السطر ${index + 1}: المسافة يجب أن تكون أكبر من صفر وحتى 500 كم.")
             }
             if (durationMinutes == null || !durationMinutes.isFinite() ||
                 durationMinutes <= 0.0 || durationMinutes > 720.0
-            ) return invalid("السطر \${index + 1}: الزمن يجب أن يكون أكبر من صفر وحتى 720 دقيقة.")
+            ) return invalid("السطر ${index + 1}: الزمن يجب أن يكون أكبر من صفر وحتى 720 دقيقة.")
             routes += ZoneRepositionRouteInput(
                 zoneId = zoneId,
                 travelDistanceKm = distanceKm,
