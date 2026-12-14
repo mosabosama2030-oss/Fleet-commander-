@@ -48,6 +48,10 @@ data class RideHistoryRecord(
     val actualOtherCostsEgp: Double? = null,
     /** Stable ID of the originating notification offer, when this outcome is linked to a live recommendation. */
     val sourceOfferId: String? = null,
+    /** Coarse driver-entered area key; never a raw address or GPS coordinate. */
+    val zoneId: String? = null,
+    /** Search/wait time spent in this zone before accepting this completed ride. */
+    val waitBeforeRideMinutes: Double? = null,
 ) {
     /** Null until every amount needed for an actual net calculation is supplied. */
     fun actualNetEgpOrNull(): Double? {
@@ -135,6 +139,23 @@ object DriverOperationsRules {
             require(it.isNotBlank() && it.length <= 128 && it == it.trim()) {
                 "sourceOfferId must be a non-blank stable identifier of at most 128 characters"
             }
+        }
+        record.zoneId?.let {
+            require(record.status == RideLogStatus.COMPLETED) {
+                "Zone outcomes can be attached only to completed rides"
+            }
+            require(it.length <= 64 && it.matches(Regex("[\\p{L}\\p{N}][\\p{L}\\p{N}:_-]{0,63}"))) {
+                "zoneId must be a short stable area key without spaces, addresses, or coordinates"
+            }
+        }
+        record.waitBeforeRideMinutes?.let {
+            require(record.zoneId != null) { "Waiting time requires a zoneId" }
+            require(it.isFinite() && it in 0.0..1_440.0) {
+                "waitBeforeRideMinutes must be between 0 and 1,440"
+            }
+        }
+        require((record.zoneId == null) == (record.waitBeforeRideMinutes == null)) {
+            "Zone ID and pre-ride waiting time must be supplied together"
         }
 
         if (record.status == RideLogStatus.COMPLETED) {
