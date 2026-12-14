@@ -182,7 +182,7 @@ class InMotionDecisionEngineTest {
         )
 
         assertEquals(InMotionAction.SKIP_UNPROFITABLE_OFFER, result.action)
-        assertTrue(result.reasonArabic.contains("الرجوع الفارغ"))
+        assertTrue(result.spokenMessageArabic.contains("الرجوع الفارغ"))
     }
 
     @Test
