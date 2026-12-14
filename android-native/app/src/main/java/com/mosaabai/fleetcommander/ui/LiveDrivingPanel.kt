@@ -96,6 +96,7 @@ fun LiveDrivingPanel(
     var pickupKmText by remember { mutableStateOf("") }
     var pickupMinutesText by remember { mutableStateOf("") }
     var currentZoneIdText by remember { mutableStateOf("") }
+    var routeOriginZoneIdText by remember { mutableStateOf("") }
     var routeTargetZoneIdText by remember { mutableStateOf("") }
     var alternativeTravelKmText by remember { mutableStateOf("") }
     var alternativeTravelMinutesText by remember { mutableStateOf("") }
@@ -257,6 +258,7 @@ fun LiveDrivingPanel(
     }
     val alternativeZone = zoneEvidence.bestAlternativeZone
     val routeTargetsSelectedAlternative = alternativeZone != null &&
+        routeOriginZoneIdText.trim().equals(currentZoneIdText.trim(), ignoreCase = true) &&
         routeTargetZoneIdText.trim().equals(alternativeZone.zoneId, ignoreCase = true)
     val alternativeTravelKm = if (routeTargetsSelectedAlternative) {
         alternativeTravelKmText.toDoubleOrNull()
@@ -536,12 +538,13 @@ fun LiveDrivingPanel(
                         "أفضل بديل حسب سعة الوقت والمسافة: \${alternativeZone.zoneId} · \${String.format(Locale.US, "%.0f", alternativeZone.realizedNetPerHourEgp)} ج/ساعة · \${String.format(Locale.US, "%.1f", alternativeZone.realizedNetPerKmEgp)} ج/كم",
                         color = DrivingPanelAccent, fontSize = 10.sp
                     )
-                    TextEntryField("أعد كتابة اسم البديل لتأكيد مسار الانتقال", routeTargetZoneIdText) { routeTargetZoneIdText = it }
+                    TextEntryField("اسم نقطة انطلاق المسار (يجب أن يطابق منطقتك الحالية)", routeOriginZoneIdText) { routeOriginZoneIdText = it }
+                    TextEntryField("اسم المنطقة البديلة للمسار", routeTargetZoneIdText) { routeTargetZoneIdText = it }
                     NumberField("مسافة الانتقال إلى هذا البديل بالكيلومتر", alternativeTravelKmText) { alternativeTravelKmText = it }
                     NumberField("زمن الانتقال إلى هذا البديل بالدقائق", alternativeTravelMinutesText) { alternativeTravelMinutesText = it }
                     if (!routeTargetsSelectedAlternative) {
                         Text(
-                            "لن تدخل مسافة الانتقال في القرار حتى يطابق اسم البديل المحدد أعلاه.",
+                            "لن تدخل مسافة الانتقال في القرار حتى يطابق اسم نقطة الانطلاق والبديل المختار المسار الحالي.",
                             color = Color(0xFFFFD38A), fontSize = 10.sp
                         )
                     }
