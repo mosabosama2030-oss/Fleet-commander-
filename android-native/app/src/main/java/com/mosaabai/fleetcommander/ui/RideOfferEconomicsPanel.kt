@@ -78,6 +78,7 @@ fun RideOfferEconomicsPanel(operationsStore: DriverOperationsStore, profileRevis
                 ?.distanceKm?.toString().orEmpty(),
         )
     }
+    var emptyReturnKm by remember { mutableStateOf("") }
     var minutes by remember { mutableStateOf("") }
     var consumption by remember { mutableStateOf("") }
     var fuelPrice by remember { mutableStateOf("") }
@@ -136,7 +137,7 @@ fun RideOfferEconomicsPanel(operationsStore: DriverOperationsStore, profileRevis
 
             if (expanded) {
                 Text(
-                    "أدخل المسافتين منفصلتين. حدّد هل الأجرة قبل العمولة أم صافي مستحق السائق. الزمن من قبول العرض حتى النزول. أدخل الرسوم الأخرى إن وجدت.",
+                    "أدخل مسافة الوصول والرحلة والرجوع الفارغ كلًّا على حدة. لا يُفترض أن الرجوع صفر. حدّد أساس الأجرة وأدخل الزمن والتكاليف الأخرى.",
                     color = EconomicsWarning,
                     fontSize = 9.sp,
                     lineHeight = 14.sp,
@@ -156,6 +157,7 @@ fun RideOfferEconomicsPanel(operationsStore: DriverOperationsStore, profileRevis
                     EconomicsField("مسافة الرحلة (كم)", tripKm, Modifier.weight(1f)) { tripKm = it; result = null }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    EconomicsField("الرجوع الفارغ (كم)", emptyReturnKm, Modifier.weight(1f)) { emptyReturnKm = it; result = null }
                     EconomicsField("الوقت الكلي (دقيقة)", minutes, Modifier.weight(1f)) { minutes = it; result = null }
                     EconomicsField("استهلاك السيارة (لتر/100كم)", consumption, Modifier.weight(1f)) { consumption = it; result = null }
                 }
@@ -177,6 +179,7 @@ fun RideOfferEconomicsPanel(operationsStore: DriverOperationsStore, profileRevis
                                 fareBasis = fareBasis,
                                 pickupDistanceKm = pickupKm.toFiniteDouble(),
                                 tripDistanceKm = tripKm.toFiniteDouble(),
+                                emptyReturnDistanceKm = emptyReturnKm.toFiniteDouble(),
                                 estimatedMinutes = minutes.toFiniteDouble(),
                                 fuelConsumptionLitersPer100Km = consumption.toFiniteDouble(),
                                 fuelPriceEgpPerLiter = fuelPrice.toFiniteDouble(),
