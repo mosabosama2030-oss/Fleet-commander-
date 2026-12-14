@@ -60,6 +60,17 @@ class DrivingTelemetryCoreTest {
     }
 
     @Test
+    fun repeatedSlowMovementAccumulatesAcrossSmallGpsSteps() {
+        val accumulator = LocationAccumulator()
+        accumulator.accept(point(30.0, 31.0, 1_000L))
+        accumulator.accept(point(30.0, 31.00005, 6_000L))
+        val result = accumulator.accept(point(30.0, 31.00010, 11_000L))
+
+        assertEquals(LocationFixDisposition.ACCEPTED_WITH_DISTANCE, result.disposition)
+        assertTrue(result.snapshot.accumulatedDistanceMeters in 9.0..12.0)
+    }
+
+    @Test
     fun smallGpsJitterDoesNotAccumulateDistance() {
         val accumulator = LocationAccumulator()
         accumulator.accept(point(30.0, 31.0, 1_000L))
