@@ -66,6 +66,11 @@ class LocationForegroundService : Service() {
         DrivingTelemetryEventBus.registerShiftBudgetChangeListener { budget ->
             if (::accumulator.isInitialized) accumulator.setShiftBudget(budget)
         }
+        DrivingTelemetryEventBus.registerZoneResolutionChangeListener { resolution ->
+            if (::accumulator.isInitialized) {
+                DrivingTelemetryEventBus.publish(accumulator.setZoneResolution(resolution))
+            }
+        }
         locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         createNotificationChannel()
     }
@@ -203,6 +208,7 @@ class LocationForegroundService : Service() {
     override fun onDestroy() {
         DrivingTelemetryEventBus.registerPhaseChangeListener(null)
         DrivingTelemetryEventBus.registerShiftBudgetChangeListener(null)
+        DrivingTelemetryEventBus.registerZoneResolutionChangeListener(null)
         stopTracking(persist = !suppressFinalPersistence)
         super.onDestroy()
     }
