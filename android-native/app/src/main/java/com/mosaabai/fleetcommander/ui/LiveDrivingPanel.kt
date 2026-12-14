@@ -175,7 +175,7 @@ fun LiveDrivingPanel(
     val plannedMinutes = plannedMinutesText.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
     val maximumShiftKm = shiftKilometersText.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
     val distanceBeforeTrackingKm = beforeTrackingKmText.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
-    val timeValue = timeValueText.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+    val timeValue = timeValueText.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
     val elapsedMinutes = activeShiftSession?.let {
         ShiftSessionPolicy.activeElapsedMillis(it, nowEpochMillis) / 60_000.0
     }
