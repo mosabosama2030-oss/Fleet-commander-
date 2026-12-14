@@ -169,7 +169,7 @@ class DriverOperationsRulesTest {
         assertEquals(18.5, saved.rideHistory.single().preOfferWaitMinutes!!, 0.0001)
 
         val invalidZone = runCatching {
-            DriverOperationsRules.validateRecord(tagged.copy(originZoneId = "bad\\nzone"))
+            DriverOperationsRules.validateRecord(tagged.copy(originZoneId = "bad\nzone"))
         }.exceptionOrNull()
         val invalidWait = runCatching {
             DriverOperationsRules.validateRecord(tagged.copy(preOfferWaitMinutes = -1.0))
