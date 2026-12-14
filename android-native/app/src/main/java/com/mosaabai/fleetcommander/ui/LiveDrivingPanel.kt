@@ -189,7 +189,8 @@ fun LiveDrivingPanel(
     }
 
     val manualActualNetEgp = actualNetText.toDoubleOrNull()?.takeIf { it.isFinite() }
-    val actualNetEgp = manualActualNetEgp ?: recordedActualNetEgp
+    // Complete ride records become authoritative as soon as their net values are complete.
+    val actualNetEgp = recordedActualNetEgp ?: manualActualNetEgp
 
     val targetNet = targetNetText.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
     val plannedMinutes = plannedMinutesText.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
