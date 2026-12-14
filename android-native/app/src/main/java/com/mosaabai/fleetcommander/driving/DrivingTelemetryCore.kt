@@ -28,6 +28,25 @@ data class LocationPoint(
     val timestampEpochMillis: Long
 )
 
+data class DrivingShiftBudget(
+    val targetNetEgp: Double? = null,
+    val plannedMinutes: Double? = null,
+    val maximumShiftKilometers: Double? = null,
+    val distanceBeforeTrackingKm: Double? = null,
+    val timeValueEgpPerHour: Double? = null,
+    val pickupRemainingKm: Double? = null,
+    val pickupRemainingMinutes: Double? = null
+) {
+    fun isValid(): Boolean =
+        targetNetEgp?.let { it.isFinite() && it >= 0.0 } != false &&
+            plannedMinutes?.let { it.isFinite() && it > 0.0 } != false &&
+            maximumShiftKilometers?.let { it.isFinite() && it > 0.0 } != false &&
+            distanceBeforeTrackingKm?.let { it.isFinite() && it >= 0.0 } != false &&
+            timeValueEgpPerHour?.let { it.isFinite() && it > 0.0 } != false &&
+            pickupRemainingKm?.let { it.isFinite() && it >= 0.0 } != false &&
+            pickupRemainingMinutes?.let { it.isFinite() && it >= 0.0 } != false
+}
+
 data class DrivingTelemetrySnapshot(
     val phase: DrivingPhase = DrivingPhase.UNKNOWN,
     val shiftId: String? = null,
@@ -35,7 +54,8 @@ data class DrivingTelemetrySnapshot(
     val speedKmh: Double? = null,
     val lastFixEpochMillis: Long? = null,
     val rejectedFixCount: Int = 0,
-    val updatedAtEpochMillis: Long = 0L
+    val updatedAtEpochMillis: Long = 0L,
+    val shiftBudget: DrivingShiftBudget = DrivingShiftBudget()
 ) {
     val accumulatedDistanceKm: Double
         get() = accumulatedDistanceMeters / 1_000.0
