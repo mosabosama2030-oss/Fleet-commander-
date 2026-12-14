@@ -93,7 +93,8 @@ class LocationAccumulator(
     initialSnapshot: DrivingTelemetrySnapshot = DrivingTelemetrySnapshot(),
     private val minimumAccuracyMeters: Double = 35.0,
     private val minimumMovementMeters: Double = 8.0,
-    private val maximumPlausibleSpeedMetersPerSecond: Double = 44.44
+    private val maximumPlausibleSpeedMetersPerSecond: Double = 44.44,
+    private val zoneCellIndexer: (Double, Double, Int) -> String? = H3ZoneCellAdapter::cellAddress
 ) {
     var snapshot: DrivingTelemetrySnapshot = initialSnapshot
         private set
@@ -127,7 +128,7 @@ class LocationAccumulator(
         val now = System.currentTimeMillis()
         val point = previousPoint
         val cell = point?.let {
-            H3ZoneCellAdapter.cellAddress(it.latitude, it.longitude, resolution)
+            zoneCellIndexer(it.latitude, it.longitude, resolution)
         }
         val changed = cell != snapshot.zoneCellId
         val enteredAt = if (snapshot.phase == DrivingPhase.SEARCHING_EMPTY && cell != null) {
@@ -169,7 +170,7 @@ class LocationAccumulator(
         if (previous == null) {
             previousPoint = point
             distanceAnchorPoint = point
-            val cell = H3ZoneCellAdapter.cellAddress(
+            val cell = zoneCellIndexer(
                 point.latitude, point.longitude, snapshot.zoneResolution
             )
             val enteredAt = if (snapshot.phase == DrivingPhase.SEARCHING_EMPTY && cell != null) {
@@ -211,7 +212,7 @@ class LocationAccumulator(
             ?.takeIf { it.isFinite() && it in 0.0..250.0 }
             ?: (stepDistance / elapsedSeconds * 3.6).takeIf { it.isFinite() && it in 0.0..250.0 }
 
-        val cell = H3ZoneCellAdapter.cellAddress(
+        val cell = zoneCellIndexer(
             point.latitude, point.longitude, snapshot.zoneResolution
         )
         val enteredAt = if (snapshot.phase == DrivingPhase.SEARCHING_EMPTY && cell != null) {
