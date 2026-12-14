@@ -232,14 +232,11 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
             "كل مرحلة من المسافة مطلوبة؛ لا أفترض أن الرجوع بعد النزول يساوي صفرًا.",
             requiredNetPerHourEgp = requiredPace, requiredNetPerKmEgp = requiredNetPerKm, missingFields = missing
         )
-        val fullOperatingDistanceKm = requireNotNull(pickup) + requireNotNull(trip) + requireNotNull(emptyReturn)
-        if (!fullOperatingDistanceKm.isFinite() || fullOperatingDistanceKm > shift.remainingKilometers ||
-            requireNotNull(minutes) > shift.remainingMinutes
-        ) return result(
+        if (requireNotNull(minutes) > shift.remainingMinutes) return result(
             InMotionAction.SKIP_UNPROFITABLE_OFFER, c, interaction, ShiftGoalRisk.AT_RISK,
-            "سيب العرض — يتجاوز ميزانية الوردية",
-            "هذه الرحلة تتجاوز الوقت أو الكيلومترات المتبقية في ورديتك. لا تخاطر بهدفك بقبولها.",
-            "مسافة الوصول والرحلة والرجوع الفارغ أو مدة العرض تتجاوز السعة المتبقية.", requiredNetPerHourEgp = requiredPace, requiredNetPerKmEgp = requiredNetPerKm
+            "سيب العرض — يتجاوز وقت الوردية",
+            "مدة الرحلة تتجاوز الوقت المتبقي في ورديتك. لا تخاطر بهدفك بقبولها.",
+            "مدة العرض أكبر من الوقت المتاح.", requiredNetPerHourEgp = requiredPace, requiredNetPerKmEgp = requiredNetPerKm
         )
         val vehicle = c.vehicleCosts ?: return result(
             InMotionAction.NEEDS_DATA, c, interaction, ShiftGoalRisk.UNKNOWN,
@@ -271,6 +268,14 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
             "محرك اقتصاد الرحلة لم يتمكن من إنتاج صافي موثوق.",
             requiredNetPerHourEgp = requiredPace, requiredNetPerKmEgp = requiredNetPerKm,
             missingFields = economics.missingInputs, validationErrors = economics.validationErrors
+        )
+
+        val totalOperatingDistanceKm = requireNotNull(economics.totalDistanceKm)
+        if (totalOperatingDistanceKm > shift.remainingKilometers) return candidateResult(
+            InMotionAction.SKIP_UNPROFITABLE_OFFER, c, interaction, ShiftGoalRisk.AT_RISK,
+            "سيب العرض — يتجاوز كيلومترات الوردية",
+            "مسافة الوصول والرحلة والرجوع الفارغ تتجاوز الكيلومترات المتبقية في ورديتك.",
+            economics, requiredPace, requiredNetPerKm
         )
 
         val net = requireNotNull(economics.netEarningsEgp)
