@@ -313,6 +313,8 @@ fun FleetCommanderApp() {
                         LiveShiftDecisionPanel(
                             driverOperationsStore = driverOperationsStore,
                             vehicleProfileRevision = vehicleProfileRevision,
+                            voiceOutputEnabled = voiceOutputEnabled,
+                            onSpeak = { voiceController.speakEgyptianArabic(it) },
                         )
                         Spacer(Modifier.height(8.dp))
                         RideOfferEconomicsPanel(driverOperationsStore, vehicleProfileRevision)
