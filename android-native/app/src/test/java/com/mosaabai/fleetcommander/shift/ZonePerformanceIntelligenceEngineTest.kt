@@ -18,6 +18,7 @@ class ZonePerformanceIntelligenceEngineTest {
         durationMinutes: Double = 30.0,
         waitMinutes: Double? = 30.0,
         recordedAt: Long = 1_000L,
+        sourceOfferId: String? = null,
     ): RideHistoryRecord {
         val fuelCost = if (net < 0.0) 30.0 else 1.0
         return RideHistoryRecord(
@@ -31,6 +32,7 @@ class ZonePerformanceIntelligenceEngineTest {
             actualFuelCostEgp = fuelCost,
             actualMaintenanceCostEgp = 1.0,
             actualOtherCostsEgp = 1.0,
+            sourceOfferId = sourceOfferId,
             zoneId = zone,
             waitBeforeRideMinutes = if (zone == null) null else waitMinutes,
         )
@@ -81,6 +83,40 @@ class ZonePerformanceIntelligenceEngineTest {
                 five.zones.single(), nowEpochMillis = 20_000L, maximumAgeMillis = 1_000L,
             ),
         )
+    }
+
+    @Test
+    fun exactOfferTimestampIsUsedInsteadOfDelayedJournalTimestamp() {
+        val record = ride(recordedAt = 100_000L, sourceOfferId = "offer-area-1")
+        val snapshot = com.mosaabai.fleetcommander.operations.RideDecisionSnapshot(
+            offerId = "offer-area-1",
+            provider = "UBER",
+            capturedAtEpochMillis = 5_000L,
+            recommendation = com.mosaabai.fleetcommander.shift.ShiftRecommendation.ACCEPT,
+            estimatedNetEgp = 120.0,
+            estimatedNetPerHourEgp = 120.0,
+            estimatedNetPerKmEgp = 12.0,
+            totalDistanceKm = 10.0,
+            fareEgp = 123.0,
+            fareBasis = "DRIVER_PAYOUT_AFTER_PLATFORM_FEE",
+            commissionPercent = null,
+            pickupDistanceKm = 1.0,
+            tripDistanceKm = 9.0,
+            emptyReturnDistanceKm = 0.0,
+            durationMinutes = 30.0,
+            fuelConsumptionLitersPer100Km = 8.0,
+            fuelPriceEgpPerLiter = 17.0,
+            maintenanceCostEgpPerKm = 1.0,
+            otherCostEgp = 0.0,
+            inputSources = emptyMap(),
+            zoneId = "nasr-city",
+            waitBeforeRideMinutes = 30.0,
+        )
+        val report = ZonePerformanceIntelligenceEngine.analyze(listOf(record), listOf(snapshot))
+        val estimate = ZonePerformanceIntelligenceEngine.toLiveEstimate(
+            report.zones.single(), nowEpochMillis = 10_000L, minimumSamples = 1,
+        )
+        assertEquals(5_000L, estimate?.observedAtEpochMillis)
     }
 
     @Test
