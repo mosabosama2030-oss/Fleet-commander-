@@ -277,15 +277,16 @@ fun LiveDrivingPanel(
                 }
             }
 
+            val locationFixAgeMillis = telemetry.lastFixEpochMillis?.let { nowEpochMillis - it }
             Text(
                 text = when {
-                    telemetry.lastFixEpochMillis == null -> "لا توجد إشارة GPS حديثة"
-                    nowEpochMillis - telemetry.lastFixEpochMillis > 30_000L -> "إشارة الموقع قديمة — لا تعتمد عليها"
+                    locationFixAgeMillis == null -> "لا توجد إشارة GPS حديثة"
+                    locationFixAgeMillis > 30_000L -> "إشارة الموقع قديمة — لا تعتمد عليها"
                     else -> "إشارة GPS حديثة"
                 },
-                color = if (telemetry.lastFixEpochMillis != null &&
-                    nowEpochMillis - telemetry.lastFixEpochMillis <= 30_000L
-                ) DrivingPanelAccent else Color(0xFFFFD38A),
+                color = if (locationFixAgeMillis != null && locationFixAgeMillis <= 30_000L) {
+                    DrivingPanelAccent
+                } else Color(0xFFFFD38A),
                 fontSize = 10.sp,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
