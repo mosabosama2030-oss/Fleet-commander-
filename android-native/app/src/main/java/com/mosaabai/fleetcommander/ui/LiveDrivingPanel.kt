@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.core.ShiftSessionPolicy
 import com.mosaabai.fleetcommander.driving.DrivingPhase
+import com.mosaabai.fleetcommander.driving.DrivingShiftBudget
 import com.mosaabai.fleetcommander.driving.DrivingTelemetryEventBus
 import com.mosaabai.fleetcommander.driving.DrivingTelemetrySnapshot
 import com.mosaabai.fleetcommander.driving.DrivingTelemetryStore
@@ -102,8 +103,11 @@ fun LiveDrivingPanel(
             context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (granted) {
             runCatching {
+                val shiftId = activeShiftSession?.id
+                    ?: throw IllegalStateException("No active shift")
                 val intent = Intent(context, LocationForegroundService::class.java)
                     .setAction(LocationForegroundService.ACTION_START)
+                    .putExtra(LocationForegroundService.EXTRA_SHIFT_ID, shiftId)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
                 else context.startService(intent)
             }.onSuccess {
@@ -124,6 +128,17 @@ fun LiveDrivingPanel(
             }
         }.onSuccess { DrivingTelemetryEventBus.publish(it) }
             .onFailure { storeStatus = "تعذر فك تشفير سجل الحركة؛ لم نستبدل البيانات المحفوظة." }
+    }
+
+    LaunchedEffect(telemetry.shiftId) {
+        val budget = telemetry.shiftBudget
+        targetNetText = budget.targetNetEgp?.let { it.toString() }.orEmpty()
+        plannedMinutesText = budget.plannedMinutes?.let { it.toString() }.orEmpty()
+        shiftKilometersText = budget.maximumShiftKilometers?.let { it.toString() }.orEmpty()
+        beforeTrackingKmText = budget.distanceBeforeTrackingKm?.let { it.toString() }.orEmpty()
+        timeValueText = budget.timeValueEgpPerHour?.let { it.toString() }.orEmpty()
+        pickupKmText = budget.pickupRemainingKm?.let { it.toString() }.orEmpty()
+        pickupMinutesText = budget.pickupRemainingMinutes?.let { it.toString() }.orEmpty()
     }
 
     LaunchedEffect(driverOperationsStore, vehicleProfileRevision, activeShiftSession?.id) {
@@ -258,6 +273,39 @@ fun LiveDrivingPanel(
         }
     }
 
+    fun saveShiftBudget() {
+        val target = targetNetText.toDoubleOrNull()
+        val planned = plannedMinutesText.toDoubleOrNull()
+        val maximumKm = shiftKilometersText.toDoubleOrNull()
+        val beforeKm = beforeTrackingKmText.toDoubleOrNull()
+        val timeValue = timeValueText.toDoubleOrNull()
+        val budget = DrivingShiftBudget(
+            targetNetEgp = target,
+            plannedMinutes = planned,
+            maximumShiftKilometers = maximumKm,
+            distanceBeforeTrackingKm = beforeKm,
+            timeValueEgpPerHour = timeValue,
+            pickupRemainingKm = pickupKmText.toDoubleOrNull(),
+            pickupRemainingMinutes = pickupMinutesText.toDoubleOrNull()
+        )
+        if (target == null || planned == null || maximumKm == null || beforeKm == null ||
+            !budget.isValid()
+        ) {
+            storeStatus = "أكمل هدف الدخل والمدة وحد الكيلومترات والمسافة السابقة بقيم صالحة قبل الحفظ."
+            return
+        }
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) { telemetryStore.updateShiftBudget(budget) }
+            }.onSuccess {
+                DrivingTelemetryEventBus.publish(it)
+                storeStatus = "تم حفظ ميزانية هذه الوردية مشفرة على الجهاز."
+            }.onFailure {
+                storeStatus = "تعذر حفظ الميزانية؛ لم نعتمد القيم الجديدة."
+            }
+        }
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -305,15 +353,22 @@ fun LiveDrivingPanel(
             )
 
             if (expanded) {
-                Text("حدد حالتك الحالية", color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
-                    PhaseButton("بحث", DrivingPhase.SEARCHING_EMPTY, telemetry.phase, ::choosePhase)
-                    PhaseButton("إلى الراكب", DrivingPhase.APPROACHING_PICKUP_UNPAID, telemetry.phase, ::choosePhase)
-                    PhaseButton("مع راكب", DrivingPhase.PASSENGER_ONBOARD, telemetry.phase, ::choosePhase)
-                    PhaseButton("غير محدد", DrivingPhase.UNKNOWN, telemetry.phase, ::choosePhase)
-                }
+                val moving = telemetry.speedKmh?.let { it >= 5.0 } == true
+                if (moving) {
+                    Text(
+                        "أثناء الحركة: الشاشة للعرض فقط. التوصيات صوتية؛ لا تستخدم الأزرار أو الحقول حتى تتوقف بأمان.",
+                        color = Color(0xFFFFD38A), fontSize = 11.sp
+                    )
+                } else {
+                    Text("حدد حالتك الحالية", color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                        PhaseButton("بحث", DrivingPhase.SEARCHING_EMPTY, telemetry.phase, ::choosePhase)
+                        PhaseButton("إلى الراكب", DrivingPhase.APPROACHING_PICKUP_UNPAID, telemetry.phase, ::choosePhase)
+                        PhaseButton("مع راكب", DrivingPhase.PASSENGER_ONBOARD, telemetry.phase, ::choosePhase)
+                        PhaseButton("غير محدد", DrivingPhase.UNKNOWN, telemetry.phase, ::choosePhase)
+                    }
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
                         onClick = {
                             val requested = buildList {
@@ -340,7 +395,7 @@ fun LiveDrivingPanel(
                     ) { Text("إيقاف GPS") }
                 }
 
-                Text("ميزانية الشيفت — أدخلها مرة واحدة وراجعها عند التغيير", color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("ميزانية الشيفت — تُحفظ لكل وردية", color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 NumberField("هدف صافي الدخل بالجنيه", targetNetText) { targetNetText = it }
                 NumberField("مدة الشيفت المخططة بالدقائق", plannedMinutesText) { plannedMinutesText = it }
                 NumberField("حد كيلومترات الشيفت بالكامل", shiftKilometersText) { shiftKilometersText = it }
@@ -350,6 +405,12 @@ fun LiveDrivingPanel(
                     NumberField("المسافة المتبقية للراكب بالكيلومتر", pickupKmText) { pickupKmText = it }
                     NumberField("الوقت المتبقي للوصول بالدقائق", pickupMinutesText) { pickupMinutesText = it }
                 }
+                Button(
+                    onClick = ::saveShiftBudget,
+                    enabled = activeShiftSession != null,
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF26384C)),
+                ) { Text("حفظ ميزانية الوردية") }
 
                 Text(
                     "الصافي الفعلي من الرحلات المكتملة والمسجلة منذ بداية الشيفت: " +
@@ -386,6 +447,7 @@ fun LiveDrivingPanel(
                         "أكمل بيانات الهدف والوقت والكيلومترات، وسجل صافي الرحلات المكتملة. لا أفترض أن عدم وجود سجل يعني أن دخلك صفر.",
                         color = Color(0xFFFFD38A), fontSize = 10.sp
                     )
+                }
                 }
             }
             Text(storeStatus, color = DrivingPanelMuted, fontSize = 9.sp)
