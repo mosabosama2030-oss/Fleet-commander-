@@ -1,0 +1,125 @@
+package com.mosaabai.fleetcommander.driving
+
+import com.mosaabai.fleetcommander.shift.InMotionAction
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DrivingTelemetryCoreTest {
+    @Test
+    fun firstFixEstablishesAnchorWithoutInventingDistance() {
+        val accumulator = LocationAccumulator()
+        val result = accumulator.accept(point(30.0, 31.0, 1_000L))
+
+        assertEquals(LocationFixDisposition.ACCEPTED_FIRST_FIX, result.disposition)
+        assertEquals(0.0, result.snapshot.accumulatedDistanceMeters, 0.0)
+        assertEquals(1_000L, result.snapshot.lastFixEpochMillis)
+    }
+
+    @Test
+    fun accurateSequentialFixesAccumulatePlausibleDistance() {
+        val accumulator = LocationAccumulator()
+        accumulator.accept(point(30.0, 31.0, 1_000L))
+        val result = accumulator.accept(point(30.0, 31.00104, 6_000L))
+
+        assertEquals(LocationFixDisposition.ACCEPTED_WITH_DISTANCE, result.disposition)
+        assertTrue(result.snapshot.accumulatedDistanceMeters in 90.0..110.0)
+        assertEquals(36.0, result.snapshot.speedKmh!!, 0.01)
+    }
+
+    @Test
+    fun poorAccuracyFixIsRejectedWithoutChangingTheDistanceAnchor() {
+        val accumulator = LocationAccumulator()
+        accumulator.accept(point(30.0, 31.0, 1_000L))
+        val inaccurate = accumulator.accept(point(30.0, 31.001, 6_000L, accuracy = 80.0))
+
+        assertEquals(LocationFixDisposition.REJECTED_INACCURATE, inaccurate.disposition)
+        assertEquals(0.0, inaccurate.snapshot.accumulatedDistanceMeters, 0.0)
+        assertEquals(1_000L, inaccurate.snapshot.lastFixEpochMillis)
+    }
+
+    @Test
+    fun nonMonotonicTimestampIsRejected() {
+        val accumulator = LocationAccumulator()
+        accumulator.accept(point(30.0, 31.0, 2_000L))
+        val result = accumulator.accept(point(30.0, 31.0001, 1_500L))
+
+        assertEquals(LocationFixDisposition.REJECTED_NON_MONOTONIC, result.disposition)
+        assertEquals(2_000L, result.snapshot.lastFixEpochMillis)
+    }
+
+    @Test
+    fun implausibleGpsJumpIsRejected() {
+        val accumulator = LocationAccumulator()
+        accumulator.accept(point(30.0, 31.0, 1_000L))
+        val result = accumulator.accept(point(30.1, 31.1, 2_000L))
+
+        assertEquals(LocationFixDisposition.REJECTED_IMPLAUSIBLE_JUMP, result.disposition)
+        assertEquals(0.0, result.snapshot.accumulatedDistanceMeters, 0.0)
+    }
+
+    @Test
+    fun smallGpsJitterDoesNotAccumulateDistance() {
+        val accumulator = LocationAccumulator()
+        accumulator.accept(point(30.0, 31.0, 1_000L))
+        val result = accumulator.accept(point(30.0, 31.00003, 6_000L))
+
+        assertEquals(LocationFixDisposition.ACCEPTED_WITHOUT_DISTANCE, result.disposition)
+        assertEquals(0.0, result.snapshot.accumulatedDistanceMeters, 0.0)
+    }
+
+    @Test
+    fun passengerPhaseIsExplicitAndAlwaysContinuesCurrentRide() {
+        val telemetry = DrivingTelemetrySnapshot(
+            phase = DrivingPhase.PASSENGER_ONBOARD,
+            speedKmh = 22.0,
+            lastFixEpochMillis = 10_000L
+        )
+        val decision = LiveDrivingDecisionAdapter().evaluate(
+            telemetry,
+            LiveShiftDecisionInputs(
+                targetNetEgp = 1_000.0,
+                actualNetEgp = 400.0,
+                remainingMinutes = 90.0,
+                remainingKilometers = 60.0,
+                vehicleCosts = null
+            ),
+            nowEpochMillis = 15_000L
+        )
+
+        assertEquals(InMotionAction.CONTINUE_PASSENGER_TRIP, decision.action)
+        assertFalse(decision.automaticRideActionPerformed)
+    }
+
+    @Test
+    fun unknownPhaseIsNotGuessedFromSpeed() {
+        val telemetry = DrivingTelemetrySnapshot(
+            phase = DrivingPhase.UNKNOWN,
+            speedKmh = 0.0,
+            lastFixEpochMillis = 10_000L
+        )
+        val decision = LiveDrivingDecisionAdapter().evaluate(
+            telemetry,
+            LiveShiftDecisionInputs(1_000.0, 200.0, 90.0, 60.0, null),
+            nowEpochMillis = 15_000L
+        )
+
+        assertEquals(InMotionAction.NEEDS_DATA, decision.action)
+        assertEquals(DrivingPhase.UNKNOWN.name, decision.phase.name)
+    }
+
+    private fun point(
+        latitude: Double,
+        longitude: Double,
+        timestamp: Long,
+        accuracy: Double = 5.0,
+        speedMetersPerSecond: Double? = 10.0
+    ) = LocationPoint(
+        latitude = latitude,
+        longitude = longitude,
+        accuracyMeters = accuracy,
+        speedMetersPerSecond = speedMetersPerSecond,
+        timestampEpochMillis = timestamp
+    )
+}
