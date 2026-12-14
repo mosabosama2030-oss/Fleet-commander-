@@ -143,7 +143,7 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
                 "لا توجد سعة زمنية أو مسافية متبقية لرحلة جديدة."
             )
         }
-        if (context.shift.targetNetEgp <= context.shift.actualNetEgp && candidate == null) return result(
+        if (context.shift.targetNetEgp <= context.shift.actualNetEgp) return result(
             InMotionAction.STOP_SHIFT_GOAL_REACHED, context, interaction, ShiftGoalRisk.REACHED,
             "وصلت إلى هدف الوردية", "حققت صافي هدفك. يمكنك إنهاء الوردية في مكان آمن.",
             "صافي الدخل الفعلي بلغ الهدف المسجل."
