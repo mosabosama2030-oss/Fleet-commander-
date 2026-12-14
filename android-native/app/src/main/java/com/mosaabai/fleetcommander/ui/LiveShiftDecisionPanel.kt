@@ -15,6 +15,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,6 +29,10 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mosaabai.fleetcommander.driving.DrivingDecisionVoiceGate
+import com.mosaabai.fleetcommander.driving.DrivingOfferVoiceInput
+import com.mosaabai.fleetcommander.driving.DrivingPhase
+import com.mosaabai.fleetcommander.driving.DrivingTelemetryEventBus
 import com.mosaabai.fleetcommander.notifications.RideOfferEvent
 import com.mosaabai.fleetcommander.notifications.RideOfferEventBus
 import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
@@ -62,8 +67,13 @@ private val DecisionAccent = Color(0xFF42E6D0)
 fun LiveShiftDecisionPanel(
     driverOperationsStore: DriverOperationsStore,
     vehicleProfileRevision: Int,
+    voiceOutputEnabled: Boolean,
+    onSpeak: (String) -> Unit,
 ) {
     val context = LocalContext.current
+    val telemetry by DrivingTelemetryEventBus.snapshots.collectAsState()
+    var nowEpochMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    val voiceGate = remember { DrivingDecisionVoiceGate() }
     val inboxStore = remember(context) { RideOfferInboxStore(context.applicationContext) }
 
     var currentOffer by remember { mutableStateOf<RideOfferEvent?>(null) }
@@ -130,6 +140,13 @@ fun LiveShiftDecisionPanel(
         }
     }
 
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowEpochMillis = System.currentTimeMillis()
+            delay(5_000L)
+        }
+    }
+
     LaunchedEffect(currentOffer?.id, isLiveSignal) {
         val offer = currentOffer ?: return@LaunchedEffect
         if (!isLiveSignal) {
@@ -151,9 +168,21 @@ fun LiveShiftDecisionPanel(
     LaunchedEffect(
         currentOffer, isLiveSignal, vehicleProfile, fareOverride, fareBasis,
         commissionPercent, pickupDistance, tripDistance, emptyReturnDistance,
-        durationMinutes, otherCosts,
+        durationMinutes, otherCosts, telemetry.phase,
     ) {
         val offer = currentOffer ?: return@LaunchedEffect
+        if (telemetry.phase != DrivingPhase.SEARCHING_EMPTY) {
+            decisionState = decisionSession.clear()
+            processedOfferId = null
+            isLiveSignal = false
+            panelStatus = when (telemetry.phase) {
+                DrivingPhase.APPROACHING_PICKUP_UNPAID -> "أنت في طريقك إلى الراكب؛ تم إيقاف تقييم العروض الجديدة."
+                DrivingPhase.PASSENGER_ONBOARD -> "أنت في رحلة فعلية؛ لا تصدر توصيات قبول رحلات أخرى."
+                DrivingPhase.UNKNOWN -> "حدد حالة التشغيل قبل تقييم عرض جديد."
+                DrivingPhase.SEARCHING_EMPTY -> panelStatus
+            }
+            return@LaunchedEffect
+        }
         if (!isLiveSignal) return@LaunchedEffect
 
         val operations = ShiftOperationalFacts(
@@ -186,7 +215,31 @@ fun LiveShiftDecisionPanel(
         }
     }
 
+    LaunchedEffect(
+        decisionState.decisionCard, currentOffer?.id, currentOffer?.receivedAtEpochMillis,
+        isLiveSignal, telemetry.phase, telemetry.speedKmh, telemetry.lastFixEpochMillis,
+        voiceOutputEnabled, nowEpochMillis / 5_000L,
+    ) {
+        val offer = currentOffer ?: return@LaunchedEffect
+        val message = voiceGate.nextMessage(
+            DrivingOfferVoiceInput(
+                phase = telemetry.phase,
+                speedKmh = telemetry.speedKmh,
+                lastLocationFixEpochMillis = telemetry.lastFixEpochMillis,
+                offerId = offer.id,
+                offerReceivedAtEpochMillis = offer.receivedAtEpochMillis,
+                nowEpochMillis = nowEpochMillis,
+                voiceEnabled = voiceOutputEnabled && isLiveSignal,
+                decision = decisionState.decisionCard,
+            )
+        )
+        if (message != null) onSpeak(message)
+    }
+
     val offer = currentOffer
+    val locationFixAgeMillis = telemetry.lastFixEpochMillis?.let { nowEpochMillis - it }
+    val speedUnknownWithGps = telemetry.speedKmh == null && telemetry.lastFixEpochMillis != null
+    val interactionLocked = (telemetry.speedKmh?.let { it >= 5.0 } == true) || speedUnknownWithGps
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -208,6 +261,32 @@ fun LiveShiftDecisionPanel(
                 )
             }
 
+            if (interactionLocked) {
+                Text(
+                    if (telemetry.speedKmh?.let { it >= 5.0 } == true) {
+                        "أثناء الحركة: التوصيات صوتية فقط. الحقول والأزرار مقفولة حتى تتوقف بأمان."
+                    } else {
+                        "سرعة المركبة غير مؤكدة؛ أدوات الشاشة مقفولة حتى يصل قياس صالح."
+                    },
+                    color = Color(0xFFFFD38A),
+                    fontSize = 10.sp,
+                )
+            }
+            if (telemetry.phase == DrivingPhase.APPROACHING_PICKUP_UNPAID ||
+                telemetry.phase == DrivingPhase.PASSENGER_ONBOARD ||
+                telemetry.phase == DrivingPhase.UNKNOWN
+            ) {
+                Text(
+                    when (telemetry.phase) {
+                        DrivingPhase.APPROACHING_PICKUP_UNPAID -> "وضع الوصول إلى الراكب: لن أقيّم أو أذيع توصية قبول عرض جديد."
+                        DrivingPhase.PASSENGER_ONBOARD -> "وضع الرحلة الفعلية: استمر في الرحلة الحالية؛ لا أقيّم عروضًا جديدة."
+                        DrivingPhase.UNKNOWN -> "حدد حالة التشغيل يدويًا قبل إصدار توصيات عروض."
+                        DrivingPhase.SEARCHING_EMPTY -> ""
+                    },
+                    color = DecisionMuted,
+                    fontSize = 10.sp,
+                )
+            }
             if (offer == null) {
                 Text("عند وصول إشعار رحلة من Uber أو DiDi سيظهر التقييم هنا.", color = DecisionMuted, fontSize = 11.sp)
             } else {
@@ -300,10 +379,10 @@ fun LiveShiftDecisionPanel(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                TextButton(onClick = { expanded = !expanded }) {
+                TextButton(onClick = { expanded = !expanded }, enabled = !interactionLocked) {
                     Text(if (expanded) "إخفاء مدخلات التقييم" else "إعداد بيانات التقييم", color = DecisionAccent, fontSize = 10.sp)
                 }
-                if (isLiveSignal && offer != null) {
+                if (isLiveSignal && offer != null && !interactionLocked && telemetry.phase == DrivingPhase.SEARCHING_EMPTY) {
                     TextButton(
                         onClick = {
                             decisionState = decisionSession.dismissCurrentOffer(offer.id)
@@ -316,7 +395,14 @@ fun LiveShiftDecisionPanel(
                 }
             }
 
-            if (expanded) {
+            if (expanded && interactionLocked) {
+                Text(
+                    "تم تعطيل إدخال البيانات والتفاعل مع العرض أثناء الحركة. ستسمع القرار الصوتي عند اكتمال البيانات وحداثتها.",
+                    color = Color(0xFFFFD38A),
+                    fontSize = 10.sp,
+                )
+            }
+            if (expanded && !interactionLocked && telemetry.phase == DrivingPhase.SEARCHING_EMPTY) {
                 Text("أساس السعر", color = DecisionText, fontWeight = FontWeight.Bold, fontSize = 10.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     Button(
