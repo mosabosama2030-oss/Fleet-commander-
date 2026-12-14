@@ -64,6 +64,9 @@ class LocationForegroundService : Service() {
             return
         }
         accumulator = LocationAccumulator(restored)
+        DrivingTelemetryEventBus.registerPhaseChangeListener { phase ->
+            if (::accumulator.isInitialized) accumulator.setPhase(phase)
+        }
         lastPersistedAtEpochMillis = restored.updatedAtEpochMillis
         lastPersistedDistanceMeters = restored.accumulatedDistanceMeters
         DrivingTelemetryEventBus.publish(restored)
@@ -159,6 +162,7 @@ class LocationForegroundService : Service() {
     }
 
     override fun onDestroy() {
+        DrivingTelemetryEventBus.registerPhaseChangeListener(null)
         stopTracking()
         super.onDestroy()
     }
