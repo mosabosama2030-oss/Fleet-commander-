@@ -227,8 +227,11 @@ fun LiveDrivingPanel(
         )
     } else null
 
-    val zoneReport = remember(operations.rideHistory) {
-        ZonePerformanceIntelligenceEngine.analyze(operations.rideHistory)
+    val zoneReport = remember(operations.rideHistory, operations.decisionSnapshots) {
+        ZonePerformanceIntelligenceEngine.analyze(
+            records = operations.rideHistory,
+            decisionSnapshots = operations.decisionSnapshots,
+        )
     }
     val currentZoneKey = currentZoneIdText.trim().takeIf { it.isNotEmpty() }
         ?: telemetry.zoneCellId
