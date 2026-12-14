@@ -437,8 +437,7 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
 
     private fun isUsable(zone: InMotionZoneEstimate?, now: Long): Boolean =
         zone != null && zone.zoneId.isNotBlank() && zone.realizedNetPerHourEgp.isFinite() &&
-            zone.realizedNetPerHourEgp >= 0.0 && zone.realizedNetPerKmEgp.isFinite() &&
-            zone.realizedNetPerKmEgp >= 0.0 && zone.sampleCount >= policy.minimumZoneSamples &&
+            zone.realizedNetPerKmEgp.isFinite() && zone.sampleCount >= policy.minimumZoneSamples &&
             zone.observedAtEpochMillis in (now - policy.maximumZoneEvidenceAgeMillis)..now
 
     private fun zoneGoalRisk(
