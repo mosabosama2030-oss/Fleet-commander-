@@ -1,20 +1,11 @@
 package com.mosaabai.fleetcommander.economics
 
 /**
- * Inputs for a transparent, deterministic ride-offer estimate.
+ * Compatibility contract for the standalone ride-offer calculator.
  *
- * Distances must be separated: pickupDistanceKm is the empty approach to the rider;
- * tripDistanceKm is the passenger journey. estimatedMinutes is door-to-door time
- * from accepting the offer until drop-off, including pickup and trip time.
- * All monetary values are EGP.
+ * emptyReturnDistanceKm is mandatory at evaluation time. Supply an explicit 0.0
+ * only when a zero empty return is confirmed; null means unknown and blocks advice.
  */
-enum class RideOfferFareBasis {
-    /** Amount shown is before the platform deducts its fee. */
-    GROSS_BEFORE_PLATFORM_FEE,
-    /** Amount shown is already the driver's payout; do not deduct the fee again. */
-    DRIVER_PAYOUT_AFTER_PLATFORM_FEE,
-}
-
 data class RideOfferEconomicsInput(
     val fareEgp: Double?,
     val fareBasis: RideOfferFareBasis?,
@@ -28,6 +19,7 @@ data class RideOfferEconomicsInput(
     val otherCostsEgp: Double?,
     val minimumNetPerHourEgp: Double?,
     val minimumNetPerKmEgp: Double?,
+    val emptyReturnDistanceKm: Double? = null,
 )
 
 enum class RideOfferDecision {
@@ -65,27 +57,32 @@ data class RideOfferEconomicsResult(
 )
 
 /**
- * No external model or network is used. Missing or invalid values fail closed:
- * the engine never guesses a distance, duration, fare, fee, or vehicle cost.
+ * Backward-facing decision adapter. All arithmetic now delegates to
+ * UnifiedRideEconomicsEngine; this class applies only the offer's profitability floors.
  */
 object RideOfferEconomicsEngine {
     fun evaluate(input: RideOfferEconomicsInput): RideOfferEconomicsResult {
+        val economics = UnifiedRideEconomicsEngine.evaluate(
+            UnifiedRideEconomicsInput(
+                fareEgp = input.fareEgp,
+                fareBasis = input.fareBasis,
+                platformFeePercent = input.platformFeePercent,
+                pickupDistanceKm = input.pickupDistanceKm,
+                tripDistanceKm = input.tripDistanceKm,
+                emptyReturnDistanceKm = input.emptyReturnDistanceKm,
+                durationMinutes = input.estimatedMinutes,
+                fuelConsumptionLitersPer100Km = input.fuelConsumptionLitersPer100Km,
+                fuelPriceEgpPerLiter = input.fuelPriceEgpPerLiter,
+                maintenanceCostEgpPerKm = input.maintenanceCostEgpPerKm,
+                otherCostsEgp = input.otherCostsEgp,
+            )
+        )
+
         val missing = buildList {
-            if (input.fareEgp == null) add("fareEgp")
-            if (input.fareBasis == null) add("fareBasis")
-            if (input.pickupDistanceKm == null) add("pickupDistanceKm")
-            if (input.tripDistanceKm == null) add("tripDistanceKm")
-            if (input.estimatedMinutes == null) add("estimatedMinutes")
-            if (input.fuelConsumptionLitersPer100Km == null) add("fuelConsumptionLitersPer100Km")
-            if (input.fuelPriceEgpPerLiter == null) add("fuelPriceEgpPerLiter")
-            if (input.maintenanceCostEgpPerKm == null) add("maintenanceCostEgpPerKm")
-            if (input.otherCostsEgp == null) add("otherCostsEgp")
-            if (input.fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE && input.platformFeePercent == null) {
-                add("platformFeePercent")
-            }
+            addAll(economics.missingInputs)
             if (input.minimumNetPerHourEgp == null) add("minimumNetPerHourEgp")
             if (input.minimumNetPerKmEgp == null) add("minimumNetPerKmEgp")
-        }
+        }.distinct()
         if (missing.isNotEmpty()) {
             return RideOfferEconomicsResult(
                 decision = RideOfferDecision.NEEDS_DATA,
@@ -94,81 +91,36 @@ object RideOfferEconomicsEngine {
             )
         }
 
-        val errors = buildList {
-            input.fareEgp?.let { if (!it.isFinite() || it <= 0.0) add("fareEgp must be finite and > 0") }
-            input.pickupDistanceKm?.let { if (!it.isFinite() || it < 0.0) add("pickupDistanceKm must be finite and >= 0") }
-            input.tripDistanceKm?.let { if (!it.isFinite() || it <= 0.0) add("tripDistanceKm must be finite and > 0") }
-            input.estimatedMinutes?.let { if (!it.isFinite() || it <= 0.0) add("estimatedMinutes must be finite and > 0") }
-            input.fuelConsumptionLitersPer100Km?.let {
-                if (!it.isFinite() || it <= 0.0) add("fuelConsumptionLitersPer100Km must be finite and > 0")
-            }
-            input.fuelPriceEgpPerLiter?.let { if (!it.isFinite() || it <= 0.0) add("fuelPriceEgpPerLiter must be finite and > 0") }
-            if (input.fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE) {
-                input.platformFeePercent?.let {
-                    if (!it.isFinite() || it !in 0.0..100.0) add("platformFeePercent must be between 0 and 100")
-                }
-            }
-            input.maintenanceCostEgpPerKm?.let {
-                if (!it.isFinite() || it < 0.0) add("maintenanceCostEgpPerKm must be finite and >= 0")
-            }
-            input.otherCostsEgp?.let { if (!it.isFinite() || it < 0.0) add("otherCostsEgp must be finite and >= 0") }
-            input.minimumNetPerHourEgp?.let { if (!it.isFinite() || it < 0.0) add("minimumNetPerHourEgp must be finite and >= 0") }
-            input.minimumNetPerKmEgp?.let { if (!it.isFinite() || it < 0.0) add("minimumNetPerKmEgp must be finite and >= 0") }
-        }
-        if (errors.isNotEmpty()) {
+        if (economics.status == UnifiedEconomicsStatus.INVALID_INPUT) {
             return RideOfferEconomicsResult(
                 decision = RideOfferDecision.INVALID_INPUT,
                 reason = RideOfferDecisionReason.INVALID_REQUIRED_INPUT,
-                validationErrors = errors,
+                validationErrors = economics.validationErrors,
             )
         }
 
-        // Values are non-null and validated above.
-        val fare = input.fareEgp!!
-        val fareBasis = input.fareBasis!!
-        val pickupKm = input.pickupDistanceKm!!
-        val tripKm = input.tripDistanceKm!!
-        val minutes = input.estimatedMinutes!!
-        val consumption = input.fuelConsumptionLitersPer100Km!!
-        val fuelPrice = input.fuelPriceEgpPerLiter!!
-        val feePercent = if (fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE) {
-            input.platformFeePercent!!
-        } else {
-            0.0
+        val targetErrors = buildList {
+            input.minimumNetPerHourEgp?.let {
+                if (!it.isFinite() || it !in 0.0..100_000.0) add("minimumNetPerHourEgp must be between 0 and 100,000")
+            }
+            input.minimumNetPerKmEgp?.let {
+                if (!it.isFinite() || it !in 0.0..10_000.0) add("minimumNetPerKmEgp must be between 0 and 10,000")
+            }
         }
-        val maintenancePerKm = input.maintenanceCostEgpPerKm!!
-        val otherCosts = input.otherCostsEgp!!
-        val minimumPerHour = input.minimumNetPerHourEgp!!
-        val minimumPerKm = input.minimumNetPerKmEgp!!
-
-        val totalKm = pickupKm + tripKm
-        if (!totalKm.isFinite() || totalKm <= 0.0) {
+        if (targetErrors.isNotEmpty()) {
             return RideOfferEconomicsResult(
                 decision = RideOfferDecision.INVALID_INPUT,
                 reason = RideOfferDecisionReason.INVALID_REQUIRED_INPUT,
-                validationErrors = listOf("total distance must be finite and > 0"),
+                validationErrors = targetErrors,
             )
         }
 
-        val platformFee = fare * feePercent / 100.0
-        val fuelCost = totalKm * consumption / 100.0 * fuelPrice
-        val maintenanceCost = totalKm * maintenancePerKm
-        val driverPayout = fare - platformFee
-        val totalCost = platformFee + fuelCost + maintenanceCost + otherCosts
-        val net = fare - totalCost
-        val netPerHour = net / (minutes / 60.0)
-        val netPerKm = net / totalKm
-
-        if (listOf(platformFee, driverPayout, fuelCost, maintenanceCost, otherCosts, totalCost, net, netPerHour, netPerKm)
-                .any { !it.isFinite() }
-        ) {
-            return RideOfferEconomicsResult(
-                decision = RideOfferDecision.INVALID_INPUT,
-                reason = RideOfferDecisionReason.INVALID_REQUIRED_INPUT,
-                validationErrors = listOf("calculated values exceeded the supported numeric range"),
-            )
-        }
-
+        // Unified status is READY after the missing/invalid gates above.
+        val net = requireNotNull(economics.netEgp)
+        val netPerHour = requireNotNull(economics.netPerHourEgp)
+        val netPerKm = requireNotNull(economics.netPerKmEgp)
+        val minimumPerHour = requireNotNull(input.minimumNetPerHourEgp)
+        val minimumPerKm = requireNotNull(input.minimumNetPerKmEgp)
         val decision = when {
             net <= 0.0 -> RideOfferDecision.SKIP
             netPerHour >= minimumPerHour && netPerKm >= minimumPerKm -> RideOfferDecision.ACCEPT
@@ -184,17 +136,17 @@ object RideOfferEconomicsEngine {
         return RideOfferEconomicsResult(
             decision = decision,
             reason = reason,
-            grossFareEgp = if (fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE) fare else null,
-            driverPayoutBeforeCostsEgp = driverPayout,
-            platformFeeEgp = platformFee,
-            fuelCostEgp = fuelCost,
-            maintenanceCostEgp = maintenanceCost,
-            otherCostsEgp = otherCosts,
-            totalCostEgp = totalCost,
-            netEarningsEgp = net,
-            totalDistanceKm = totalKm,
-            netPerHourEgp = netPerHour,
-            netPerKmEgp = netPerKm,
+            grossFareEgp = economics.grossFareEgp,
+            driverPayoutBeforeCostsEgp = economics.driverPayoutEgp,
+            platformFeeEgp = economics.platformFeeEgp,
+            fuelCostEgp = economics.fuelCostEgp,
+            maintenanceCostEgp = economics.maintenanceCostEgp,
+            otherCostsEgp = economics.otherCostsEgp,
+            totalCostEgp = economics.totalDeductionEgp,
+            netEarningsEgp = economics.netEgp,
+            totalDistanceKm = economics.totalDistanceKm,
+            netPerHourEgp = economics.netPerHourEgp,
+            netPerKmEgp = economics.netPerKmEgp,
         )
     }
 }
