@@ -181,7 +181,7 @@ class LocationAccumulator(
                 lastFixEpochMillis = point.timestampEpochMillis,
                 zoneCellId = cell,
                 zoneEnteredAtEpochMillis = enteredAt,
-                updatedAtEpochMillis = point.timestampEpochMillis
+                updatedAtEpochMillis = maxOf(snapshot.updatedAtEpochMillis, point.timestampEpochMillis)
             )
             return LocationFixResult(LocationFixDisposition.ACCEPTED_FIRST_FIX, snapshot)
         }
@@ -224,7 +224,7 @@ class LocationAccumulator(
             lastFixEpochMillis = point.timestampEpochMillis,
             zoneCellId = cell,
             zoneEnteredAtEpochMillis = enteredAt,
-            updatedAtEpochMillis = point.timestampEpochMillis
+            updatedAtEpochMillis = maxOf(snapshot.updatedAtEpochMillis, point.timestampEpochMillis)
         )
         return LocationFixResult(
             if (shouldAddDistance) LocationFixDisposition.ACCEPTED_WITH_DISTANCE
