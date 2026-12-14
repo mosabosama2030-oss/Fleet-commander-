@@ -2,6 +2,11 @@ package com.mosaabai.fleetcommander.economics
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import com.mosaabai.fleetcommander.shift.ShiftDecisionEngine
+import com.mosaabai.fleetcommander.shift.ShiftDecisionInput
+import com.mosaabai.fleetcommander.shift.ShiftFareBasis
+import com.mosaabai.fleetcommander.shift.ShiftInputSource
+import com.mosaabai.fleetcommander.shift.SourcedValue
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -45,6 +50,50 @@ class UnifiedRideEconomicsEngineTest {
         assertEquals(17.0, result.totalDistanceKm!!, 0.0001)
         assertEquals(98.8, result.netEgp!!, 0.0001)
         assertEquals(148.2, result.netPerHourEgp!!, 0.0001)
+    }
+
+    @Test
+    fun shiftAndOfferAdaptersProduceTheSameNetAndFullDistance() {
+        fun sourced(value: Double) = SourcedValue(value, ShiftInputSource.MANUAL_ENTRY)
+        val shift = ShiftDecisionEngine().assess(
+            ShiftDecisionInput(
+                fareEgp = sourced(200.0),
+                fareBasis = SourcedValue(ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE, ShiftInputSource.MANUAL_ENTRY),
+                commissionPercent = sourced(20.0),
+                pickupDistanceKm = sourced(2.0),
+                tripDistanceKm = sourced(10.0),
+                emptyReturnDistanceKm = sourced(5.0),
+                totalDurationMinutes = sourced(40.0),
+                fuelConsumptionLitersPer100Km = sourced(8.0),
+                fuelPriceEgpPerLiter = sourced(20.0),
+                maintenanceCostEgpPerKm = sourced(2.0),
+                otherCostEgp = sourced(0.0),
+                minimumNetPerHourEgp = sourced(0.0),
+                minimumNetPerKmEgp = sourced(0.0),
+            )
+        )
+        val offer = RideOfferEconomicsEngine.evaluate(
+            RideOfferEconomicsInput(
+                fareEgp = 200.0,
+                fareBasis = RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE,
+                pickupDistanceKm = 2.0,
+                tripDistanceKm = 10.0,
+                emptyReturnDistanceKm = 5.0,
+                estimatedMinutes = 40.0,
+                fuelConsumptionLitersPer100Km = 8.0,
+                fuelPriceEgpPerLiter = 20.0,
+                platformFeePercent = 20.0,
+                maintenanceCostEgpPerKm = 2.0,
+                otherCostsEgp = 0.0,
+                minimumNetPerHourEgp = 0.0,
+                minimumNetPerKmEgp = 0.0,
+            )
+        )
+
+        assertEquals(98.8, shift.netEgp!!, 0.0001)
+        assertEquals(shift.netEgp!!, offer.netEarningsEgp!!, 0.0001)
+        assertEquals(17.0, shift.totalDistanceKm!!, 0.0001)
+        assertEquals(shift.totalDistanceKm!!, offer.totalDistanceKm!!, 0.0001)
     }
 
     @Test
