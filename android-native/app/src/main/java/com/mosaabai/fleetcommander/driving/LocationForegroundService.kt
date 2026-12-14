@@ -189,7 +189,7 @@ class LocationForegroundService : Service() {
 
     override fun onDestroy() {
         DrivingTelemetryEventBus.registerPhaseChangeListener(null)
-        stopTracking()
+        stopTracking(persist = !suppressFinalPersistence)
         super.onDestroy()
     }
 
