@@ -122,6 +122,11 @@ class LocationForegroundService : Service() {
             stopForeground(true)
             stopSelf(startId)
             return START_NOT_STICKY
+        } catch (_: Exception) {
+            stopTracking()
+            stopForeground(true)
+            stopSelf(startId)
+            return START_NOT_STICKY
         }
         return START_NOT_STICKY
     }
