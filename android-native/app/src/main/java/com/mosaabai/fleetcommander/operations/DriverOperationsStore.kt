@@ -56,6 +56,11 @@ class DriverOperationsStore(context: Context) {
     }
 
     @Synchronized
+    fun appendZoneOperatingSample(sample: ZoneOperatingSample) {
+        write(DriverOperationsRules.appendZoneOperatingSample(load(), sample))
+    }
+
+    @Synchronized
     fun clear() {
         atomicFile.delete()
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
@@ -141,6 +146,15 @@ class DriverOperationsStore(context: Context) {
                         data.writeUTF(field)
                         data.writeUTF(source.name)
                     }
+                }
+                data.writeInt(state.zoneOperatingSamples.size)
+                state.zoneOperatingSamples.forEach { sample ->
+                    data.writeUTF(sample.id)
+                    data.writeUTF(sample.zoneId)
+                    data.writeLong(sample.recordedAtEpochMillis)
+                    data.writeDouble(sample.actualNetEgp)
+                    data.writeDouble(sample.operatingMinutes)
+                    data.writeDouble(sample.operatingKilometers)
                 }
             }
             bytes.toByteArray()
@@ -234,8 +248,28 @@ class DriverOperationsStore(context: Context) {
                     }
                 }
             } else emptyList()
+            val zoneSamples = if (dataVersion >= 4) {
+                val zoneSampleCount = data.readInt()
+                if (zoneSampleCount !in 0..DriverOperationsRules.MAX_ZONE_OPERATING_SAMPLES) {
+                    throw IOException("Zone operating sample count is invalid")
+                }
+                buildList(zoneSampleCount) {
+                    repeat(zoneSampleCount) {
+                        add(
+                            ZoneOperatingSample(
+                                id = data.readUTF(),
+                                zoneId = data.readUTF(),
+                                recordedAtEpochMillis = data.readLong(),
+                                actualNetEgp = data.readDouble(),
+                                operatingMinutes = data.readDouble(),
+                                operatingKilometers = data.readDouble(),
+                            ),
+                        )
+                    }
+                }
+            } else emptyList()
             if (data.available() != 0) throw IOException("Driver operations data contains trailing bytes")
-            DriverOperationsState(profile, records, snapshots)
+            DriverOperationsState(profile, records, snapshots, zoneSamples)
         }
 
     private fun encrypt(plain: ByteArray): ByteArray {
@@ -343,7 +377,7 @@ class DriverOperationsStore(context: Context) {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "fleet_commander_driver_ops_aes_v1"
         private const val LEGACY_FORMAT_VERSION = 1
-        private const val FORMAT_VERSION = 3
+        private const val FORMAT_VERSION = 4
         private val MAGIC_BYTES = byteArrayOf(0x46, 0x43, 0x4F, 0x50) // FCOP
         private const val MAGIC = 0x46434F50 // FCOP
         private const val HEADER_BYTES = 5
