@@ -360,9 +360,16 @@ fun LiveDrivingPanel(
 
             if (expanded) {
                 val moving = telemetry.speedKmh?.let { it >= 5.0 } == true
-                if (moving) {
+                val speedUnknownWithGps = telemetry.speedKmh == null &&
+                    telemetry.lastFixEpochMillis != null
+                val interactionLocked = moving || speedUnknownWithGps
+                if (interactionLocked) {
                     Text(
-                        "أثناء الحركة: الشاشة للعرض فقط. التوصيات صوتية؛ لا تستخدم الأزرار أو الحقول حتى تتوقف بأمان.",
+                        if (moving) {
+                            "أثناء الحركة: الشاشة للعرض فقط. التوصيات صوتية؛ لا تستخدم الأزرار أو الحقول حتى تتوقف بأمان."
+                        } else {
+                            "سرعة المركبة غير مؤكدة بعد؛ تم قفل أدوات الشاشة لحين وصول قياس GPS صالح."
+                        },
                         color = Color(0xFFFFD38A), fontSize = 11.sp
                     )
                 } else {
