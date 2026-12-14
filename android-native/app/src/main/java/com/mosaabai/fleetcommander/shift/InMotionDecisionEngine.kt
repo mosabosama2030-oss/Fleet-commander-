@@ -91,10 +91,23 @@ data class InMotionDecision(
 /** Offline, deterministic in-motion advisor. It never accepts/rejects rides automatically. */
 class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy()) {
 
+    init {
+        require(policy.maximumTelemetryAgeSeconds > 0L) { "maximumTelemetryAgeSeconds must be positive" }
+        require(policy.maximumZoneEvidenceAgeMillis > 0L) { "maximumZoneEvidenceAgeMillis must be positive" }
+        require(policy.minimumZoneSamples > 0) { "minimumZoneSamples must be positive" }
+        require(policy.minimumRepositionAdvantageEgp.isFinite() && policy.minimumRepositionAdvantageEgp >= 0.0)
+        require(policy.minimumRepositionAdvantagePercent.isFinite() && policy.minimumRepositionAdvantagePercent >= 0.0)
+    }
+
     fun evaluate(context: InMotionContext, candidate: RideOfferEconomicsInput? = null): InMotionDecision {
-        val interaction = if (context.phase != InMotionPhase.SEARCHING_EMPTY || context.speedKmh == null ||
-            context.speedKmh >= MOVING_SPEED_THRESHOLD_KMH
-        ) DriverInteractionMode.VOICE_ONLY else DriverInteractionMode.SCREEN_ALLOWED
+        val telemetryFresh = context.telemetryAgeSeconds in 0L..policy.maximumTelemetryAgeSeconds
+        val knownStationary = context.speedKmh?.let {
+            it.isFinite() && it in 0.0..<MOVING_SPEED_THRESHOLD_KMH
+        } == true
+        // A stale low-speed sample is not proof that the vehicle is stationary.
+        val interaction = if (
+            context.phase == InMotionPhase.SEARCHING_EMPTY && telemetryFresh && knownStationary
+        ) DriverInteractionMode.SCREEN_ALLOWED else DriverInteractionMode.VOICE_ONLY
         val invalid = validateContext(context)
         if (invalid.isNotEmpty()) return result(
             InMotionAction.NEEDS_DATA, context, interaction, ShiftGoalRisk.UNKNOWN,
@@ -204,26 +217,29 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         val requiredNetPerKm = gap / shift.remainingKilometers
         val pickup = candidate.pickupDistanceKm
         val trip = candidate.tripDistanceKm
+        val emptyReturn = candidate.emptyReturnDistanceKm
         val minutes = candidate.estimatedMinutes
         val missing = buildList {
             if (pickup == null) add("pickupDistanceKm")
             if (trip == null) add("tripDistanceKm")
+            if (emptyReturn == null) add("emptyReturnDistanceKm")
             if (minutes == null) add("estimatedMinutes")
         }
         if (missing.isNotEmpty()) return result(
             InMotionAction.NEEDS_DATA, c, interaction, ShiftGoalRisk.UNKNOWN,
             "بيانات الرحلة ناقصة",
-            "لا أستطيع حساب الرحلة دون مسافة الوصول ومسافة الرحلة وزمنها.",
-            "مسافة الوصول غير المدفوعة يجب أن تكون منفصلة عن مسافة الرحلة.",
+            "لا أستطيع حساب الرحلة دون مسافة الوصول والرحلة والرجوع الفارغ وزمنها.",
+            "كل مرحلة من المسافة مطلوبة؛ لا أفترض أن الرجوع بعد النزول يساوي صفرًا.",
             requiredNetPerHourEgp = requiredPace, requiredNetPerKmEgp = requiredNetPerKm, missingFields = missing
         )
-        if (requireNotNull(pickup) + requireNotNull(trip) > shift.remainingKilometers ||
+        val fullOperatingDistanceKm = requireNotNull(pickup) + requireNotNull(trip) + requireNotNull(emptyReturn)
+        if (!fullOperatingDistanceKm.isFinite() || fullOperatingDistanceKm > shift.remainingKilometers ||
             requireNotNull(minutes) > shift.remainingMinutes
         ) return result(
             InMotionAction.SKIP_UNPROFITABLE_OFFER, c, interaction, ShiftGoalRisk.AT_RISK,
             "سيب العرض — يتجاوز ميزانية الوردية",
             "هذه الرحلة تتجاوز الوقت أو الكيلومترات المتبقية في ورديتك. لا تخاطر بهدفك بقبولها.",
-            "مسافة أو مدة العرض أكبر من السعة المتبقية.", requiredNetPerHourEgp = requiredPace, requiredNetPerKmEgp = requiredNetPerKm
+            "مسافة الوصول والرحلة والرجوع الفارغ أو مدة العرض تتجاوز السعة المتبقية.", requiredNetPerHourEgp = requiredPace, requiredNetPerKmEgp = requiredNetPerKm
         )
         val vehicle = c.vehicleCosts ?: return result(
             InMotionAction.NEEDS_DATA, c, interaction, ShiftGoalRisk.UNKNOWN,
