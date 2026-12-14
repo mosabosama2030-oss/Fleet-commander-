@@ -67,6 +67,24 @@ class DrivingTelemetryStore(context: Context) {
     }
 
     @Synchronized
+    fun startShift(shiftId: String): DrivingTelemetrySnapshot {
+        require(shiftId.isNotBlank() && shiftId.length <= 128) { "Shift ID is invalid" }
+        val current = load()
+        if (current.shiftId == shiftId) return current
+        val reset = DrivingTelemetrySnapshot(
+            phase = DrivingPhase.UNKNOWN,
+            shiftId = shiftId,
+            accumulatedDistanceMeters = 0.0,
+            speedKmh = null,
+            lastFixEpochMillis = null,
+            rejectedFixCount = 0,
+            updatedAtEpochMillis = System.currentTimeMillis()
+        )
+        save(reset)
+        return reset
+    }
+
+    @Synchronized
     fun updatePhase(phase: DrivingPhase): DrivingTelemetrySnapshot {
         val updated = load().copy(phase = phase, updatedAtEpochMillis = System.currentTimeMillis())
         save(updated)
@@ -92,6 +110,8 @@ class DrivingTelemetryStore(context: Context) {
             DataOutputStream(bytes).use { data ->
                 data.writeInt(FORMAT_VERSION)
                 data.writeUTF(snapshot.phase.name)
+                data.writeBoolean(snapshot.shiftId != null)
+                snapshot.shiftId?.let(data::writeUTF)
                 data.writeDouble(snapshot.accumulatedDistanceMeters)
                 data.writeBoolean(snapshot.speedKmh != null)
                 snapshot.speedKmh?.let(data::writeDouble)
@@ -111,13 +131,14 @@ class DrivingTelemetryStore(context: Context) {
             } catch (error: IllegalArgumentException) {
                 throw IOException("Driving telemetry phase is invalid", error)
             }
+            val shiftId = if (data.readBoolean()) data.readUTF() else null
             val distance = data.readDouble()
             val speed = if (data.readBoolean()) data.readDouble() else null
             val lastFix = if (data.readBoolean()) data.readLong() else null
             val rejected = data.readInt()
             val updated = data.readLong()
             if (data.available() != 0) throw IOException("Driving telemetry has trailing bytes")
-            val snapshot = DrivingTelemetrySnapshot(phase, distance, speed, lastFix, rejected, updated)
+            val snapshot = DrivingTelemetrySnapshot(phase, shiftId, distance, speed, lastFix, rejected, updated)
             try {
                 validate(snapshot)
             } catch (error: IllegalArgumentException) {
@@ -206,7 +227,7 @@ class DrivingTelemetryStore(context: Context) {
         private const val NONCE_BYTES = 12
         private const val TAG_BITS = 128
         private const val MAX_FILE_BYTES = 4 * 1024
-        private const val FORMAT_VERSION = 1
+        private const val FORMAT_VERSION = 2
         private val HEADER = byteArrayOf(0x46, 0x43, 0x44, 0x54, 0x01) // FCDT v1
     }
 }
