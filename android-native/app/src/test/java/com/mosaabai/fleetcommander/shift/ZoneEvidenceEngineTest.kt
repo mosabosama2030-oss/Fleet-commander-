@@ -102,6 +102,19 @@ class ZoneEvidenceEngineTest {
     }
 
     @Test
+    fun duplicateSampleIdentifiersCannotInflateZoneEvidence() {
+        val repeated = sample("Duplicate zone", 100.0)
+        val samples = listOf(repeated, repeated) +
+            (1..3).map { sample("Duplicate zone", 100.0) }
+
+        val result = engine.assess(samples, "Duplicate zone", now, 60.0, 30.0)
+
+        assertNull(result.currentZone)
+        assertEquals(4, result.currentSampleCount)
+        assertEquals(1, result.excludedSampleCount)
+    }
+
+    @Test
     fun malformedAndOldRecordsDoNotCountTowardMinimumEvidence() {
         val samples = buildList {
             repeat(4) { add(sample("A", 90.0)) }
