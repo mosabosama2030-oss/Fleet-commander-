@@ -3,8 +3,6 @@ package com.mosaabai.fleetcommander.shift
 import com.mosaabai.fleetcommander.economics.RideOfferEconomicsInput
 import com.mosaabai.fleetcommander.economics.RideOfferFareBasis
 import org.junit.Assert.assertEquals
-import com.mosaabai.fleetcommander.economics.RideOfferEconomicsInput
-import com.mosaabai.fleetcommander.economics.RideOfferFareBasis
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
