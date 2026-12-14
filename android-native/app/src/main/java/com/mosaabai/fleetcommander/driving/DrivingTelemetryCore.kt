@@ -133,7 +133,7 @@ class LocationAccumulator(
 
     private fun reject(disposition: LocationFixDisposition): LocationFixResult {
         snapshot = snapshot.copy(
-            rejectedFixCount = (snapshot.rejectedFixCount + 1).coerceAtMost(Int.MAX_VALUE),
+            rejectedFixCount = if (snapshot.rejectedFixCount < Int.MAX_VALUE) snapshot.rejectedFixCount + 1 else Int.MAX_VALUE,
             updatedAtEpochMillis = System.currentTimeMillis()
         )
         return LocationFixResult(disposition, snapshot)
