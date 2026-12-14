@@ -72,11 +72,13 @@ class LocationAccumulator(
 
     private var previousPoint: LocationPoint? = null
 
+    @Synchronized
     fun setPhase(phase: DrivingPhase): DrivingTelemetrySnapshot {
         snapshot = snapshot.copy(phase = phase, updatedAtEpochMillis = System.currentTimeMillis())
         return snapshot
     }
 
+    @Synchronized
     fun accept(point: LocationPoint): LocationFixResult {
         if (!point.latitude.isFinite() || point.latitude !in -90.0..90.0 ||
             !point.longitude.isFinite() || point.longitude !in -180.0..180.0 ||
@@ -114,9 +116,7 @@ class LocationAccumulator(
         // Advance the anchor even on small movement so normal GPS jitter does not accumulate.
         previousPoint = point
         val shouldAddDistance = distance >= minimumMovementMeters
-        val speedFromFix = point.speedMetersPerSecond?.times(3.6)
-        val fallbackSpeed = distance / elapsedSeconds * 3.6
-        val acceptedSpeed = (speedFromFix ?: fallbackSpeed).takeIf { it.isFinite() && it in 0.0..250.0 }
+        val acceptedSpeed = point.speedMetersPerSecond?.times(3.6)?.takeIf { it.isFinite() && it in 0.0..250.0 }
 
         snapshot = snapshot.copy(
             accumulatedDistanceMeters = snapshot.accumulatedDistanceMeters + if (shouldAddDistance) distance else 0.0,
