@@ -164,7 +164,7 @@ fun LiveDrivingPanel(
             it.status == RideLogStatus.COMPLETED && it.recordedAtEpochMillis >= start
         }
         when {
-            completed.isEmpty() -> 0.0
+            completed.isEmpty() -> null
             completed.all { it.actualNetEgpOrNull() != null } ->
                 completed.sumOf { it.actualNetEgpOrNull() ?: 0.0 }.takeIf { it.isFinite() }
             else -> null
@@ -351,7 +351,7 @@ fun LiveDrivingPanel(
                 }
 
                 Text(
-                    "الصافي الفعلي من الرحلات المكتملة المسجلة منذ بداية الشيفت: " +
+                    "الصافي الفعلي من الرحلات المكتملة والمسجلة منذ بداية الشيفت: " +
                         (actualNetEgp?.let { String.format(Locale.US, "%.2f ج.م", it) } ?: "غير مكتمل — أكمل بيانات الرحلات"),
                     color = if (actualNetEgp == null) Color(0xFFFFD38A) else DrivingPanelAccent,
                     fontSize = 10.sp
@@ -382,7 +382,7 @@ fun LiveDrivingPanel(
                     }
                 } else {
                     Text(
-                        "أكمل بيانات الهدف والوقت والكيلومترات، وسجل رحلات الشيفت، حتى يصدر محرك القرار تقديرًا دون افتراض قيم ناقصة.",
+                        "أكمل بيانات الهدف والوقت والكيلومترات، وسجل صافي الرحلات المكتملة. لا أفترض أن عدم وجود سجل يعني أن دخلك صفر.",
                         color = Color(0xFFFFD38A), fontSize = 10.sp
                     )
                 }
