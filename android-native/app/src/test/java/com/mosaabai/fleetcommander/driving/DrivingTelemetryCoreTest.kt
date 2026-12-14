@@ -93,6 +93,23 @@ class DrivingTelemetryCoreTest {
     }
 
     @Test
+    fun updatedShiftBudgetSurvivesSubsequentGpsFixes() {
+        val accumulator = LocationAccumulator()
+        val budget = DrivingShiftBudget(
+            targetNetEgp = 1_000.0,
+            plannedMinutes = 360.0,
+            maximumShiftKilometers = 180.0,
+            distanceBeforeTrackingKm = 5.0,
+            actualNetOverrideEgp = 250.0
+        )
+        accumulator.setShiftBudget(budget)
+        accumulator.accept(point(30.0, 31.0, 1_000L))
+        val result = accumulator.accept(point(30.0, 31.00104, 6_000L))
+
+        assertEquals(budget, result.snapshot.shiftBudget)
+    }
+
+    @Test
     fun passengerPhaseIsExplicitAndAlwaysContinuesCurrentRide() {
         val telemetry = DrivingTelemetrySnapshot(
             phase = DrivingPhase.PASSENGER_ONBOARD,
