@@ -270,8 +270,8 @@ fun LiveDrivingPanel(
     val decision: InMotionDecision? = remember(
         inputsReady, telemetry, targetNet, actualNetEgp, remainingMinutes,
         remainingKilometers, vehicleCosts, pickupKmText, pickupMinutesText,
-        zoneEvidence, routeTargetZoneIdText, alternativeTravelKmText,
-        alternativeTravelMinutesText, nowEpochMillis
+        zoneEvidence, routeOriginZoneIdText, routeTargetZoneIdText,
+        alternativeTravelKmText, alternativeTravelMinutesText, nowEpochMillis
     ) {
         if (!inputsReady) null else LiveDrivingDecisionAdapter().evaluate(
             telemetry = telemetry,
@@ -530,12 +530,12 @@ fun LiveDrivingPanel(
                 Text("مقارنة المناطق", color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 TextEntryField("اسم منطقتك الحالية", currentZoneIdText) { currentZoneIdText = it }
                 Text(
-                    "العينات المؤهلة: \${zoneEvidence.eligibleZoneCount} مناطق · الحالية \${zoneEvidence.currentSampleCount}/5 · البديلة \${zoneEvidence.bestAlternativeSampleCount}/5",
+                    "العينات المؤهلة: ${zoneEvidence.eligibleZoneCount} مناطق · الحالية ${zoneEvidence.currentSampleCount}/5 · البديلة ${zoneEvidence.bestAlternativeSampleCount}/5",
                     color = DrivingPanelMuted, fontSize = 10.sp
                 )
                 if (alternativeZone != null) {
                     Text(
-                        "أفضل بديل حسب سعة الوقت والمسافة: \${alternativeZone.zoneId} · \${String.format(Locale.US, "%.0f", alternativeZone.realizedNetPerHourEgp)} ج/ساعة · \${String.format(Locale.US, "%.1f", alternativeZone.realizedNetPerKmEgp)} ج/كم",
+                        "أفضل بديل حسب سعة الوقت والمسافة: ${alternativeZone.zoneId} · ${String.format(Locale.US, "%.0f", alternativeZone.realizedNetPerHourEgp)} ج/ساعة · ${String.format(Locale.US, "%.1f", alternativeZone.realizedNetPerKmEgp)} ج/كم",
                         color = DrivingPanelAccent, fontSize = 10.sp
                     )
                     TextEntryField("اسم نقطة انطلاق المسار (يجب أن يطابق منطقتك الحالية)", routeOriginZoneIdText) { routeOriginZoneIdText = it }
