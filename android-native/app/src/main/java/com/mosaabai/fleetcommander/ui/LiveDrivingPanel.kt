@@ -467,10 +467,8 @@ fun LiveDrivingPanel(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                        NumberField("مسافة الانتقال للبديل (كم)", alternativeTravelKmText) { alternativeTravelKmText = it }
-                        NumberField("زمن الانتقال (دقيقة)", alternativeTravelMinutesText) { alternativeTravelMinutesText = it }
-                    }
+                    NumberField("مسافة الانتقال للبديل (كم)", alternativeTravelKmText) { alternativeTravelKmText = it }
+                    NumberField("زمن الانتقال (دقيقة)", alternativeTravelMinutesText) { alternativeTravelMinutesText = it }
                     zoneReport.zones.take(4).forEach { zone ->
                         Text(
                             "${zone.zoneId} · ${zone.completedSampleCount} عينة · ${String.format(Locale.US, "%.0f", zone.medianNetPerHourEgp)} ج.م/س · ${String.format(Locale.US, "%.1f", zone.medianNetPerKmEgp)} ج.م/كم · انتظار ${String.format(Locale.US, "%.0f", zone.medianWaitBeforeRideMinutes)} د",
