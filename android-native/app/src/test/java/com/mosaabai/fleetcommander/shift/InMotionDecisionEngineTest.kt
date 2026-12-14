@@ -229,7 +229,7 @@ class InMotionDecisionEngineTest {
             )
         )
 
-        assertEquals(InMotionAction.WAIT_IN_CURRENT_ZONE, result.action)
+        assertEquals(InMotionAction.STOP_MOVING_AND_WAIT_SAFELY, result.action)
         assertTrue(result.expectedAdvantageEgp!! < 0.0)
     }
 
@@ -258,8 +258,8 @@ class InMotionDecisionEngineTest {
                 travelKm = 3.0, travelMinutes = 10.0)
         )
 
-        assertEquals(InMotionAction.WAIT_IN_CURRENT_ZONE, insufficient.action)
-        assertEquals(InMotionAction.WAIT_IN_CURRENT_ZONE, stale.action)
+        assertEquals(InMotionAction.STOP_MOVING_AND_WAIT_SAFELY, insufficient.action)
+        assertEquals(InMotionAction.STOP_MOVING_AND_WAIT_SAFELY, stale.action)
     }
 
     @Test
