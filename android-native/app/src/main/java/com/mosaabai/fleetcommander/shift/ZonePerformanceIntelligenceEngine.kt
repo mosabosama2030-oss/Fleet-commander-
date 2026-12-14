@@ -1,6 +1,8 @@
 package com.mosaabai.fleetcommander.shift
 
 import com.mosaabai.fleetcommander.operations.DriverOperationsRules
+import com.mosaabai.fleetcommander.operations.RideDecisionSnapshot
+import com.mosaabai.fleetcommander.operations.RideDecisionSnapshotRules
 import com.mosaabai.fleetcommander.operations.RideHistoryRecord
 import com.mosaabai.fleetcommander.operations.RideLogStatus
 
@@ -53,8 +55,15 @@ object ZonePerformanceIntelligenceEngine {
         val observedAtEpochMillis: Long,
     )
 
-    fun analyze(records: List<RideHistoryRecord>): ZonePerformanceReport {
+    fun analyze(
+        records: List<RideHistoryRecord>,
+        decisionSnapshots: List<RideDecisionSnapshot> = emptyList(),
+    ): ZonePerformanceReport {
         records.forEach(DriverOperationsRules::validateRecord)
+        decisionSnapshots.forEach(RideDecisionSnapshotRules::validate)
+        val snapshotsByOfferId = decisionSnapshots.groupBy { it.offerId }
+            .filterValues { it.size == 1 }
+            .mapValues { it.value.single() }
         val completed = records.filter { it.status == RideLogStatus.COMPLETED }
         val tagged = completed.filter { it.zoneId != null && it.waitBeforeRideMinutes != null }
         val samples = tagged.mapNotNull { record ->
@@ -69,13 +78,19 @@ object ZonePerformanceIntelligenceEngine {
             val netPerHour = net / (totalMinutes / 60.0)
             val netPerKm = net / distance
             if (!netPerHour.isFinite() || !netPerKm.isFinite()) return@mapNotNull null
+            val sourceSnapshot = record.sourceOfferId
+                ?.let(snapshotsByOfferId::get)
+                ?.takeIf { it.zoneId == record.zoneId }
             Sample(
                 zoneId = requireNotNull(record.zoneId),
                 netEgp = net,
                 netPerHourEgp = netPerHour,
                 netPerKmEgp = netPerKm,
                 waitMinutes = wait,
-                observedAtEpochMillis = record.recordedAtEpochMillis,
+                // The offer-time timestamp is the actual place observation; journal entry
+                // may happen after the ride finishes or may be delayed by the driver.
+                observedAtEpochMillis = sourceSnapshot?.capturedAtEpochMillis
+                    ?: record.recordedAtEpochMillis,
             )
         }
 
