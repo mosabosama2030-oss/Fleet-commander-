@@ -84,6 +84,7 @@ fun LiveDrivingPanel(
     var storeStatus by remember { mutableStateOf("جارٍ تحميل بيانات السيارة والوردية…") }
     var expanded by remember { mutableStateOf(true) }
     var targetNetText by remember { mutableStateOf("") }
+    var actualNetText by remember { mutableStateOf("") }
     var plannedMinutesText by remember { mutableStateOf("") }
     var shiftKilometersText by remember { mutableStateOf("") }
     var beforeTrackingKmText by remember { mutableStateOf("") }
@@ -133,6 +134,7 @@ fun LiveDrivingPanel(
     LaunchedEffect(telemetry.shiftId) {
         val budget = telemetry.shiftBudget
         targetNetText = budget.targetNetEgp?.let { it.toString() }.orEmpty()
+        actualNetText = budget.actualNetOverrideEgp?.let { it.toString() }.orEmpty()
         plannedMinutesText = budget.plannedMinutes?.let { it.toString() }.orEmpty()
         shiftKilometersText = budget.maximumShiftKilometers?.let { it.toString() }.orEmpty()
         beforeTrackingKmText = budget.distanceBeforeTrackingKm?.let { it.toString() }.orEmpty()
@@ -173,7 +175,7 @@ fun LiveDrivingPanel(
         }
     }
 
-    val actualNetEgp: Double? = remember(operations, activeShiftSession?.startedAtEpochMillis) {
+    val recordedActualNetEgp: Double? = remember(operations, activeShiftSession?.startedAtEpochMillis) {
         val start = activeShiftSession?.startedAtEpochMillis ?: return@remember null
         val completed = operations.rideHistory.filter {
             it.status == RideLogStatus.COMPLETED && it.recordedAtEpochMillis >= start
@@ -185,6 +187,9 @@ fun LiveDrivingPanel(
             else -> null
         }
     }
+
+    val manualActualNetEgp = actualNetText.toDoubleOrNull()?.takeIf { it.isFinite() }
+    val actualNetEgp = manualActualNetEgp ?: recordedActualNetEgp
 
     val targetNet = targetNetText.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
     val plannedMinutes = plannedMinutesText.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
@@ -281,6 +286,7 @@ fun LiveDrivingPanel(
         val timeValue = timeValueText.toDoubleOrNull()
         val budget = DrivingShiftBudget(
             targetNetEgp = target,
+            actualNetOverrideEgp = actualNetText.toDoubleOrNull(),
             plannedMinutes = planned,
             maximumShiftKilometers = maximumKm,
             distanceBeforeTrackingKm = beforeKm,
@@ -397,6 +403,7 @@ fun LiveDrivingPanel(
 
                 Text("ميزانية الشيفت — تُحفظ لكل وردية", color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 NumberField("هدف صافي الدخل بالجنيه", targetNetText) { targetNetText = it }
+                NumberField("صافي دخل الوردية حتى الآن (قيمة مؤكدة يدويًا)", actualNetText) { actualNetText = it }
                 NumberField("مدة الشيفت المخططة بالدقائق", plannedMinutesText) { plannedMinutesText = it }
                 NumberField("حد كيلومترات الشيفت بالكامل", shiftKilometersText) { shiftKilometersText = it }
                 NumberField("المسافة قبل تشغيل GPS بالكيلومتر (اكتب 0 عند البدء من الصفر)", beforeTrackingKmText) { beforeTrackingKmText = it }
