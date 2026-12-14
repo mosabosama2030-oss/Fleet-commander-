@@ -9,7 +9,7 @@ import com.mosaabai.fleetcommander.shift.ShiftRecommendation
  * Immutable, local-only record of the exact decision inputs and result shown for one offer.
  *
  * This is a domain contract for the next persistence layer. It intentionally contains
- * structured facts only: never notification text, addresses, coordinates, or LLM output.
+ * structured facts only: never notification text, addresses, raw coordinates, or LLM output.
  */
 data class RideDecisionSnapshot(
     val offerId: String,
