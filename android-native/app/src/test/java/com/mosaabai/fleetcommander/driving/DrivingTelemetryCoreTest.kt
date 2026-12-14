@@ -120,6 +120,86 @@ class DrivingTelemetryCoreTest {
         assertEquals(DrivingPhase.UNKNOWN.name, decision.phase.name)
     }
 
+    @Test
+    fun shiftBudgetAcceptsExplicitZeroActualNetAndOptionalValues() {
+        val budget = DrivingShiftBudget(
+            targetNetEgp = 1_000.0,
+            plannedMinutes = 360.0,
+            maximumShiftKilometers = 180.0,
+            distanceBeforeTrackingKm = 0.0,
+            actualNetOverrideEgp = 0.0
+        )
+
+        assertTrue(budget.isValid())
+    }
+
+    @Test
+    fun shiftBudgetRejectsNegativeOrNonFiniteValues() {
+        assertFalse(
+            DrivingShiftBudget(
+                targetNetEgp = 1_000.0,
+                plannedMinutes = 360.0,
+                maximumShiftKilometers = 180.0,
+                distanceBeforeTrackingKm = 0.0,
+                actualNetOverrideEgp = -1.0
+            ).isValid()
+        )
+        assertFalse(
+            DrivingShiftBudget(
+                targetNetEgp = Double.NaN,
+                plannedMinutes = 360.0,
+                maximumShiftKilometers = 180.0,
+                distanceBeforeTrackingKm = 0.0
+            ).isValid()
+        )
+        assertFalse(
+            DrivingShiftBudget(
+                targetNetEgp = 1_000.0,
+                plannedMinutes = 0.0,
+                maximumShiftKilometers = 180.0,
+                distanceBeforeTrackingKm = 0.0
+            ).isValid()
+        )
+        assertFalse(
+            DrivingShiftBudget(
+                targetNetEgp = 1_000.0,
+                plannedMinutes = 360.0,
+                maximumShiftKilometers = -2.0,
+                distanceBeforeTrackingKm = 0.0
+            ).isValid()
+        )
+    }
+
+    @Test
+    fun shiftBudgetRejectsNegativeDistanceAndInvalidOptionalTimeOrPickupValues() {
+        assertFalse(
+            DrivingShiftBudget(
+                targetNetEgp = 1_000.0,
+                plannedMinutes = 360.0,
+                maximumShiftKilometers = 180.0,
+                distanceBeforeTrackingKm = -0.1
+            ).isValid()
+        )
+        assertFalse(
+            DrivingShiftBudget(
+                targetNetEgp = 1_000.0,
+                plannedMinutes = 360.0,
+                maximumShiftKilometers = 180.0,
+                distanceBeforeTrackingKm = 0.0,
+                timeValueEgpPerHour = 0.0
+            ).isValid()
+        )
+        assertFalse(
+            DrivingShiftBudget(
+                targetNetEgp = 1_000.0,
+                plannedMinutes = 360.0,
+                maximumShiftKilometers = 180.0,
+                distanceBeforeTrackingKm = 0.0,
+                pickupRemainingKm = -1.0
+            ).isValid()
+        )
+    }
+
     private fun point(
         latitude: Double,
         longitude: Double,
