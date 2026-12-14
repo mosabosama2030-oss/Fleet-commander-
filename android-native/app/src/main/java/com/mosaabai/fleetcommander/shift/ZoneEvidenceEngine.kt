@@ -43,12 +43,14 @@ class ZoneEvidenceEngine(
         }
 
         var excluded = 0
+        val seenSampleIds = HashSet<String>(samples.size)
         val usable = samples.filter { sample ->
             val valid = runCatching { ZoneOperatingSampleRules.validate(sample) }.isSuccess
+            val unique = valid && seenSampleIds.add(sample.id)
             val recent = sample.recordedAtEpochMillis in
                 (nowEpochMillis - lookbackMillis).coerceAtLeast(0L)..nowEpochMillis
-            if (!valid || !recent) excluded++
-            valid && recent
+            if (!valid || !unique || !recent) excluded++
+            valid && unique && recent
         }
 
         val estimates = usable
