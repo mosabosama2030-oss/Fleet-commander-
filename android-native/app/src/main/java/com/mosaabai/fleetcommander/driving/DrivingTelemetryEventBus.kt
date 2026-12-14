@@ -20,6 +20,7 @@ object DrivingTelemetryEventBus {
 
     @Volatile private var phaseChangeListener: ((DrivingPhase) -> Unit)? = null
     @Volatile private var shiftBudgetChangeListener: ((DrivingShiftBudget) -> Unit)? = null
+    @Volatile private var zoneResolutionChangeListener: ((Int) -> Unit)? = null
 
     fun registerPhaseChangeListener(listener: ((DrivingPhase) -> Unit)?) {
         phaseChangeListener = listener
@@ -29,12 +30,19 @@ object DrivingTelemetryEventBus {
         shiftBudgetChangeListener = listener
     }
 
+    fun registerZoneResolutionChangeListener(listener: ((Int) -> Unit)?) {
+        zoneResolutionChangeListener = listener
+    }
+
     fun publish(snapshot: DrivingTelemetrySnapshot) {
         val previous = mutableSnapshots.value
         mutableSnapshots.value = snapshot
         if (snapshot.phase != previous.phase) phaseChangeListener?.invoke(snapshot.phase)
         if (snapshot.shiftBudget != previous.shiftBudget) {
             shiftBudgetChangeListener?.invoke(snapshot.shiftBudget)
+        }
+        if (snapshot.zoneResolution != previous.zoneResolution) {
+            zoneResolutionChangeListener?.invoke(snapshot.zoneResolution)
         }
     }
 
