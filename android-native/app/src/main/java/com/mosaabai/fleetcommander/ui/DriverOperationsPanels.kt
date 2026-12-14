@@ -254,6 +254,8 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                             sourceOfferId = snapshot.offerId
                             snapshot.estimatedNetEgp?.let { estimatedNet = it.money() }
                             snapshot.fareEgp?.let { estimatedFare = it.money() }
+                            snapshot.zoneId?.let { zoneIdText = it }
+                            snapshot.waitBeforeRideMinutes?.let { waitBeforeRideText = it.money() }
                             snapshotPickerExpanded = false
                         },
                     )
