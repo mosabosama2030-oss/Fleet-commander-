@@ -103,6 +103,16 @@ class LocationAccumulator(
     }
 
     @Synchronized
+    fun setShiftBudget(budget: DrivingShiftBudget): DrivingTelemetrySnapshot {
+        require(budget.isValid()) { "Shift budget contains invalid values" }
+        snapshot = snapshot.copy(
+            shiftBudget = budget,
+            updatedAtEpochMillis = System.currentTimeMillis()
+        )
+        return snapshot
+    }
+
+    @Synchronized
     fun accept(point: LocationPoint): LocationFixResult {
         if (!point.latitude.isFinite() || point.latitude !in -90.0..90.0 ||
             !point.longitude.isFinite() || point.longitude !in -180.0..180.0 ||
