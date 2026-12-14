@@ -158,6 +158,8 @@ fun RideJournalPanel(store: DriverOperationsStore) {
     var actualFuel by remember { mutableStateOf("") }
     var actualMaintenance by remember { mutableStateOf("") }
     var actualOther by remember { mutableStateOf("0") }
+    var zoneIdText by remember { mutableStateOf("") }
+    var waitBeforeRideText by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("دفتر الرحلات محلي ومشفّر.") }
     var expanded by remember { mutableStateOf(false) }
     var snapshotPickerExpanded by remember { mutableStateOf(false) }
@@ -193,7 +195,7 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                 }
             }
             Text(
-                "مكتملة: ${summary.completedCount} · متروكة: ${summary.skippedCount} · صافي فعلي: ${summary.actualNetTotalEgp?.money() ?: "غير متاح"} جنيه",
+                "مكتملة: ${summary.completedCount} · متروكة: ${summary.skippedCount} · صافي فعلي: ${summary.actualNetTotalEgp?.money() ?: "غير متاح"} جنيه · موثقة بمنطقة: ${state.rideHistory.count { it.zoneId != null }}",
                 color = OperationsMuted,
                 fontSize = 9.sp,
             )
@@ -264,6 +266,15 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                 fontSize = 8.sp,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OperationsField("رمز منطقة ثابت (مثال nasr-city)", zoneIdText, Modifier.weight(1f)) { zoneIdText = it }
+                OperationsField("انتظار البحث قبل قبول الرحلة (دقيقة)", waitBeforeRideText, Modifier.weight(1f)) { waitBeforeRideText = it }
+            }
+            Text(
+                "المنطقة اختيارية للتسجيل. لا تكتب عنوانًا أو إحداثيات؛ استخدم رمزًا ثابتًا بلا مسافات. يلزم إدخال وقت الانتظار معه حتى تدخل الرحلة في تعلم المناطق.",
+                color = OperationsMuted,
+                fontSize = 8.sp,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OperationsField("المبلغ المستلم فعليًا", actualPayout, Modifier.weight(1f)) { actualPayout = it }
                 OperationsField("المسافة الكلية (كم)", actualDistance, Modifier.weight(1f)) { actualDistance = it }
             }
@@ -293,6 +304,8 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                             actualMaintenanceCostEgp = actualMaintenance.toOptionalDouble(),
                             actualOtherCostsEgp = actualOther.toOptionalDouble(),
                             sourceOfferId = sourceOfferId.trim().takeIf { it.isNotEmpty() },
+                            zoneId = zoneIdText.trim().takeIf { it.isNotEmpty() },
+                            waitBeforeRideMinutes = waitBeforeRideText.toOptionalDouble(),
                         ).also(DriverOperationsRules::validateRecord)
                     }
                     recordResult.onSuccess { record ->
@@ -304,6 +317,8 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                                     estimatedFare = ""
                                     estimatedNet = ""
                                     sourceOfferId = ""
+                                    zoneIdText = ""
+                                    waitBeforeRideText = ""
                                     actualPayout = ""
                                     actualDistance = ""
                                     actualMinutes = ""
@@ -346,6 +361,8 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                                     estimatedFare = ""
                                     estimatedNet = ""
                                     sourceOfferId = ""
+                                    zoneIdText = ""
+                                    waitBeforeRideText = ""
                                     actualPayout = ""
                                     actualDistance = ""
                                     actualMinutes = ""
