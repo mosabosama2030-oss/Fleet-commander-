@@ -159,8 +159,8 @@ fun RideOfferEconomicsPanel(operationsStore: DriverOperationsStore, profileRevis
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     EconomicsField("الرجوع الفارغ (كم)", emptyReturnKm, Modifier.weight(1f)) { emptyReturnKm = it; result = null }
                     EconomicsField("الوقت الكلي (دقيقة)", minutes, Modifier.weight(1f)) { minutes = it; result = null }
-                    EconomicsField("استهلاك السيارة (لتر/100كم)", consumption, Modifier.weight(1f)) { consumption = it; result = null }
                 }
+                EconomicsField("استهلاك السيارة (لتر/100كم)", consumption) { consumption = it; result = null }
                 EconomicsField("سعر اللتر (جنيه)", fuelPrice) { fuelPrice = it; result = null }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     EconomicsField("صيانة/استهلاك لكل كم", maintenancePerKm, Modifier.weight(1f)) { maintenancePerKm = it; result = null }
@@ -246,6 +246,12 @@ private fun EconomicsResultView(result: RideOfferEconomicsResult) {
                 "صافي الساعة: ${result.netPerHourEgp!!.money()} · صافي كم: ${result.netPerKmEgp!!.money()}",
                 color = EconomicsText,
                 fontSize = 10.sp,
+            )
+            Text(
+                "إجمالي مسافة التشغيل (وصول + رحلة + رجوع): ${result.totalDistanceKm!!.money()} كم",
+                color = EconomicsText,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
             )
             Text(
                 "عمولة: ${result.platformFeeEgp!!.money()} · وقود: ${result.fuelCostEgp!!.money()} · صيانة: ${result.maintenanceCostEgp!!.money()} · تكاليف أخرى: ${result.otherCostsEgp!!.money()} · إجمالي التكلفة: ${result.totalCostEgp!!.money()}",
