@@ -323,8 +323,8 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
             "توجد بيانات أداء أفضل في منطقة أخرى، لكن أحتاج مسافة وزمن الانتقال لحساب تكلفة البنزين والوقت قبل التوصية بالحركة.",
             "لا يصدر النظام قرار إعادة تموضع اعتمادًا على معدل دخل المنطقة وحده."
         )
-        if (!travelKm.isFinite() || travelKm < 0.0 ||
-            !travelMinutes.isFinite() || travelMinutes < 0.0 ||
+        if (!travelKm.isFinite() || travelKm <= 0.0 ||
+            !travelMinutes.isFinite() || travelMinutes <= 0.0 ||
             travelMinutes >= c.shift.remainingMinutes
         ) return result(
             InMotionAction.WAIT_IN_CURRENT_ZONE, c, interaction, goalRisk(c.shift, null),
