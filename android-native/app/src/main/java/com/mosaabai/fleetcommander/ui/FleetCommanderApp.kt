@@ -65,13 +65,17 @@ import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.core.VoiceState
 import com.mosaabai.fleetcommander.data.LocalConversationRepository
 import com.mosaabai.fleetcommander.data.ProviderCredentialsVault
+import com.mosaabai.fleetcommander.driving.DrivingTelemetryEventBus
 import com.mosaabai.fleetcommander.driving.LocationForegroundService
 import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.voice.OnDeviceVoiceController
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.flow.first
 import java.util.UUID
 
 private val Night = Color(0xFF07121B)
@@ -380,13 +384,26 @@ fun FleetCommanderApp() {
                             storageBusy = true
                             storageStatus = "جارٍ إيقاف تتبع الموقع وحذف البيانات المحلية ومفاتيح التشفير…"
                             scope.launch {
+                                val clearRequestId = UUID.randomUUID().toString()
+                                val clearAcknowledgement = async {
+                                    withTimeout(10_000L) {
+                                        DrivingTelemetryEventBus.clearAcknowledgements.first {
+                                            it.requestId == clearRequestId
+                                        }
+                                    }
+                                }
                                 try {
                                     val clearComponent = context.startService(
                                         Intent(context, LocationForegroundService::class.java)
                                             .setAction(LocationForegroundService.ACTION_CLEAR_AND_STOP)
+                                            .putExtra(LocationForegroundService.EXTRA_CLEAR_REQUEST_ID, clearRequestId)
                                     )
                                     if (clearComponent == null) {
-                                        throw IllegalStateException("Unable to stop and clear location tracking")
+                                        throw IllegalStateException("Unable to start location telemetry deletion")
+                                    }
+                                    val clearResult = clearAcknowledgement.await()
+                                    if (!clearResult.success) {
+                                        throw IllegalStateException("Encrypted location telemetry could not be cleared")
                                     }
                                     withContext(Dispatchers.IO) {
                                         RideOfferInboxStore(context.applicationContext).clear()
@@ -408,6 +425,7 @@ fun FleetCommanderApp() {
                                 } catch (_: Exception) {
                                     storageStatus = "تعذر إكمال حذف كل البيانات؛ قد يكون الحذف جزئيًا. راجع مساحة التطبيق والخزنة قبل المتابعة."
                                 } finally {
+                                    clearAcknowledgement.cancel()
                                     storageBusy = false
                                 }
                             }
