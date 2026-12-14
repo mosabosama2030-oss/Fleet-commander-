@@ -15,16 +15,24 @@ object H3ZoneCellAdapter {
         runCatching { H3Core.newInstance() }.getOrNull()
     }
 
-    fun cellAddress(latitude: Double, longitude: Double, resolution: Int): String? {
+    fun cellAddress(latitude: Double, longitude: Double, resolution: Int): String? =
+        cellAddress(latitude, longitude, resolution) { lat, lon, res ->
+            core?.latLngToCellAddress(lat, lon, res)
+        }
+
+    /** Pure validation seam so host-side unit tests do not load Android-only native binaries. */
+    internal fun cellAddress(
+        latitude: Double,
+        longitude: Double,
+        resolution: Int,
+        indexer: (Double, Double, Int) -> String?,
+    ): String? {
         if (!latitude.isFinite() || latitude !in -90.0..90.0 ||
             !longitude.isFinite() || longitude !in -180.0..180.0 ||
             resolution !in MIN_RESOLUTION..MAX_RESOLUTION
         ) return null
 
-        val address = runCatching {
-            core?.latLngToCellAddress(latitude, longitude, resolution)
-        }.getOrNull() ?: return null
-
+        val address = runCatching { indexer(latitude, longitude, resolution) }.getOrNull() ?: return null
         return address.takeIf { H3_CELL_ADDRESS.matches(it) }
     }
 
