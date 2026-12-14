@@ -91,6 +91,24 @@ class DrivingTelemetryStore(context: Context) {
         return updated
     }
 
+    @Synchronized
+    fun updateShiftBudget(budget: DrivingShiftBudget): DrivingTelemetrySnapshot {
+        require(budget.isValid()) { "Shift budget contains invalid values" }
+        val updated = load().copy(
+            shiftBudget = budget,
+            updatedAtEpochMillis = System.currentTimeMillis()
+        )
+        save(updated)
+        return updated
+    }
+
+    @Synchronized
+    fun clear() {
+        atomicFile.delete()
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS)
+    }
+
     private fun validate(snapshot: DrivingTelemetrySnapshot) {
         require(snapshot.shiftId == null || (snapshot.shiftId.isNotBlank() && snapshot.shiftId.length <= 128)) {
             "Shift ID is invalid"
@@ -106,6 +124,7 @@ class DrivingTelemetryStore(context: Context) {
         }
         require(snapshot.rejectedFixCount >= 0) { "Rejected fix count is invalid" }
         require(snapshot.updatedAtEpochMillis >= 0L) { "Update timestamp is invalid" }
+        require(snapshot.shiftBudget.isValid()) { "Shift budget is invalid" }
     }
 
     private fun encode(snapshot: DrivingTelemetrySnapshot): ByteArray =
@@ -122,13 +141,21 @@ class DrivingTelemetryStore(context: Context) {
                 snapshot.lastFixEpochMillis?.let(data::writeLong)
                 data.writeInt(snapshot.rejectedFixCount)
                 data.writeLong(snapshot.updatedAtEpochMillis)
+                writeNullableDouble(data, snapshot.shiftBudget.targetNetEgp)
+                writeNullableDouble(data, snapshot.shiftBudget.plannedMinutes)
+                writeNullableDouble(data, snapshot.shiftBudget.maximumShiftKilometers)
+                writeNullableDouble(data, snapshot.shiftBudget.distanceBeforeTrackingKm)
+                writeNullableDouble(data, snapshot.shiftBudget.timeValueEgpPerHour)
+                writeNullableDouble(data, snapshot.shiftBudget.pickupRemainingKm)
+                writeNullableDouble(data, snapshot.shiftBudget.pickupRemainingMinutes)
             }
             bytes.toByteArray()
         }
 
     private fun decode(plain: ByteArray): DrivingTelemetrySnapshot =
         DataInputStream(ByteArrayInputStream(plain)).use { data ->
-            if (data.readInt() != FORMAT_VERSION) throw IOException("Unsupported driving telemetry format")
+            val dataVersion = data.readInt()
+            if (dataVersion !in 2..FORMAT_VERSION) throw IOException("Unsupported driving telemetry format")
             val phase = try {
                 DrivingPhase.valueOf(data.readUTF())
             } catch (error: IllegalArgumentException) {
@@ -140,8 +167,21 @@ class DrivingTelemetryStore(context: Context) {
             val lastFix = if (data.readBoolean()) data.readLong() else null
             val rejected = data.readInt()
             val updated = data.readLong()
+            val budget = if (dataVersion >= 3) {
+                DrivingShiftBudget(
+                    targetNetEgp = readNullableDouble(data),
+                    plannedMinutes = readNullableDouble(data),
+                    maximumShiftKilometers = readNullableDouble(data),
+                    distanceBeforeTrackingKm = readNullableDouble(data),
+                    timeValueEgpPerHour = readNullableDouble(data),
+                    pickupRemainingKm = readNullableDouble(data),
+                    pickupRemainingMinutes = readNullableDouble(data)
+                )
+            } else DrivingShiftBudget()
             if (data.available() != 0) throw IOException("Driving telemetry has trailing bytes")
-            val snapshot = DrivingTelemetrySnapshot(phase, shiftId, distance, speed, lastFix, rejected, updated)
+            val snapshot = DrivingTelemetrySnapshot(
+                phase, shiftId, distance, speed, lastFix, rejected, updated, budget
+            )
             try {
                 validate(snapshot)
             } catch (error: IllegalArgumentException) {
@@ -210,6 +250,14 @@ class DrivingTelemetryStore(context: Context) {
         return generator.generateKey()
     }
 
+    private fun writeNullableDouble(data: DataOutputStream, value: Double?) {
+        data.writeBoolean(value != null)
+        value?.let(data::writeDouble)
+    }
+
+    private fun readNullableDouble(data: DataInputStream): Double? =
+        if (data.readBoolean()) data.readDouble() else null
+
     private fun readBounded(input: InputStream): ByteArray {
         val bytes = ByteArrayOutputStream()
         val buffer = ByteArray(1_024)
@@ -230,7 +278,7 @@ class DrivingTelemetryStore(context: Context) {
         private const val NONCE_BYTES = 12
         private const val TAG_BITS = 128
         private const val MAX_FILE_BYTES = 4 * 1024
-        private const val FORMAT_VERSION = 2
+        private const val FORMAT_VERSION = 3
         private val HEADER = byteArrayOf(0x46, 0x43, 0x44, 0x54, 0x01) // FCDT v1
     }
 }
