@@ -312,6 +312,14 @@ fun FleetCommanderApp() {
                         Spacer(Modifier.height(8.dp))
                         VehicleOperatingProfilePanel(driverOperationsStore) { vehicleProfileRevision++ }
                         Spacer(Modifier.height(8.dp))
+                        LiveDrivingPanel(
+                            driverOperationsStore = driverOperationsStore,
+                            vehicleProfileRevision = vehicleProfileRevision,
+                            activeShiftSession = shiftSessions.singleOrNull { it.endedAtEpochMillis == null },
+                            voiceOutputEnabled = voiceOutputEnabled,
+                            onSpeak = { voiceController.speakEgyptianArabic(it) },
+                        )
+                        Spacer(Modifier.height(8.dp))
                         RideJournalPanel(driverOperationsStore)
                         Spacer(Modifier.height(8.dp))
                         RideHistoryCalibrationPanel(driverOperationsStore)
