@@ -417,7 +417,7 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         economics: RideOfferEconomicsResult, requiredPace: Double, requiredNetPerKm: Double
     ) = result(
         action, c, interaction, risk, headline, spoken,
-        "الحساب يخص صافي العرض بعد الوقود والصيانة ورسوم المنصة، ويشمل مسافة الوصول غير المدفوعة.",
+        "الحساب يخص صافي العرض بعد العمولة والوقود والصيانة، ويشمل الوصول والرحلة والرجوع الفارغ.",
         requiredNetPerHourEgp = requiredPace, requiredNetPerKmEgp = requiredNetPerKm,
         estimatedNetEgp = economics.netEarningsEgp,
         estimatedNetPerHourEgp = economics.netPerHourEgp, estimatedNetPerKmEgp = economics.netPerKmEgp
