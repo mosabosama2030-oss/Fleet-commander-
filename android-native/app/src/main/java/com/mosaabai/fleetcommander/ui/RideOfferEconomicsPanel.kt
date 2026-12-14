@@ -78,7 +78,7 @@ fun RideOfferEconomicsPanel(operationsStore: DriverOperationsStore, profileRevis
                 ?.distanceKm?.toString().orEmpty(),
         )
     }
-    var emptyReturnKm by remember { mutableStateOf("") }
+    var emptyReturnKm by remember(latestOffer?.id) { mutableStateOf("") }
     var minutes by remember { mutableStateOf("") }
     var consumption by remember { mutableStateOf("") }
     var fuelPrice by remember { mutableStateOf("") }
