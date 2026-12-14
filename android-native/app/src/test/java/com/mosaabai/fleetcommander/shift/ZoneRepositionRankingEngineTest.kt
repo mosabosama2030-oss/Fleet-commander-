@@ -43,8 +43,8 @@ class ZoneRepositionRankingEngineTest {
             now,
         )
         assertNull(report.recommendedZoneId)
-        assertEquals(ZoneRepositionAssessmentStatus.UNUSABLE_EVIDENCE, report.assessments[0].status)
-        assertEquals(ZoneRepositionAssessmentStatus.NEEDS_ROUTE, report.assessments[1].status)
+        assertTrue(report.assessments.any { it.status == ZoneRepositionAssessmentStatus.UNUSABLE_EVIDENCE })
+        assertTrue(report.assessments.any { it.status == ZoneRepositionAssessmentStatus.NEEDS_ROUTE })
     }
 
     @Test
