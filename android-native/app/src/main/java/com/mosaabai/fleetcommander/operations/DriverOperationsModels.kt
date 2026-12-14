@@ -48,6 +48,10 @@ data class RideHistoryRecord(
     val actualOtherCostsEgp: Double? = null,
     /** Stable ID of the originating notification offer, when this outcome is linked to a live recommendation. */
     val sourceOfferId: String? = null,
+    /** Coarse origin zone key only; raw GPS coordinates are never persisted here. */
+    val originZoneId: String? = null,
+    /** Explicit minutes spent searching in the origin zone before accepting this ride. */
+    val preOfferWaitMinutes: Double? = null,
 ) {
     /** Null until every amount needed for an actual net calculation is supplied. */
     fun actualNetEgpOrNull(): Double? {
@@ -71,6 +75,7 @@ object DriverOperationsRules {
     private const val MAX_RIDE_AMOUNT_EGP = 1_000_000.0
     private const val MAX_RIDE_DISTANCE_KM = 10_000.0
     private const val MAX_RIDE_DURATION_MINUTES = 10_080.0
+    private const val MAX_ZONE_ID_LENGTH = 64
 
     fun validateProfile(profile: VehicleOperatingProfile) {
         require(profile.updatedAtEpochMillis >= 0L) { "Profile timestamp cannot be negative" }
@@ -136,6 +141,12 @@ object DriverOperationsRules {
                 "sourceOfferId must be a non-blank stable identifier of at most 128 characters"
             }
         }
+        record.originZoneId?.let {
+            require(it.isNotBlank() && it.length <= MAX_ZONE_ID_LENGTH && it == it.trim() &&
+                it.none { character -> character.code < 0x20 || character.code in 0x7f..0x9f }
+            ) { "originZoneId must be a non-blank coarse area key of at most 64 characters" }
+        }
+        checkOptional("preOfferWaitMinutes", record.preOfferWaitMinutes, maximum = MAX_RIDE_DURATION_MINUTES)
 
         if (record.status == RideLogStatus.COMPLETED) {
             require(record.actualDriverPayoutEgp != null) { "A completed ride needs its actual driver payout" }

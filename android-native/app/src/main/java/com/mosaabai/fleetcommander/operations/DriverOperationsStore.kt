@@ -114,6 +114,8 @@ class DriverOperationsStore(context: Context) {
                     writeNullableDouble(data, record.actualOtherCostsEgp)
                     data.writeBoolean(record.sourceOfferId != null)
                     record.sourceOfferId?.let(data::writeUTF)
+                    writeNullableString(data, record.originZoneId)
+                    writeNullableDouble(data, record.preOfferWaitMinutes)
                 }
                 data.writeInt(state.decisionSnapshots.size)
                 state.decisionSnapshots.forEach { snapshot ->
@@ -187,6 +189,8 @@ class DriverOperationsStore(context: Context) {
                             actualMaintenanceCostEgp = readNullableDouble(data),
                             actualOtherCostsEgp = readNullableDouble(data),
                             sourceOfferId = if (dataVersion >= 2 && data.readBoolean()) data.readUTF() else null,
+                            originZoneId = if (dataVersion >= 4) readNullableString(data) else null,
+                            preOfferWaitMinutes = if (dataVersion >= 4) readNullableDouble(data) else null,
                         ),
                     )
                 }
@@ -343,7 +347,7 @@ class DriverOperationsStore(context: Context) {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "fleet_commander_driver_ops_aes_v1"
         private const val LEGACY_FORMAT_VERSION = 1
-        private const val FORMAT_VERSION = 3
+        private const val FORMAT_VERSION = 4
         private val MAGIC_BYTES = byteArrayOf(0x46, 0x43, 0x4F, 0x50) // FCOP
         private const val MAGIC = 0x46434F50 // FCOP
         private const val HEADER_BYTES = 5

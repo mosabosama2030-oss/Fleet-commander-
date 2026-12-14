@@ -158,6 +158,31 @@ class DriverOperationsRulesTest {
     }
 
     @Test
+    fun originZoneAndPreOfferWaitAreValidatedAndRetained() {
+        val tagged = completedRide().copy(
+            originZoneId = "مدينة نصر",
+            preOfferWaitMinutes = 18.5,
+        )
+        DriverOperationsRules.validateRecord(tagged)
+        val saved = DriverOperationsRules.append(DriverOperationsState(), tagged)
+        assertEquals("مدينة نصر", saved.rideHistory.single().originZoneId)
+        assertEquals(18.5, saved.rideHistory.single().preOfferWaitMinutes!!, 0.0001)
+
+        val invalidZone = runCatching {
+            DriverOperationsRules.validateRecord(tagged.copy(originZoneId = "bad\\nzone"))
+        }.exceptionOrNull()
+        val invalidWait = runCatching {
+            DriverOperationsRules.validateRecord(tagged.copy(preOfferWaitMinutes = -1.0))
+        }.exceptionOrNull()
+        val excessiveWait = runCatching {
+            DriverOperationsRules.validateRecord(tagged.copy(preOfferWaitMinutes = 20_000.0))
+        }.exceptionOrNull()
+        assertTrue(invalidZone is IllegalArgumentException)
+        assertTrue(invalidWait is IllegalArgumentException)
+        assertTrue(excessiveWait is IllegalArgumentException)
+    }
+
+    @Test
     fun summaryIncludesOnlyCompletedActualRideOutcomes() {
         val records = listOf(
             completedRide(),

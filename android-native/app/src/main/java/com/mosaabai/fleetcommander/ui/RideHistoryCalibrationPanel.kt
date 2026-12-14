@@ -35,6 +35,9 @@ import com.mosaabai.fleetcommander.shift.DecisionOutcomeCohort
 import com.mosaabai.fleetcommander.shift.DecisionOutcomeIntelligenceReport
 import com.mosaabai.fleetcommander.shift.OutcomeSampleMaturity
 import com.mosaabai.fleetcommander.shift.RideDecisionOutcomeIntelligence
+import com.mosaabai.fleetcommander.shift.ZoneOutcomeIntelligenceEngine
+import com.mosaabai.fleetcommander.shift.ZoneOutcomeIntelligenceReport
+import com.mosaabai.fleetcommander.shift.ZoneEvidenceMaturity
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -56,6 +59,7 @@ fun RideHistoryCalibrationPanel(driverOperationsStore: DriverOperationsStore) {
     var report by remember { mutableStateOf<RideHistoryCalibrationReport?>(null) }
     var snapshotReport by remember { mutableStateOf<SnapshotCalibrationReport?>(null) }
     var outcomeReport by remember { mutableStateOf<DecisionOutcomeIntelligenceReport?>(null) }
+    var zoneReport by remember { mutableStateOf<ZoneOutcomeIntelligenceReport?>(null) }
     var loading by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("جارٍ تحليل الرحلات المكتملة المسجلة محليًا…") }
 
@@ -73,6 +77,10 @@ fun RideHistoryCalibrationPanel(driverOperationsStore: DriverOperationsStore) {
                     outcomeReport = RideDecisionOutcomeIntelligence.analyze(
                         records = stored.rideHistory,
                         snapshots = stored.decisionSnapshots,
+                    )
+                    zoneReport = ZoneOutcomeIntelligenceEngine.analyze(
+                        records = stored.rideHistory,
+                        nowEpochMillis = System.currentTimeMillis(),
                     )
                     status = "تم تحديث التحليلين من سجل الجهاز المشفّر."
                 } catch (_: Exception) {
@@ -144,6 +152,7 @@ fun RideHistoryCalibrationPanel(driverOperationsStore: DriverOperationsStore) {
             Text(status, color = CalibrationMuted, fontSize = 9.sp)
             snapshotReport?.let { SnapshotLinkedCalibrationSection(it) }
             outcomeReport?.let { DecisionOutcomeIntelligenceSection(it) }
+            zoneReport?.let { ZoneOutcomeIntelligenceSection(it) }
         }
     }
 }
@@ -347,6 +356,68 @@ private fun DecisionOutcomeCohortRow(cohort: DecisionOutcomeCohort) {
         Text(
             "مكتمل بصافي فعلي: ${cohort.completedWithActualNetCount} · وسيط الصافي: $medianNet · متوسط صافي الساعة: $hourlyNet",
             color = CalibrationMuted,
+            fontSize = 8.sp,
+        )
+    }
+}
+
+
+@Composable
+private fun ZoneOutcomeIntelligenceSection(report: ZoneOutcomeIntelligenceReport) {
+    Column(
+        modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(
+            "ذكاء أداء المناطق من نتائجك الفعلية",
+            color = CalibrationAccent,
+            fontWeight = FontWeight.Bold,
+            fontSize = 11.sp,
+        )
+        Text(
+            "رحلات مكتملة داخل النافذة: ${report.completedRecordsInWindow} · مؤهلة للتحليل: ${report.eligibleRideCount} · مناطق قابلة للمقارنة: ${report.zones.size}",
+            color = CalibrationText,
+            fontSize = 9.sp,
+        )
+        Text(
+            "منطقة غير مسجلة: ${report.missingZoneIdCount} · وقت انتظار ناقص: ${report.missingWaitTimeCount} · خارج النافذة: ${report.outsideWindowCount}",
+            color = CalibrationMuted,
+            fontSize = 8.sp,
+        )
+        if (report.zones.isEmpty()) {
+            Text(
+                "لا توجد بيانات كافية بعد. عند تسجيل الرحلة، أدخل منطقة بداية البحث ومدة الانتظار السابقة لقبولها. لا تُحوّل البيانات الناقصة إلى صفر.",
+                color = CalibrationMuted,
+                fontSize = 9.sp,
+            )
+        } else {
+            report.zones.forEach { zone ->
+                val maturity = when (zone.maturity) {
+                    ZoneEvidenceMaturity.EXPLORATORY -> "استكشافية"
+                    ZoneEvidenceMaturity.LIMITED -> "محدودة"
+                    ZoneEvidenceMaturity.PROVISIONAL -> "أولية"
+                }
+                Text(
+                    "${zone.zoneId} · ${zone.rideCount} رحلات · عينة $maturity",
+                    color = CalibrationAccent,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.sp,
+                )
+                Text(
+                    "صافي فعلي/ساعة: ${String.format(Locale.US, "%.2f", zone.realizedNetPerHourEgp)} ج.م · صافي/كم: ${String.format(Locale.US, "%.2f", zone.realizedNetPerKmEgp)} ج.م",
+                    color = CalibrationText,
+                    fontSize = 8.sp,
+                )
+                Text(
+                    "زمن التشغيل والانتظار: ${String.format(Locale.US, "%.1f", zone.totalOnlineMinutes)} دقيقة · آخر رصد: ${zone.latestObservedAtEpochMillis}",
+                    color = CalibrationMuted,
+                    fontSize = 8.sp,
+                )
+            }
+        }
+        Text(
+            "هذه إحصاءات وصفية من سجلّك الفعلي، وليست قياسًا للطلب الحي ولا تصدر أمر تحرك تلقائيًا.",
+            color = Color(0xFFFFD38A),
             fontSize = 8.sp,
         )
     }

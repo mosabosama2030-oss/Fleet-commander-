@@ -158,6 +158,8 @@ fun RideJournalPanel(store: DriverOperationsStore) {
     var actualFuel by remember { mutableStateOf("") }
     var actualMaintenance by remember { mutableStateOf("") }
     var actualOther by remember { mutableStateOf("0") }
+    var originZoneId by remember { mutableStateOf("") }
+    var preOfferWaitMinutes by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("دفتر الرحلات محلي ومشفّر.") }
     var expanded by remember { mutableStateOf(false) }
     var snapshotPickerExpanded by remember { mutableStateOf(false) }
@@ -258,6 +260,13 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                 }
             }
             OperationsField("معرّف العرض الأصلي (اختياري / إدخال يدوي)", sourceOfferId) { sourceOfferId = it }
+            OperationsField("منطقة بداية البحث (اسم ثابت أو رمز خلية)", originZoneId) { originZoneId = it }
+            OperationsField("انتظار قبل قبول العرض (دقيقة)", preOfferWaitMinutes) { preOfferWaitMinutes = it }
+            Text(
+                "اكتب اسم منطقة عامًّا مثل «مدينة نصر»، لا عنوانًا أو إحداثيات دقيقة. وقت الانتظار هو مدة البحث في هذه المنطقة قبل قبول الرحلة.",
+                color = OperationsMuted,
+                fontSize = 8.sp,
+            )
             Text(
                 "اختر عرضًا محفوظًا لتعبئة المعرّف والتقدير تلقائيًا. تُخفى العروض المرتبطة مسبقًا وتُطابق المنصة المختارة فقط.",
                 color = OperationsMuted,
@@ -293,6 +302,8 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                             actualMaintenanceCostEgp = actualMaintenance.toOptionalDouble(),
                             actualOtherCostsEgp = actualOther.toOptionalDouble(),
                             sourceOfferId = sourceOfferId.trim().takeIf { it.isNotEmpty() },
+                            originZoneId = originZoneId.trim().takeIf { it.isNotEmpty() },
+                            preOfferWaitMinutes = preOfferWaitMinutes.toOptionalDouble(),
                         ).also(DriverOperationsRules::validateRecord)
                     }
                     recordResult.onSuccess { record ->
@@ -310,6 +321,8 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                                     actualFuel = ""
                                     actualMaintenance = ""
                                     actualOther = "0"
+                                    originZoneId = ""
+                                    preOfferWaitMinutes = ""
                                     status = "تم تسجيل الرحلة المكتملة وحفظها مشفرة."
                                 }
                                 .onFailure { error ->
