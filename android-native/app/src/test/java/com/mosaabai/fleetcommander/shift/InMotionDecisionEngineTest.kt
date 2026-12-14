@@ -49,8 +49,13 @@ class InMotionDecisionEngineTest {
         timeValueEgpPerHour = 70.0
     )
 
-    private fun zone(id: String, rate: Double, samples: Int = 8, ageMinutes: Long = 2) =
-        InMotionZoneEstimate(id, rate, samples, now - ageMinutes * 60_000L)
+    private fun zone(
+        id: String,
+        rate: Double,
+        netPerKm: Double = 15.0,
+        samples: Int = 8,
+        ageMinutes: Long = 2,
+    ) = InMotionZoneEstimate(id, rate, netPerKm, samples, now - ageMinutes * 60_000L)
 
     private fun offer(
         fare: Double = 200.0,
@@ -211,6 +216,21 @@ class InMotionDecisionEngineTest {
         assertEquals(InMotionAction.REPOSITION_TO_BETTER_ZONE, result.action)
         assertNotNull(result.repositionCostEgp)
         assertTrue(result.expectedAdvantageEgp!! >= 20.0)
+    }
+
+    @Test
+    fun zoneRepositioningRespectsRemainingKilometerEarningCapacity() {
+        val result = engine.evaluate(
+            context(
+                current = zone("current", 100.0, netPerKm = 20.0),
+                alternative = zone("better-hourly-but-poor-per-km", 300.0, netPerKm = 1.0),
+                travelKm = 10.0,
+                travelMinutes = 10.0,
+            )
+        )
+
+        assertEquals(InMotionAction.WAIT_IN_CURRENT_ZONE, result.action)
+        assertTrue(result.expectedAdvantageEgp!! < 0.0)
     }
 
     @Test
