@@ -20,6 +20,8 @@ data class InMotionZoneEstimate(
     val zoneId: String,
     /** Historical realized net EGP/hour, including typical waiting time. */
     val realizedNetPerHourEgp: Double,
+    /** Historical realized net EGP per total operating kilometre, including deadhead. */
+    val realizedNetPerKmEgp: Double,
     val sampleCount: Int,
     val observedAtEpochMillis: Long
 )
@@ -301,7 +303,9 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         val current = c.currentZone
         val alternative = c.alternativeZone
         if (!isUsable(current, c.nowEpochMillis) || !isUsable(alternative, c.nowEpochMillis)) return result(
-            InMotionAction.WAIT_IN_CURRENT_ZONE, c, interaction, goalRisk(c.shift, null),
+            InMotionAction.WAIT_IN_CURRENT_ZONE, c, interaction,
+            current?.takeIf { isUsable(it, c.nowEpochMillis) }?.let { zoneGoalRisk(c.shift, it) }
+                ?: goalRisk(c.shift, null),
             "انتظر في منطقتك الحالية",
             "لا توجد مقارنة حديثة وكافية بين منطقتك ومنطقة بديلة. تجنب استهلاك البنزين في تنقل غير مدعوم ببيانات.",
             "قرار إعادة التموضع يحتاج سجلات صافي ربح فعلية وحديثة في المنطقتين."
@@ -349,10 +353,20 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         val wear = travelKm * vehicle.maintenanceCostEgpPerKm
         val timeCost = travelMinutes / 60.0 * vehicle.timeValueEgpPerHour
         val repositionCost = fuel + wear + timeCost
-        val currentExpected = requireNotNull(current).realizedNetPerHourEgp * c.shift.remainingMinutes / 60.0
+        val currentZoneEstimate = requireNotNull(current)
+        val alternativeZoneEstimate = requireNotNull(alternative)
+        // The feasible earning capacity is constrained independently by both time and
+        // remaining distance; a strong hourly rate cannot erase a depleted km budget.
+        val currentExpected = minOf(
+            currentZoneEstimate.realizedNetPerHourEgp * c.shift.remainingMinutes / 60.0,
+            currentZoneEstimate.realizedNetPerKmEgp * c.shift.remainingKilometers,
+        )
         val alternativeWorkingMinutes = c.shift.remainingMinutes - travelMinutes
-        val alternativeExpected = requireNotNull(alternative).realizedNetPerHourEgp *
-            alternativeWorkingMinutes / 60.0 - repositionCost
+        val alternativeWorkingKilometers = c.shift.remainingKilometers - travelKm
+        val alternativeExpected = minOf(
+            alternativeZoneEstimate.realizedNetPerHourEgp * alternativeWorkingMinutes / 60.0,
+            alternativeZoneEstimate.realizedNetPerKmEgp * alternativeWorkingKilometers,
+        ) - repositionCost
         val advantage = alternativeExpected - currentExpected
         val requiredAdvantage = maxOf(
             policy.minimumRepositionAdvantageEgp,
@@ -361,7 +375,10 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         val shouldMove = advantage >= requiredAdvantage
         return result(
             if (shouldMove) InMotionAction.REPOSITION_TO_BETTER_ZONE else InMotionAction.WAIT_IN_CURRENT_ZONE,
-            c, interaction, goalRisk(c.shift, null),
+            c, interaction,
+            if (shouldMove) zoneGoalRisk(
+                c.shift, alternativeZoneEstimate, alternativeWorkingMinutes, alternativeWorkingKilometers
+            ) else zoneGoalRisk(c.shift, currentZoneEstimate),
             if (shouldMove) "تحرّك إلى المنطقة الأعلى عائدًا" else "ابقَ في منطقتك الحالية",
             if (shouldMove) "بعد خصم تكلفة الوقود والصيانة وقيمة وقت الانتقال، المنطقة البديلة يُتوقع أن تحقق زيادة صافية تقارب ${money(advantage)} جنيه. تحرّك فقط عندما يكون ذلك آمنًا."
             else "الفرق المتوقع بعد خصم الوقود والوقت لا يبرر الانتقال. وفر البنزين وانتظر عرضًا في منطقتك.",
@@ -417,8 +434,24 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
 
     private fun isUsable(zone: InMotionZoneEstimate?, now: Long): Boolean =
         zone != null && zone.zoneId.isNotBlank() && zone.realizedNetPerHourEgp.isFinite() &&
-            zone.realizedNetPerHourEgp >= 0.0 && zone.sampleCount >= policy.minimumZoneSamples &&
+            zone.realizedNetPerHourEgp >= 0.0 && zone.realizedNetPerKmEgp.isFinite() &&
+            zone.realizedNetPerKmEgp >= 0.0 && zone.sampleCount >= policy.minimumZoneSamples &&
             zone.observedAtEpochMillis in (now - policy.maximumZoneEvidenceAgeMillis)..now
+
+    private fun zoneGoalRisk(
+        shift: InMotionShiftBudget,
+        zone: InMotionZoneEstimate,
+        availableMinutes: Double = shift.remainingMinutes,
+        availableKilometers: Double = shift.remainingKilometers,
+    ): ShiftGoalRisk {
+        val gap = shift.targetNetEgp - shift.actualNetEgp
+        if (gap <= 0.0) return ShiftGoalRisk.REACHED
+        if (availableMinutes <= 0.0 || availableKilometers <= 0.0) return ShiftGoalRisk.AT_RISK
+        val timeCapacity = zone.realizedNetPerHourEgp * availableMinutes / 60.0
+        val distanceCapacity = zone.realizedNetPerKmEgp * availableKilometers
+        val feasibleNet = minOf(timeCapacity, distanceCapacity)
+        return if (feasibleNet >= gap) ShiftGoalRisk.ON_TRACK else ShiftGoalRisk.AT_RISK
+    }
 
     private fun goalRisk(s: InMotionShiftBudget, candidatePerHour: Double?): ShiftGoalRisk {
         val gap = s.targetNetEgp - s.actualNetEgp
