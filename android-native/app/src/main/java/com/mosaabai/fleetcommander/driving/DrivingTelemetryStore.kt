@@ -155,7 +155,7 @@ class DrivingTelemetryStore(context: Context) {
         require(snapshot.zoneResolution in H3ZoneCellAdapter.MIN_RESOLUTION..H3ZoneCellAdapter.MAX_RESOLUTION) {
             "H3 zone resolution must be 7, 8, or 9"
         }
-        require(H3ZoneCellAdapter.isCellAddress(snapshot.zoneCellId)) {
+        require(snapshot.zoneCellId == null || H3ZoneCellAdapter.isCellAddress(snapshot.zoneCellId)) {
             "H3 zone cell address is invalid"
         }
         require(snapshot.zoneEnteredAtEpochMillis == null ||
