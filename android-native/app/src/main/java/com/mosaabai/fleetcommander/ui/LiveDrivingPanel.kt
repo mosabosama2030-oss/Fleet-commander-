@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -115,9 +116,13 @@ fun LiveDrivingPanel(
         }
     }
 
-    LaunchedEffect(telemetryStore) {
-        runCatching { withContext(Dispatchers.IO) { telemetryStore.load() } }
-            .onSuccess { DrivingTelemetryEventBus.publish(it) }
+    LaunchedEffect(telemetryStore, activeShiftSession?.id) {
+        val shiftId = activeShiftSession?.id
+        runCatching {
+            withContext(Dispatchers.IO) {
+                if (shiftId != null) telemetryStore.startShift(shiftId) else telemetryStore.load()
+            }
+        }.onSuccess { DrivingTelemetryEventBus.publish(it) }
             .onFailure { storeStatus = "تعذر فك تشفير سجل الحركة؛ لم نستبدل البيانات المحفوظة." }
     }
 
@@ -200,27 +205,24 @@ fun LiveDrivingPanel(
         activeShiftSession.pauseStartedAtEpochMillis == null &&
         targetNet != null && actualNetEgp != null &&
         remainingMinutes != null && remainingKilometers != null
-    val decision: InMotionDecision? = if (inputsReady) {
-        val phase = telemetry.phase
-        remember(
-            telemetry, targetNet, actualNetEgp, remainingMinutes, remainingKilometers,
-            vehicleCosts, pickupKmText, pickupMinutesText, nowEpochMillis
-        ) {
-            LiveDrivingDecisionAdapter().evaluate(
-                telemetry = telemetry,
-                inputs = LiveShiftDecisionInputs(
-                    targetNetEgp = targetNet!!,
-                    actualNetEgp = actualNetEgp!!,
-                    remainingMinutes = remainingMinutes!!,
-                    remainingKilometers = remainingKilometers!!,
-                    vehicleCosts = vehicleCosts,
-                    pickupRemainingKm = pickupKmText.toDoubleOrNull(),
-                    pickupRemainingMinutes = pickupMinutesText.toDoubleOrNull()
-                ),
-                nowEpochMillis = nowEpochMillis
-            )
-        }
-    } else null
+    val decision: InMotionDecision? = remember(
+        inputsReady, telemetry, targetNet, actualNetEgp, remainingMinutes,
+        remainingKilometers, vehicleCosts, pickupKmText, pickupMinutesText, nowEpochMillis
+    ) {
+        if (!inputsReady) null else LiveDrivingDecisionAdapter().evaluate(
+            telemetry = telemetry,
+            inputs = LiveShiftDecisionInputs(
+                targetNetEgp = targetNet!!,
+                actualNetEgp = actualNetEgp!!,
+                remainingMinutes = remainingMinutes!!,
+                remainingKilometers = remainingKilometers!!,
+                vehicleCosts = vehicleCosts,
+                pickupRemainingKm = pickupKmText.toDoubleOrNull(),
+                pickupRemainingMinutes = pickupMinutesText.toDoubleOrNull()
+            ),
+            nowEpochMillis = nowEpochMillis
+        )
+    }
 
     LaunchedEffect(
         decision?.action,
@@ -393,7 +395,7 @@ fun LiveDrivingPanel(
 }
 
 @Composable
-private fun PhaseButton(
+private fun RowScope.PhaseButton(
     label: String,
     phase: DrivingPhase,
     selected: DrivingPhase,
@@ -418,7 +420,7 @@ private fun NumberField(
 ) {
     OutlinedTextField(
         value = value,
-        onValueChange = { next -> onValueChange(next.filter { it.isDigit() || it == '.' || it == ',' }) },
+        onValueChange = { next -> onValueChange(next.filter { it.isDigit() || it == '.' }) },
         label = { Text(label, fontSize = 10.sp) },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
