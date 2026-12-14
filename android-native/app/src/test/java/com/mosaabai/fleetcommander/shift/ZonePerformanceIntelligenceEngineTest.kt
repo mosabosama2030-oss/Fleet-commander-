@@ -18,20 +18,23 @@ class ZonePerformanceIntelligenceEngineTest {
         durationMinutes: Double = 30.0,
         waitMinutes: Double? = 30.0,
         recordedAt: Long = 1_000L,
-    ) = RideHistoryRecord(
-        id = UUID.randomUUID().toString(),
-        provider = RideLogProvider.UBER,
-        status = RideLogStatus.COMPLETED,
-        recordedAtEpochMillis = recordedAt,
-        actualDriverPayoutEgp = net + 3.0,
-        actualTotalDistanceKm = 10.0,
-        actualDurationMinutes = durationMinutes,
-        actualFuelCostEgp = 1.0,
-        actualMaintenanceCostEgp = 1.0,
-        actualOtherCostsEgp = 1.0,
-        zoneId = zone,
-        waitBeforeRideMinutes = if (zone == null) null else waitMinutes,
-    )
+    ) {
+        val fuelCost = if (net < 0.0) 30.0 else 1.0
+        return RideHistoryRecord(
+            id = UUID.randomUUID().toString(),
+            provider = RideLogProvider.UBER,
+            status = RideLogStatus.COMPLETED,
+            recordedAtEpochMillis = recordedAt,
+            actualDriverPayoutEgp = net + fuelCost + 2.0,
+            actualTotalDistanceKm = 10.0,
+            actualDurationMinutes = durationMinutes,
+            actualFuelCostEgp = fuelCost,
+            actualMaintenanceCostEgp = 1.0,
+            actualOtherCostsEgp = 1.0,
+            zoneId = zone,
+            waitBeforeRideMinutes = if (zone == null) null else waitMinutes,
+        )
+    }
 
     @Test
     fun hourlyRateIncludesRecordedSearchWait() {
