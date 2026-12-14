@@ -71,6 +71,7 @@ class LocationAccumulator(
         private set
 
     private var previousPoint: LocationPoint? = null
+    private var distanceAnchorPoint: LocationPoint? = null
 
     @Synchronized
     fun setPhase(phase: DrivingPhase): DrivingTelemetrySnapshot {
@@ -94,6 +95,7 @@ class LocationAccumulator(
         val previous = previousPoint
         if (previous == null) {
             previousPoint = point
+            distanceAnchorPoint = point
             snapshot = snapshot.copy(
                 speedKmh = point.speedMetersPerSecond?.times(3.6)?.takeIf { it.isFinite() && it in 0.0..250.0 },
                 lastFixEpochMillis = point.timestampEpochMillis,
@@ -105,21 +107,27 @@ class LocationAccumulator(
         val elapsedMillis = point.timestampEpochMillis - previous.timestampEpochMillis
         if (elapsedMillis <= 0L) return reject(LocationFixDisposition.REJECTED_NON_MONOTONIC)
 
-        val distance = haversineMeters(previous.latitude, previous.longitude, point.latitude, point.longitude)
+        val stepDistance = haversineMeters(previous.latitude, previous.longitude, point.latitude, point.longitude)
         val elapsedSeconds = elapsedMillis / 1_000.0
         val uncertaintyAllowance = maxOf(50.0, (previous.accuracyMeters + point.accuracyMeters) * 2.0)
-        val maximumDistance = maximumPlausibleSpeedMetersPerSecond * elapsedSeconds + uncertaintyAllowance
-        if (!distance.isFinite() || distance > maximumDistance) {
+        val maximumStepDistance = maximumPlausibleSpeedMetersPerSecond * elapsedSeconds + uncertaintyAllowance
+        if (!stepDistance.isFinite() || stepDistance > maximumStepDistance) {
             return reject(LocationFixDisposition.REJECTED_IMPLAUSIBLE_JUMP)
         }
 
-        // Advance the anchor even on small movement so normal GPS jitter does not accumulate.
+        // Compare against the last distance anchor, not the immediately previous fix.
+        // This retains slow crawl distance across multiple sub-threshold GPS updates.
         previousPoint = point
-        val shouldAddDistance = distance >= minimumMovementMeters
+        val anchor = distanceAnchorPoint ?: point
+        val distanceFromAnchor = haversineMeters(
+            anchor.latitude, anchor.longitude, point.latitude, point.longitude
+        )
+        val shouldAddDistance = distanceFromAnchor >= minimumMovementMeters
+        if (shouldAddDistance) distanceAnchorPoint = point
         val acceptedSpeed = point.speedMetersPerSecond?.times(3.6)?.takeIf { it.isFinite() && it in 0.0..250.0 }
 
         snapshot = snapshot.copy(
-            accumulatedDistanceMeters = snapshot.accumulatedDistanceMeters + if (shouldAddDistance) distance else 0.0,
+            accumulatedDistanceMeters = snapshot.accumulatedDistanceMeters + if (shouldAddDistance) distanceFromAnchor else 0.0,
             speedKmh = acceptedSpeed,
             lastFixEpochMillis = point.timestampEpochMillis,
             updatedAtEpochMillis = point.timestampEpochMillis
