@@ -57,6 +57,19 @@ class InMotionDecisionEngineTest {
         ageMinutes: Long = 2,
     ) = InMotionZoneEstimate(id, rate, netPerKm, samples, now - ageMinutes * 60_000L)
 
+    private fun candidateSources() = mapOf(
+        "fareEgp" to ShiftInputSource.NOTIFICATION,
+        "fareBasis" to ShiftInputSource.MANUAL_ENTRY,
+        "pickupDistanceKm" to ShiftInputSource.NOTIFICATION,
+        "tripDistanceKm" to ShiftInputSource.NOTIFICATION,
+        "estimatedMinutes" to ShiftInputSource.NOTIFICATION,
+        "emptyReturnDistanceKm" to ShiftInputSource.MANUAL_ENTRY,
+        "emptyReturnDurationMinutes" to ShiftInputSource.MANUAL_ENTRY,
+        "otherCostEgp" to ShiftInputSource.MANUAL_ENTRY,
+        "minimumNetPerHourEgp" to ShiftInputSource.VEHICLE_PROFILE,
+        "minimumNetPerKmEgp" to ShiftInputSource.VEHICLE_PROFILE
+    )
+
     private fun offer(
         fare: Double = 200.0,
         pickupKm: Double = 2.0,
@@ -65,7 +78,8 @@ class InMotionDecisionEngineTest {
         minimumPerHour: Double = 150.0,
         minimumPerKm: Double = 15.0,
         emptyReturnKm: Double? = 0.0,
-        emptyReturnMinutes: Double? = 0.0
+        emptyReturnMinutes: Double? = 0.0,
+        inputSources: Map<String, ShiftInputSource> = candidateSources()
     ) = InMotionOfferCandidate(
         economics = RideOfferEconomicsInput(
             fareEgp = fare,
@@ -82,7 +96,8 @@ class InMotionDecisionEngineTest {
             minimumNetPerKmEgp = minimumPerKm
         ),
         emptyReturnDistanceKm = emptyReturnKm,
-        emptyReturnDurationMinutes = emptyReturnMinutes
+        emptyReturnDurationMinutes = emptyReturnMinutes,
+        inputSources = inputSources
     )
 
     @Test
@@ -235,6 +250,18 @@ class InMotionDecisionEngineTest {
 
         assertEquals(InMotionAction.SKIP_UNPROFITABLE_OFFER, distanceExceeded.action)
         assertEquals(InMotionAction.SKIP_UNPROFITABLE_OFFER, timeExceeded.action)
+    }
+
+    @Test
+    fun candidateValuesWithoutProvenanceFailClosed() {
+        val result = engine.evaluate(
+            context(),
+            offer(inputSources = candidateSources() - "fareEgp")
+        )
+
+        assertEquals(InMotionAction.NEEDS_DATA, result.action)
+        assertTrue(result.missingFields.contains("fareEgp"))
+        assertEquals(null, result.estimatedNetEgp)
     }
 
     @Test
