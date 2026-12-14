@@ -3,6 +3,8 @@ package com.mosaabai.fleetcommander.shift
 import com.mosaabai.fleetcommander.economics.RideOfferEconomicsInput
 import com.mosaabai.fleetcommander.economics.RideOfferFareBasis
 import org.junit.Assert.assertEquals
+import com.mosaabai.fleetcommander.economics.RideOfferEconomicsInput
+import com.mosaabai.fleetcommander.economics.RideOfferFareBasis
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -63,20 +65,26 @@ class InMotionDecisionEngineTest {
         tripKm: Double = 8.0,
         minutes: Double = 60.0,
         minimumPerHour: Double = 150.0,
-        minimumPerKm: Double = 15.0
-    ) = RideOfferEconomicsInput(
-        fareEgp = fare,
-        fareBasis = RideOfferFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE,
-        pickupDistanceKm = pickupKm,
-        tripDistanceKm = tripKm,
-        estimatedMinutes = minutes,
-        fuelConsumptionLitersPer100Km = 10.0,
-        fuelPriceEgpPerLiter = 20.0,
-        platformFeePercent = null,
-        maintenanceCostEgpPerKm = 1.0,
-        otherCostsEgp = 0.0,
-        minimumNetPerHourEgp = minimumPerHour,
-        minimumNetPerKmEgp = minimumPerKm
+        minimumPerKm: Double = 15.0,
+        emptyReturnKm: Double? = 0.0,
+        emptyReturnMinutes: Double? = 0.0
+    ) = InMotionOfferCandidate(
+        economics = RideOfferEconomicsInput(
+            fareEgp = fare,
+            fareBasis = RideOfferFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE,
+            pickupDistanceKm = pickupKm,
+            tripDistanceKm = tripKm,
+            estimatedMinutes = minutes,
+            fuelConsumptionLitersPer100Km = 10.0,
+            fuelPriceEgpPerLiter = 20.0,
+            platformFeePercent = null,
+            maintenanceCostEgpPerKm = 1.0,
+            otherCostsEgp = 0.0,
+            minimumNetPerHourEgp = minimumPerHour,
+            minimumNetPerKmEgp = minimumPerKm
+        ),
+        emptyReturnDistanceKm = emptyReturnKm,
+        emptyReturnDurationMinutes = emptyReturnMinutes
     )
 
     @Test
@@ -178,6 +186,57 @@ class InMotionDecisionEngineTest {
         )
 
         assertEquals(InMotionAction.WAIT_FOR_BETTER_OFFER, result.action)
+    }
+
+    @Test
+    fun unknownEmptyReturnDistanceFailsClosedInsteadOfAssumingZero() {
+        val result = engine.evaluate(context(), offer(emptyReturnKm = null))
+
+        assertEquals(InMotionAction.NEEDS_DATA, result.action)
+        assertTrue(result.missingFields.contains("emptyReturnDistanceKm"))
+        assertEquals(null, result.estimatedNetEgp)
+    }
+
+    @Test
+    fun unknownEmptyReturnDurationFailsClosedInsteadOfUnderstatingCycleTime() {
+        val result = engine.evaluate(context(), offer(emptyReturnMinutes = null))
+
+        assertEquals(InMotionAction.NEEDS_DATA, result.action)
+        assertTrue(result.missingFields.contains("emptyReturnDurationMinutes"))
+        assertEquals(null, result.estimatedNetPerHourEgp)
+    }
+
+    @Test
+    fun emptyReturnDistanceAndTimeAreIncludedInTheSharedFinancialKernel() {
+        val result = engine.evaluate(
+            context(target = 800.0, actual = 500.0),
+            offer(
+                minimumPerHour = 100.0,
+                minimumPerKm = 5.0,
+                emptyReturnKm = 5.0,
+                emptyReturnMinutes = 15.0
+            )
+        )
+
+        assertEquals(InMotionAction.WAIT_FOR_BETTER_OFFER, result.action)
+        assertEquals(155.0, result.estimatedNetEgp!!, 0.0001)
+        assertEquals(124.0, result.estimatedNetPerHourEgp!!, 0.0001)
+        assertEquals(155.0 / 15.0, result.estimatedNetPerKmEgp!!, 0.0001)
+    }
+
+    @Test
+    fun emptyReturnDistanceAndTimeCountAgainstRemainingShiftCapacity() {
+        val distanceExceeded = engine.evaluate(
+            context(remainingKm = 14.0),
+            offer(emptyReturnKm = 5.0, emptyReturnMinutes = 0.0)
+        )
+        val timeExceeded = engine.evaluate(
+            context(remainingMinutes = 70.0),
+            offer(emptyReturnKm = 0.0, emptyReturnMinutes = 15.0)
+        )
+
+        assertEquals(InMotionAction.SKIP_UNPROFITABLE_OFFER, distanceExceeded.action)
+        assertEquals(InMotionAction.SKIP_UNPROFITABLE_OFFER, timeExceeded.action)
     }
 
     @Test
