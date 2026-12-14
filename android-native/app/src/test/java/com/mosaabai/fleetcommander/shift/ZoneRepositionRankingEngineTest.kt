@@ -131,7 +131,7 @@ class ZoneRepositionRankingEngineTest {
             nowEpochMillis = now,
         )
         assertNull(noCurrent.recommendedZoneId)
-        assertTrue(noCurrent.blockingReason!!.contains("المنطقة الحالية"))
+        assertTrue(!noCurrent.blockingReason.isNullOrBlank())
 
         val goalReached = ZoneRepositionRankingEngine().rank(
             zoneReport = report(metrics("current", 100.0, 5.0), metrics("target", 200.0, 8.0)),

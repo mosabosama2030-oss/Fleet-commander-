@@ -15,7 +15,7 @@ object ZoneRepositionRouteParser {
 
     fun parse(input: String, observedAtEpochMillis: Long): ZoneRepositionRouteParseResult {
         if (observedAtEpochMillis < 0L) return invalid("وقت اعتماد المسارات غير صالح.")
-        val rows = input.lineSequence().map(String::trim).filter(String::isNotEmpty).toList()
+        val rows = input.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
         if (rows.isEmpty()) return invalid("أدخل منطقة بديلة واحدة على الأقل.")
         if (rows.size > MAX_DESTINATIONS) return invalid("الحد الأقصى $MAX_DESTINATIONS مناطق في التحديث الواحد.")
 
