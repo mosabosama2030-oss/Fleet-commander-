@@ -230,14 +230,16 @@ fun LiveDrivingPanel(
     val zoneReport = remember(operations.rideHistory) {
         ZonePerformanceIntelligenceEngine.analyze(operations.rideHistory)
     }
+    val currentZoneKey = currentZoneIdText.trim().takeIf { it.isNotEmpty() }
+        ?: telemetry.zoneCellId
     val currentZoneEstimate = ZonePerformanceIntelligenceEngine.toLiveEstimate(
-        zoneReport.zones.firstOrNull { it.zoneId == currentZoneIdText.trim() },
+        zoneReport.zones.firstOrNull { it.zoneId == currentZoneKey },
         nowEpochMillis,
     )
     val alternativeZoneEstimate = if (alternativeZoneIdText.isBlank()) {
         ZonePerformanceIntelligenceEngine.bestAlternative(
             report = zoneReport,
-            currentZoneId = currentZoneEstimate?.zoneId ?: currentZoneIdText.trim().takeIf { it.isNotEmpty() },
+            currentZoneId = currentZoneEstimate?.zoneId ?: currentZoneKey,
             nowEpochMillis = nowEpochMillis,
         )
     } else {
@@ -453,10 +455,40 @@ fun LiveDrivingPanel(
                         "الرحلات المؤهلة: ${zoneReport.taggedCompletedRideCount} · بدون منطقة: ${zoneReport.untaggedCompletedRideCount} · مناطق متعلمة: ${zoneReport.zones.size}",
                         color = DrivingPanelMuted, fontSize = 9.sp
                     )
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                        (7..9).forEach { resolution ->
+                            TextButton(
+                                onClick = {
+                                    scope.launch {
+                                        runCatching {
+                                            withContext(Dispatchers.IO) {
+                                                telemetryStore.updateZoneResolution(resolution)
+                                            }
+                                        }.onSuccess {
+                                            DrivingTelemetryEventBus.publish(it)
+                                            storeStatus = "تم ضبط دقة خلايا H3 إلى R$resolution؛ يُحدّث GPS الخلية التالية."
+                                        }.onFailure {
+                                            storeStatus = "تعذر تغيير دقة H3؛ لم نعتمد الإعداد."
+                                        }
+                                    }
+                                },
+                            ) {
+                                Text(
+                                    if (telemetry.zoneResolution == resolution) "✓ R$resolution" else "R$resolution",
+                                    color = if (telemetry.zoneResolution == resolution) DrivingPanelAccent else DrivingPanelMuted,
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        "خلية GPS الحالية: ${telemetry.zoneCellId ?: "غير متاحة"} · الدقة R${telemetry.zoneResolution}",
+                        color = DrivingPanelMuted, fontSize = 9.sp
+                    )
                     OutlinedTextField(
                         value = currentZoneIdText,
                         onValueChange = { currentZoneIdText = it.take(64) },
-                        label = { Text("رمز منطقتك الحالية (مثال nasr-city)", fontSize = 10.sp) },
+                        label = { Text("تجاوز رمز GPS الحالي يدويًا (اختياري)", fontSize = 10.sp) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
