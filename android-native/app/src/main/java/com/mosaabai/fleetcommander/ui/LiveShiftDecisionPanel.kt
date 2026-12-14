@@ -40,6 +40,7 @@ import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.operations.VehicleOperatingProfile
 import com.mosaabai.fleetcommander.shift.RideOfferShiftFactMapper
 import com.mosaabai.fleetcommander.shift.ShiftDecisionSession
+import com.mosaabai.fleetcommander.shift.ShiftDecisionCoordinator
 import com.mosaabai.fleetcommander.shift.ShiftDecisionSessionState
 import com.mosaabai.fleetcommander.shift.ShiftFareBasis
 import com.mosaabai.fleetcommander.shift.ShiftInputSource
@@ -168,7 +169,8 @@ fun LiveShiftDecisionPanel(
     LaunchedEffect(
         currentOffer, isLiveSignal, vehicleProfile, fareOverride, fareBasis,
         commissionPercent, pickupDistance, tripDistance, emptyReturnDistance,
-        durationMinutes, otherCosts, telemetry.phase,
+        durationMinutes, otherCosts, telemetry.phase, telemetry.lastFixEpochMillis,
+        telemetry.zoneCellId, telemetry.zoneEnteredAtEpochMillis, telemetry.zoneResolution,
     ) {
         val offer = currentOffer ?: return@LaunchedEffect
         if (telemetry.phase != DrivingPhase.SEARCHING_EMPTY) {
@@ -212,6 +214,32 @@ fun LiveShiftDecisionPanel(
             )
         } else {
             decisionSession.onOperatingFactsChanged(operations)
+        }
+
+        val fixAgeMillis = telemetry.lastFixEpochMillis?.let { nowEpochMillis - it }
+        val zoneIsFresh = telemetry.phase == DrivingPhase.SEARCHING_EMPTY &&
+            fixAgeMillis != null && fixAgeMillis in 0L..30_000L &&
+            telemetry.zoneCellId != null
+        val dwellMinutes = telemetry.zoneEnteredAtEpochMillis?.let {
+            (nowEpochMillis - it) / 60_000.0
+        }?.takeIf { it.isFinite() && it in 0.0..1_440.0 }
+        val zoneId = telemetry.zoneCellId.takeIf { zoneIsFresh && dwellMinutes != null }
+        val zoneWait = dwellMinutes.takeIf { zoneId != null }
+
+        val snapshot = ShiftDecisionCoordinator().captureSnapshot(
+            notification = notificationFacts,
+            operations = operations,
+            provider = offer.provider.name,
+            capturedAtEpochMillis = nowEpochMillis.coerceAtLeast(0L),
+            zoneId = zoneId,
+            waitBeforeRideMinutes = zoneWait,
+        )
+        if (snapshot != null) {
+            runCatching {
+                withContext(Dispatchers.IO) { driverOperationsStore.appendSnapshot(snapshot) }
+            }.onFailure {
+                panelStatus = "تعذر حفظ لقطة القرار محليًا؛ لا يؤثر ذلك على توصية العرض الحالية."
+            }
         }
     }
 
