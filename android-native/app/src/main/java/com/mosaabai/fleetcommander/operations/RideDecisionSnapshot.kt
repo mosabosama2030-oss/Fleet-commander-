@@ -32,6 +32,8 @@ data class RideDecisionSnapshot(
     val maintenanceCostEgpPerKm: Double?,
     val otherCostEgp: Double?,
     val inputSources: Map<String, ShiftInputSource>,
+    val zoneId: String? = null,
+    val waitBeforeRideMinutes: Double? = null,
 ) {
     companion object {
         fun capture(
@@ -40,6 +42,8 @@ data class RideDecisionSnapshot(
             capturedAtEpochMillis: Long,
             input: ShiftDecisionInput,
             assessment: ShiftDecisionAssessment,
+            zoneId: String? = null,
+            waitBeforeRideMinutes: Double? = null,
         ): RideDecisionSnapshot {
             val snapshot = RideDecisionSnapshot(
                 offerId = offerId,
@@ -62,6 +66,8 @@ data class RideDecisionSnapshot(
                 maintenanceCostEgpPerKm = input.maintenanceCostEgpPerKm.value,
                 otherCostEgp = input.otherCostEgp.value,
                 inputSources = assessment.provenance.toMap(),
+                zoneId = zoneId,
+                waitBeforeRideMinutes = waitBeforeRideMinutes,
             )
             RideDecisionSnapshotRules.validate(snapshot)
             return snapshot
@@ -107,6 +113,19 @@ object RideDecisionSnapshotRules {
         }
         require(snapshot.inputSources.keys.all { it.length <= 64 }) {
             "Snapshot source field names are too long"
+        }
+        snapshot.zoneId?.let {
+            require(it.length <= 64 && it.matches(Regex("[\\p{L}\\p{N}][\\p{L}\\p{N}:_-]{0,63}"))) {
+                "Snapshot zone ID must be a short stable cell key"
+            }
+        }
+        snapshot.waitBeforeRideMinutes?.let {
+            require(it.isFinite() && it in 0.0..1_440.0) {
+                "Snapshot search wait must be between 0 and 1,440 minutes"
+            }
+        }
+        require((snapshot.zoneId == null) == (snapshot.waitBeforeRideMinutes == null)) {
+            "Snapshot zone ID and search wait must be supplied together"
         }
     }
 }
