@@ -148,6 +148,7 @@ class DrivingTelemetryStore(context: Context) {
                 writeNullableDouble(data, snapshot.shiftBudget.timeValueEgpPerHour)
                 writeNullableDouble(data, snapshot.shiftBudget.pickupRemainingKm)
                 writeNullableDouble(data, snapshot.shiftBudget.pickupRemainingMinutes)
+                writeNullableDouble(data, snapshot.shiftBudget.actualNetOverrideEgp)
             }
             bytes.toByteArray()
         }
@@ -175,7 +176,8 @@ class DrivingTelemetryStore(context: Context) {
                     distanceBeforeTrackingKm = readNullableDouble(data),
                     timeValueEgpPerHour = readNullableDouble(data),
                     pickupRemainingKm = readNullableDouble(data),
-                    pickupRemainingMinutes = readNullableDouble(data)
+                    pickupRemainingMinutes = readNullableDouble(data),
+                    actualNetOverrideEgp = if (dataVersion >= 4) readNullableDouble(data) else null
                 )
             } else DrivingShiftBudget()
             if (data.available() != 0) throw IOException("Driving telemetry has trailing bytes")
@@ -278,7 +280,7 @@ class DrivingTelemetryStore(context: Context) {
         private const val NONCE_BYTES = 12
         private const val TAG_BITS = 128
         private const val MAX_FILE_BYTES = 4 * 1024
-        private const val FORMAT_VERSION = 3
+        private const val FORMAT_VERSION = 4
         private val HEADER = byteArrayOf(0x46, 0x43, 0x44, 0x54, 0x01) // FCDT v1
     }
 }
