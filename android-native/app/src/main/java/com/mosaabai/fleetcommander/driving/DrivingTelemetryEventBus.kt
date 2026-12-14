@@ -19,15 +19,23 @@ object DrivingTelemetryEventBus {
     val clearAcknowledgements = mutableClearAcknowledgements.asSharedFlow()
 
     @Volatile private var phaseChangeListener: ((DrivingPhase) -> Unit)? = null
+    @Volatile private var shiftBudgetChangeListener: ((DrivingShiftBudget) -> Unit)? = null
 
     fun registerPhaseChangeListener(listener: ((DrivingPhase) -> Unit)?) {
         phaseChangeListener = listener
     }
 
+    fun registerShiftBudgetChangeListener(listener: ((DrivingShiftBudget) -> Unit)?) {
+        shiftBudgetChangeListener = listener
+    }
+
     fun publish(snapshot: DrivingTelemetrySnapshot) {
-        val previousPhase = mutableSnapshots.value.phase
+        val previous = mutableSnapshots.value
         mutableSnapshots.value = snapshot
-        if (snapshot.phase != previousPhase) phaseChangeListener?.invoke(snapshot.phase)
+        if (snapshot.phase != previous.phase) phaseChangeListener?.invoke(snapshot.phase)
+        if (snapshot.shiftBudget != previous.shiftBudget) {
+            shiftBudgetChangeListener?.invoke(snapshot.shiftBudget)
+        }
     }
 
     fun publishClearAcknowledgement(requestId: String, success: Boolean) {
