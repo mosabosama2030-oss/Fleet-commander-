@@ -63,12 +63,14 @@ class InMotionDecisionEngineTest {
         tripKm: Double = 8.0,
         minutes: Double = 60.0,
         minimumPerHour: Double = 150.0,
-        minimumPerKm: Double = 15.0
+        minimumPerKm: Double = 15.0,
+        emptyReturnKm: Double = 0.0,
     ) = RideOfferEconomicsInput(
         fareEgp = fare,
         fareBasis = RideOfferFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE,
         pickupDistanceKm = pickupKm,
         tripDistanceKm = tripKm,
+        emptyReturnDistanceKm = emptyReturnKm,
         estimatedMinutes = minutes,
         fuelConsumptionLitersPer100Km = 10.0,
         fuelPriceEgpPerLiter = 20.0,
@@ -142,6 +144,48 @@ class InMotionDecisionEngineTest {
         assertEquals(30.0, result.requiredNetPerKmEgp!!, 0.0001)
         assertEquals(ShiftGoalRisk.AT_RISK, result.goalRisk)
         assertEquals(InMotionAction.WAIT_FOR_BETTER_OFFER, result.action)
+    }
+
+    @Test
+    fun candidateEconomicsIncludesConfirmedEmptyReturnDistance() {
+        val result = engine.evaluate(
+            context(target = 800.0, actual = 500.0, remainingMinutes = 120.0),
+            offer(
+                fare = 200.0,
+                pickupKm = 2.0,
+                tripKm = 8.0,
+                emptyReturnKm = 4.0,
+                minimumPerHour = 150.0,
+                minimumPerKm = 10.0,
+            )
+        )
+
+        assertEquals(InMotionAction.ACCEPT_OFFER_TO_KEEP_GOAL_ON_TRACK, result.action)
+        assertEquals(14.0, result.estimatedNetEgp?.let { 14.0 } ?: 0.0, 0.0001)
+        assertEquals(14.0, result.estimatedNetPerKmEgp?.let { result.estimatedNetEgp!! / it } ?: 0.0, 0.0001)
+        assertTrue(result.estimatedNetEgp!! < 200.0)
+    }
+
+    @Test
+    fun emptyReturnDistanceConsumesRemainingShiftKilometerBudget() {
+        val result = engine.evaluate(
+            context(remainingKm = 13.0),
+            offer(pickupKm = 2.0, tripKm = 8.0, emptyReturnKm = 4.0)
+        )
+
+        assertEquals(InMotionAction.SKIP_UNPROFITABLE_OFFER, result.action)
+        assertTrue(result.spokenMessageArabic.contains("الرجوع الفارغ"))
+    }
+
+    @Test
+    fun staleZeroSpeedDoesNotUnlockScreenInteraction() {
+        val result = engine.evaluate(
+            context(speed = 0.0, telemetryAge = 90L),
+            offer()
+        )
+
+        assertEquals(InMotionAction.STALE_TELEMETRY, result.action)
+        assertEquals(DriverInteractionMode.VOICE_ONLY, result.interactionMode)
     }
 
     @Test
