@@ -237,7 +237,6 @@ fun LiveShiftDecisionPanel(
     }
 
     val offer = currentOffer
-    val locationFixAgeMillis = telemetry.lastFixEpochMillis?.let { nowEpochMillis - it }
     val speedUnknownWithGps = telemetry.speedKmh == null && telemetry.lastFixEpochMillis != null
     val interactionLocked = (telemetry.speedKmh?.let { it >= 5.0 } == true) || speedUnknownWithGps
     Card(
