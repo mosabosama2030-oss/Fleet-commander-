@@ -192,7 +192,22 @@ object DriverOperationsRules {
     ): DriverOperationsState {
         validateState(state)
         RideDecisionSnapshotRules.validate(snapshot)
-        if (state.decisionSnapshots.any { it.offerId == snapshot.offerId }) return state
+        val existing = state.decisionSnapshots.firstOrNull { it.offerId == snapshot.offerId }
+        if (existing != null) {
+            // Preserve the first recommendation and economics. A later fresh GPS signal
+            // may enrich only missing coarse-zone metadata; it cannot rewrite the decision.
+            if (existing.zoneId == null && snapshot.zoneId != null) {
+                val enriched = existing.copy(
+                    zoneId = snapshot.zoneId,
+                    waitBeforeRideMinutes = snapshot.waitBeforeRideMinutes,
+                )
+                val updated = state.decisionSnapshots.map {
+                    if (it.offerId == snapshot.offerId) enriched else it
+                }
+                return state.copy(decisionSnapshots = updated).also(::validateState)
+            }
+            return state
+        }
         val updated = (state.decisionSnapshots + snapshot)
             .sortedBy { it.capturedAtEpochMillis }
             .takeLast(MAX_DECISION_SNAPSHOTS)
