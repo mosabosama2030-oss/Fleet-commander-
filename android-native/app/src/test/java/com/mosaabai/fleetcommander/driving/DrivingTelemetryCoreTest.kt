@@ -7,6 +7,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DrivingTelemetryCoreTest {
+    private fun fakeCellIndexer(
+        latitude: Double,
+        longitude: Double,
+        resolution: Int,
+    ): String = resolution.toString() + "a".repeat(14)
+
     @Test
     fun firstFixEstablishesAnchorWithoutInventingDistance() {
         val accumulator = LocationAccumulator()
@@ -111,7 +117,7 @@ class DrivingTelemetryCoreTest {
 
     @Test
     fun acceptedGpsFixProducesOnlyAValidH3CellToken() {
-        val accumulator = LocationAccumulator()
+        val accumulator = LocationAccumulator(zoneCellIndexer = ::fakeCellIndexer)
         val result = accumulator.accept(point(30.0444, 31.2357, System.currentTimeMillis()))
 
         assertTrue(H3ZoneCellAdapter.isCellAddress(result.snapshot.zoneCellId))
@@ -122,7 +128,7 @@ class DrivingTelemetryCoreTest {
     @Test
     fun searchDwellStartsOnFirstCellFixAndPersistsWhileCellIsUnchanged() {
         val now = System.currentTimeMillis()
-        val accumulator = LocationAccumulator()
+        val accumulator = LocationAccumulator(zoneCellIndexer = ::fakeCellIndexer)
         accumulator.setPhase(DrivingPhase.SEARCHING_EMPTY)
         val first = accumulator.accept(point(30.0444, 31.2357, now))
         val cell = first.snapshot.zoneCellId
@@ -137,7 +143,7 @@ class DrivingTelemetryCoreTest {
     @Test
     fun changingH3ResolutionRecalculatesCellAndClearsPriorSearchDwell() {
         val now = System.currentTimeMillis()
-        val accumulator = LocationAccumulator()
+        val accumulator = LocationAccumulator(zoneCellIndexer = ::fakeCellIndexer)
         accumulator.accept(point(30.0444, 31.2357, now))
         val changed = accumulator.setZoneResolution(9)
 
@@ -152,8 +158,8 @@ class DrivingTelemetryCoreTest {
 
     @Test
     fun h3AdapterSupportsConfiguredResolutionsSevenThroughNine() {
-        val cells = (7..9).mapNotNull {
-            H3ZoneCellAdapter.cellAddress(30.0444, 31.2357, it)
+        val cells = (7..9).mapNotNull { resolution ->
+            H3ZoneCellAdapter.cellAddress(30.0444, 31.2357, resolution, ::fakeCellIndexer)
         }
         assertEquals(3, cells.size)
         assertTrue(cells.all(H3ZoneCellAdapter::isCellAddress))
@@ -162,9 +168,9 @@ class DrivingTelemetryCoreTest {
 
     @Test
     fun h3AdapterRejectsInvalidCoordinatesAndUnsupportedResolutions() {
-        assertEquals(null, H3ZoneCellAdapter.cellAddress(91.0, 31.0, 8))
-        assertEquals(null, H3ZoneCellAdapter.cellAddress(30.0, 181.0, 8))
-        assertEquals(null, H3ZoneCellAdapter.cellAddress(30.0, 31.0, 6))
+        assertEquals(null, H3ZoneCellAdapter.cellAddress(91.0, 31.0, 8, ::fakeCellIndexer))
+        assertEquals(null, H3ZoneCellAdapter.cellAddress(30.0, 181.0, 8, ::fakeCellIndexer))
+        assertEquals(null, H3ZoneCellAdapter.cellAddress(30.0, 31.0, 6, ::fakeCellIndexer))
     }
 
     @Test
