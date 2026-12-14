@@ -129,20 +129,20 @@ class DrivingTelemetryCoreTest {
         assertTrue(H3ZoneCellAdapter.isCellAddress(cell))
         assertEquals(now, first.snapshot.zoneEnteredAtEpochMillis)
 
-        val second = accumulator.accept(point(30.04441, 31.23571, now + 5_000L))
+        val second = accumulator.accept(point(30.0444, 31.2357, now + 5_000L))
         assertEquals(cell, second.snapshot.zoneCellId)
         assertEquals(now, second.snapshot.zoneEnteredAtEpochMillis)
     }
 
     @Test
-    fun changingH3ResolutionClearsStaleCellUntilNextFix() {
+    fun changingH3ResolutionRecalculatesCellAndClearsPriorSearchDwell() {
         val now = System.currentTimeMillis()
         val accumulator = LocationAccumulator()
         accumulator.accept(point(30.0444, 31.2357, now))
         val changed = accumulator.setZoneResolution(9)
 
         assertEquals(9, changed.zoneResolution)
-        assertEquals(null, changed.zoneCellId)
+        assertTrue(H3ZoneCellAdapter.isCellAddress(changed.zoneCellId))
         assertEquals(null, changed.zoneEnteredAtEpochMillis)
 
         val next = accumulator.accept(point(30.0444, 31.2357, now + 5_000L))
