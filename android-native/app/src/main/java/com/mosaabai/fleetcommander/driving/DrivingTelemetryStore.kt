@@ -21,7 +21,7 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
 /**
- * Persists only aggregate distance, speed, phase and timestamps.
+ * Persists aggregate distance, speed, phase, timestamps and a coarse H3 cell token.
  * Raw latitude/longitude fixes are never written to disk.
  */
 class DrivingTelemetryStore(context: Context) {
