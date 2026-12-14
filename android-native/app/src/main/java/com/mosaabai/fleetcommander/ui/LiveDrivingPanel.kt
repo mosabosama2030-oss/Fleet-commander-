@@ -53,7 +53,13 @@ import com.mosaabai.fleetcommander.operations.RideLogStatus
 import com.mosaabai.fleetcommander.shift.DriverInteractionMode
 import com.mosaabai.fleetcommander.shift.InMotionDecision
 import com.mosaabai.fleetcommander.shift.InMotionVehicleCosts
+import com.mosaabai.fleetcommander.shift.InMotionShiftBudget
 import com.mosaabai.fleetcommander.shift.ZonePerformanceIntelligenceEngine
+import com.mosaabai.fleetcommander.shift.ZoneRepositionRankingEngine
+import com.mosaabai.fleetcommander.shift.ZoneRepositionReport
+import com.mosaabai.fleetcommander.shift.ZoneRepositionRouteInput
+import com.mosaabai.fleetcommander.shift.ZoneRepositionRouteParser
+import com.mosaabai.fleetcommander.shift.ZoneRepositionStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -96,6 +102,9 @@ fun LiveDrivingPanel(
     var alternativeZoneIdText by remember { mutableStateOf("") }
     var alternativeTravelKmText by remember { mutableStateOf("") }
     var alternativeTravelMinutesText by remember { mutableStateOf("") }
+    var destinationRoutesText by remember { mutableStateOf("") }
+    var confirmedDestinationRoutes by remember { mutableStateOf<List<ZoneRepositionRouteInput>>(emptyList()) }
+    var destinationRouteStatus by remember { mutableStateOf("أدخل وجهات ومسارات ثم اعتمد تحديثها.") }
     var nowEpochMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     var lastSpokenKey by remember { mutableStateOf<String?>(null) }
     var lastSpokenAtEpochMillis by remember { mutableStateOf(0L) }
@@ -256,6 +265,29 @@ fun LiveDrivingPanel(
         activeShiftSession.pauseStartedAtEpochMillis == null &&
         targetNet != null && actualNetEgp != null &&
         remainingMinutes != null && remainingKilometers != null
+
+    val zoneRepositionReport: ZoneRepositionReport? = remember(
+        zoneReport, currentZoneKey, confirmedDestinationRoutes, targetNet, actualNetEgp,
+        remainingMinutes, remainingKilometers, vehicleCosts, nowEpochMillis, telemetry.phase
+    ) {
+        if (telemetry.phase != DrivingPhase.SEARCHING_EMPTY ||
+            targetNet == null || actualNetEgp == null ||
+            remainingMinutes == null || remainingKilometers == null ||
+            confirmedDestinationRoutes.isEmpty()
+        ) null else ZoneRepositionRankingEngine().rank(
+            zoneReport = zoneReport,
+            currentZoneId = currentZoneKey,
+            destinations = confirmedDestinationRoutes,
+            shift = InMotionShiftBudget(
+                targetNetEgp = targetNet,
+                actualNetEgp = actualNetEgp,
+                remainingMinutes = remainingMinutes,
+                remainingKilometers = remainingKilometers,
+            ),
+            vehicle = vehicleCosts,
+            nowEpochMillis = nowEpochMillis,
+        )
+    }
     val decision: InMotionDecision? = remember(
         inputsReady, telemetry, targetNet, actualNetEgp, remainingMinutes,
         remainingKilometers, vehicleCosts, pickupKmText, pickupMinutesText,
@@ -510,6 +542,89 @@ fun LiveDrivingPanel(
                             color = DrivingPanelMuted, fontSize = 9.sp
                         )
                     }
+                    Text(
+                        "ترتيب عدة وجهات — سطر لكل منطقة: zoneId|المسافة_كم|الوقت_دقيقة",
+                        color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 11.sp
+                    )
+                    OutlinedTextField(
+                        value = destinationRoutesText,
+                        onValueChange = {
+                            destinationRoutesText = it.take(2_500)
+                            confirmedDestinationRoutes = emptyList()
+                            destinationRouteStatus = "تغيرت البيانات؛ اضغط اعتماد تحديث المسارات لإعادة التحقق."
+                        },
+                        label = { Text("مثال: 881...|3.2|11", fontSize = 10.sp) },
+                        singleLine = false,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = {
+                            val confirmedAt = System.currentTimeMillis()
+                            nowEpochMillis = confirmedAt
+                            val parsed = ZoneRepositionRouteParser.parse(
+                                input = destinationRoutesText,
+                                observedAtEpochMillis = confirmedAt,
+                            )
+                            if (parsed.error == null) {
+                                confirmedDestinationRoutes = parsed.routes
+                                destinationRouteStatus = "تم اعتماد \${parsed.routes.size} مسارات. صلاحيتها دقيقتان فقط؛ حدّثها بعد ذلك."
+                            } else {
+                                confirmedDestinationRoutes = emptyList()
+                                destinationRouteStatus = parsed.error
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B746E)),
+                    ) { Text("اعتماد تحديث المسارات") }
+                    Text(destinationRouteStatus, color = DrivingPanelMuted, fontSize = 9.sp)
+                    zoneRepositionReport?.let { report ->
+                        report.blockingReason?.let {
+                            Text("لا توجد توصية انتقال: \$it", color = Color(0xFFFFD38A), fontSize = 10.sp)
+                        }
+                        if (report.recommendedZoneId != null) {
+                            Text(
+                                "أفضل انتقال محسوب: \${report.recommendedZoneId}",
+                                color = DrivingPanelAccent,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 13.sp,
+                            )
+                        } else if (report.blockingReason == null) {
+                            Text(
+                                "لا توجد وجهة تتجاوز حد التفوق المطلوب بعد خصم التكلفة.",
+                                color = DrivingPanelMuted,
+                                fontSize = 10.sp,
+                            )
+                        }
+                        report.assessments.forEach { assessment ->
+                            val statusLabel = when (assessment.status) {
+                                ZoneRepositionStatus.RECOMMEND_MOVE -> "مناسب للتحرك"
+                                ZoneRepositionStatus.BELOW_REQUIRED_ADVANTAGE -> "ابقَ في مكانك"
+                                ZoneRepositionStatus.NEEDS_ROUTE -> "بيانات الطريق ناقصة"
+                                ZoneRepositionStatus.STALE_ROUTE -> "حدّث الطريق"
+                                ZoneRepositionStatus.INFEASIBLE -> "غير ممكن ضمن الوردية"
+                                ZoneRepositionStatus.UNUSABLE_ZONE_EVIDENCE -> "عينة المنطقة غير كافية"
+                            }
+                            Text(
+                                "\${assessment.rank}. \${assessment.zoneId} — \$statusLabel",
+                                color = if (assessment.status == ZoneRepositionStatus.RECOMMEND_MOVE) DrivingPanelAccent else DrivingPanelText,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp,
+                            )
+                            assessment.expectedAdvantageEgp?.let { advantage ->
+                                Text(
+                                    "الميزة المتوقعة: \${String.format(Locale.US, "%.2f", advantage)} ج.م · تكلفة الانتقال: \${String.format(Locale.US, "%.2f", assessment.repositionCostEgp ?: 0.0)} ج.م",
+                                    color = DrivingPanelMuted,
+                                    fontSize = 9.sp,
+                                )
+                            }
+                            Text(assessment.reason, color = DrivingPanelMuted, fontSize = 9.sp)
+                        }
+                    }
+                    Text(
+                        "محرك الترتيب لا يجلب الطرق تلقائيًا. أدخل المسافة والزمن من مصدر ملاحة موثوق، ثم حدّثهما خلال دقيقتين. أثناء الحركة لا تستخدم الحقول؛ لا ينفذ التطبيق انتقالًا تلقائيًا.",
+                        color = Color(0xFFFFD38A),
+                        fontSize = 9.sp
+                    )
                     Text(
                         "القرار الحي يحتاج 5 رحلات مكتملة حديثة على الأقل لكل منطقة، وقياسًا صالحًا لمسافة وزمن الانتقال. ترك المنطقة البديلة فارغًا يجعل النظام يختار أعلى بديل مؤهل من سجلّك.",
                         color = DrivingPanelMuted, fontSize = 9.sp
