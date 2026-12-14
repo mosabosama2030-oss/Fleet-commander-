@@ -18,7 +18,7 @@ class ZonePerformanceIntelligenceEngineTest {
         durationMinutes: Double = 30.0,
         waitMinutes: Double? = 30.0,
         recordedAt: Long = 1_000L,
-    ) {
+    ): RideHistoryRecord {
         val fuelCost = if (net < 0.0) 30.0 else 1.0
         return RideHistoryRecord(
             id = UUID.randomUUID().toString(),
