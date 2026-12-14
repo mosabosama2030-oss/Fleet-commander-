@@ -190,7 +190,7 @@ class LocationForegroundService : Service() {
                 updatedAtEpochMillis = System.currentTimeMillis()
             )
             val stored = runCatching { store.load() }.getOrNull()
-            if (stored?.shiftId == stopped.shiftId) {
+            if (stored != null && stored.shiftId == stopped.shiftId) {
                 val merged = stopped.copy(shiftBudget = stored.shiftBudget)
                 runCatching { store.save(merged) }
                 DrivingTelemetryEventBus.publish(merged)
