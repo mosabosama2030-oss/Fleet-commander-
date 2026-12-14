@@ -1,5 +1,12 @@
 package com.mosaabai.fleetcommander.economics
 
+enum class RideOfferFareBasis {
+    /** The displayed fare is before the platform deducts its fee. */
+    GROSS_BEFORE_PLATFORM_FEE,
+    /** The displayed fare is already the driver's payout after the platform fee. */
+    DRIVER_PAYOUT_AFTER_PLATFORM_FEE,
+}
+
 /**
  * Compatibility contract for the standalone ride-offer calculator.
  *
