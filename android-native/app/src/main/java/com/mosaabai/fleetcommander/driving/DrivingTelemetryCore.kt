@@ -1,0 +1,209 @@
+package com.mosaabai.fleetcommander.driving
+
+import com.mosaabai.fleetcommander.shift.DriverInteractionMode
+import com.mosaabai.fleetcommander.shift.InMotionContext
+import com.mosaabai.fleetcommander.shift.InMotionDecision
+import com.mosaabai.fleetcommander.shift.InMotionDecisionEngine
+import com.mosaabai.fleetcommander.shift.InMotionPhase
+import com.mosaabai.fleetcommander.shift.InMotionShiftBudget
+import com.mosaabai.fleetcommander.shift.InMotionVehicleCosts
+import com.mosaabai.fleetcommander.shift.InMotionZoneEstimate
+
+enum class DrivingPhase {
+    UNKNOWN,
+    SEARCHING_EMPTY,
+    APPROACHING_PICKUP_UNPAID,
+    PASSENGER_ONBOARD
+}
+
+/**
+ * A raw location fix exists only in memory while calculating distance.
+ * Coordinates are intentionally absent from the persisted telemetry snapshot.
+ */
+data class LocationPoint(
+    val latitude: Double,
+    val longitude: Double,
+    val accuracyMeters: Double,
+    val speedMetersPerSecond: Double?,
+    val timestampEpochMillis: Long
+)
+
+data class DrivingTelemetrySnapshot(
+    val phase: DrivingPhase = DrivingPhase.UNKNOWN,
+    val accumulatedDistanceMeters: Double = 0.0,
+    val speedKmh: Double? = null,
+    val lastFixEpochMillis: Long? = null,
+    val rejectedFixCount: Int = 0,
+    val updatedAtEpochMillis: Long = 0L
+) {
+    val accumulatedDistanceKm: Double
+        get() = accumulatedDistanceMeters / 1_000.0
+}
+
+enum class LocationFixDisposition {
+    ACCEPTED_FIRST_FIX,
+    ACCEPTED_WITH_DISTANCE,
+    ACCEPTED_WITHOUT_DISTANCE,
+    REJECTED_INVALID,
+    REJECTED_INACCURATE,
+    REJECTED_NON_MONOTONIC,
+    REJECTED_IMPLAUSIBLE_JUMP
+}
+
+data class LocationFixResult(
+    val disposition: LocationFixDisposition,
+    val snapshot: DrivingTelemetrySnapshot
+)
+
+/**
+ * Filters poor GPS fixes and accumulates distance without persisting coordinates.
+ * A new accumulator starts with no previous point, so a service restart can lose
+ * at most the unpersisted gap; it never fabricates distance across that gap.
+ */
+class LocationAccumulator(
+    initialSnapshot: DrivingTelemetrySnapshot = DrivingTelemetrySnapshot(),
+    private val minimumAccuracyMeters: Double = 35.0,
+    private val minimumMovementMeters: Double = 8.0,
+    private val maximumPlausibleSpeedMetersPerSecond: Double = 44.44
+) {
+    var snapshot: DrivingTelemetrySnapshot = initialSnapshot
+        private set
+
+    private var previousPoint: LocationPoint? = null
+
+    fun setPhase(phase: DrivingPhase): DrivingTelemetrySnapshot {
+        snapshot = snapshot.copy(phase = phase, updatedAtEpochMillis = System.currentTimeMillis())
+        return snapshot
+    }
+
+    fun accept(point: LocationPoint): LocationFixResult {
+        if (!point.latitude.isFinite() || point.latitude !in -90.0..90.0 ||
+            !point.longitude.isFinite() || point.longitude !in -180.0..180.0 ||
+            !point.accuracyMeters.isFinite() || point.accuracyMeters <= 0.0 ||
+            point.timestampEpochMillis <= 0L ||
+            point.speedMetersPerSecond?.let { !it.isFinite() || it < 0.0 || it > 70.0 } == true
+        ) return reject(LocationFixDisposition.REJECTED_INVALID)
+
+        if (point.accuracyMeters > minimumAccuracyMeters) {
+            return reject(LocationFixDisposition.REJECTED_INACCURATE)
+        }
+
+        val previous = previousPoint
+        if (previous == null) {
+            previousPoint = point
+            snapshot = snapshot.copy(
+                speedKmh = point.speedMetersPerSecond?.times(3.6)?.takeIf { it.isFinite() && it in 0.0..250.0 },
+                lastFixEpochMillis = point.timestampEpochMillis,
+                updatedAtEpochMillis = point.timestampEpochMillis
+            )
+            return LocationFixResult(LocationFixDisposition.ACCEPTED_FIRST_FIX, snapshot)
+        }
+
+        val elapsedMillis = point.timestampEpochMillis - previous.timestampEpochMillis
+        if (elapsedMillis <= 0L) return reject(LocationFixDisposition.REJECTED_NON_MONOTONIC)
+
+        val distance = haversineMeters(previous.latitude, previous.longitude, point.latitude, point.longitude)
+        val elapsedSeconds = elapsedMillis / 1_000.0
+        val uncertaintyAllowance = maxOf(50.0, (previous.accuracyMeters + point.accuracyMeters) * 2.0)
+        val maximumDistance = maximumPlausibleSpeedMetersPerSecond * elapsedSeconds + uncertaintyAllowance
+        if (!distance.isFinite() || distance > maximumDistance) {
+            return reject(LocationFixDisposition.REJECTED_IMPLAUSIBLE_JUMP)
+        }
+
+        // Advance the anchor even on small movement so normal GPS jitter does not accumulate.
+        previousPoint = point
+        val shouldAddDistance = distance >= minimumMovementMeters
+        val speedFromFix = point.speedMetersPerSecond?.times(3.6)
+        val fallbackSpeed = distance / elapsedSeconds * 3.6
+        val acceptedSpeed = (speedFromFix ?: fallbackSpeed).takeIf { it.isFinite() && it in 0.0..250.0 }
+
+        snapshot = snapshot.copy(
+            accumulatedDistanceMeters = snapshot.accumulatedDistanceMeters + if (shouldAddDistance) distance else 0.0,
+            speedKmh = acceptedSpeed,
+            lastFixEpochMillis = point.timestampEpochMillis,
+            updatedAtEpochMillis = point.timestampEpochMillis
+        )
+        return LocationFixResult(
+            if (shouldAddDistance) LocationFixDisposition.ACCEPTED_WITH_DISTANCE
+            else LocationFixDisposition.ACCEPTED_WITHOUT_DISTANCE,
+            snapshot
+        )
+    }
+
+    private fun reject(disposition: LocationFixDisposition): LocationFixResult {
+        snapshot = snapshot.copy(
+            rejectedFixCount = (snapshot.rejectedFixCount + 1).coerceAtMost(Int.MAX_VALUE),
+            updatedAtEpochMillis = System.currentTimeMillis()
+        )
+        return LocationFixResult(disposition, snapshot)
+    }
+
+    private fun haversineMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
+        val earthRadiusMeters = 6_371_000.0
+        val dLat = Math.toRadians(lat2 - lat1)
+        val dLon = Math.toRadians(lon2 - lon1)
+        val a = kotlin.math.sin(dLat / 2.0) * kotlin.math.sin(dLat / 2.0) +
+            kotlin.math.cos(Math.toRadians(lat1)) * kotlin.math.cos(Math.toRadians(lat2)) *
+            kotlin.math.sin(dLon / 2.0) * kotlin.math.sin(dLon / 2.0)
+        return earthRadiusMeters * 2.0 * kotlin.math.atan2(kotlin.math.sqrt(a), kotlin.math.sqrt(1.0 - a))
+    }
+}
+
+data class LiveShiftDecisionInputs(
+    val targetNetEgp: Double,
+    val actualNetEgp: Double,
+    val remainingMinutes: Double,
+    val remainingKilometers: Double,
+    val vehicleCosts: InMotionVehicleCosts?,
+    val currentZone: InMotionZoneEstimate? = null,
+    val alternativeZone: InMotionZoneEstimate? = null,
+    val alternativeTravelKm: Double? = null,
+    val alternativeTravelMinutes: Double? = null,
+    val pickupRemainingKm: Double? = null,
+    val pickupRemainingMinutes: Double? = null
+)
+
+/** Adapter from measured telemetry and explicitly entered shift state into the existing deterministic engine. */
+class LiveDrivingDecisionAdapter(
+    private val engine: InMotionDecisionEngine = InMotionDecisionEngine()
+) {
+    fun evaluate(
+        telemetry: DrivingTelemetrySnapshot,
+        inputs: LiveShiftDecisionInputs,
+        nowEpochMillis: Long
+    ): InMotionDecision {
+        val phase = when (telemetry.phase) {
+            DrivingPhase.UNKNOWN -> InMotionPhase.UNKNOWN
+            DrivingPhase.SEARCHING_EMPTY -> InMotionPhase.SEARCHING_EMPTY
+            DrivingPhase.APPROACHING_PICKUP_UNPAID -> InMotionPhase.APPROACHING_PICKUP_UNPAID
+            DrivingPhase.PASSENGER_ONBOARD -> InMotionPhase.PASSENGER_ONBOARD
+        }
+        val lastFix = telemetry.lastFixEpochMillis
+        val ageSeconds = if (lastFix == null || lastFix <= 0L || nowEpochMillis < lastFix) {
+            Long.MAX_VALUE / 1_000L
+        } else {
+            (nowEpochMillis - lastFix) / 1_000L
+        }
+        return engine.evaluate(
+            InMotionContext(
+                phase = phase,
+                speedKmh = telemetry.speedKmh,
+                telemetryAgeSeconds = ageSeconds,
+                nowEpochMillis = nowEpochMillis,
+                shift = InMotionShiftBudget(
+                    inputs.targetNetEgp,
+                    inputs.actualNetEgp,
+                    inputs.remainingMinutes,
+                    inputs.remainingKilometers
+                ),
+                vehicleCosts = inputs.vehicleCosts,
+                currentZone = inputs.currentZone,
+                alternativeZone = inputs.alternativeZone,
+                alternativeTravelKm = inputs.alternativeTravelKm,
+                alternativeTravelMinutes = inputs.alternativeTravelMinutes,
+                pickupRemainingKm = inputs.pickupRemainingKm,
+                pickupRemainingMinutes = inputs.pickupRemainingMinutes
+            )
+        )
+    }
+}
