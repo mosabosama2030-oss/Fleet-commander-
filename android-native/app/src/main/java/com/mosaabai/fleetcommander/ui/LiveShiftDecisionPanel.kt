@@ -216,21 +216,25 @@ fun LiveShiftDecisionPanel(
             decisionSession.onOperatingFactsChanged(operations)
         }
 
-        val fixAgeMillis = telemetry.lastFixEpochMillis?.let { nowEpochMillis - it }
-        val zoneIsFresh = telemetry.phase == DrivingPhase.SEARCHING_EMPTY &&
-            fixAgeMillis != null && fixAgeMillis in 0L..30_000L &&
-            telemetry.zoneCellId != null
-        val dwellMinutes = telemetry.zoneEnteredAtEpochMillis?.let {
-            (nowEpochMillis - it) / 60_000.0
+        val offerFixAgeMillis = telemetry.lastFixEpochMillis?.let {
+            offer.receivedAtEpochMillis - it
+        }
+        val zoneEnteredBeforeOffer = telemetry.zoneEnteredAtEpochMillis
+            ?.takeIf { it <= offer.receivedAtEpochMillis }
+        val dwellMinutes = zoneEnteredBeforeOffer?.let {
+            (offer.receivedAtEpochMillis - it) / 60_000.0
         }?.takeIf { it.isFinite() && it in 0.0..1_440.0 }
-        val zoneId = telemetry.zoneCellId.takeIf { zoneIsFresh && dwellMinutes != null }
+        val zoneIsFresh = telemetry.phase == DrivingPhase.SEARCHING_EMPTY &&
+            offerFixAgeMillis != null && offerFixAgeMillis in 0L..30_000L &&
+            telemetry.zoneCellId != null && dwellMinutes != null
+        val zoneId = telemetry.zoneCellId.takeIf { zoneIsFresh }
         val zoneWait = dwellMinutes.takeIf { zoneId != null }
 
         val snapshot = ShiftDecisionCoordinator().captureSnapshot(
             notification = notificationFacts,
             operations = operations,
             provider = offer.provider.name,
-            capturedAtEpochMillis = nowEpochMillis.coerceAtLeast(0L),
+            capturedAtEpochMillis = offer.receivedAtEpochMillis.coerceAtLeast(0L),
             zoneId = zoneId,
             waitBeforeRideMinutes = zoneWait,
         )
