@@ -157,10 +157,34 @@ class InMotionDecisionEngineTest {
     }
 
     @Test
-    fun lowFareIsNotAcceptedWithoutReliableCurrentZoneComparison() {
+    fun lowFareBelowVehicleNetPerKmFloorIsSkippedEvenWithoutZoneComparison() {
         val result = engine.evaluate(context(), offer(fare = 110.0, minimumPerHour = 150.0))
 
+        assertEquals(InMotionAction.SKIP_UNPROFITABLE_OFFER, result.action)
+        assertTrue(result.estimatedNetEgp!! > 0.0)
+        assertTrue(result.estimatedNetPerKmEgp!! < 15.0)
+    }
+
+    @Test
+    fun lowFareIsNotAcceptedWhenZoneWaitBaselineIsMissing() {
+        val result = engine.evaluate(
+            context(target = 1_000.0, actual = 500.0, remainingMinutes = 120.0),
+            offer(fare = 150.0, tripKm = 6.0, minimumPerHour = 150.0)
+        )
+
         assertEquals(InMotionAction.WAIT_FOR_BETTER_OFFER, result.action)
+    }
+
+    @Test
+    fun reachingShiftTargetStopsNewOfferAcceptance() {
+        val result = engine.evaluate(
+            context(target = 500.0, actual = 500.0),
+            offer()
+        )
+
+        assertEquals(InMotionAction.STOP_SHIFT_GOAL_REACHED, result.action)
+        assertEquals(ShiftGoalRisk.REACHED, result.goalRisk)
+        assertFalse(result.automaticRideActionPerformed)
     }
 
     @Test
