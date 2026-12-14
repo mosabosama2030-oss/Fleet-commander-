@@ -1,5 +1,6 @@
 package com.mosaabai.fleetcommander.operations
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,6 +31,33 @@ class ZoneOperatingSampleRulesTest {
         assertFalse(runCatching {
             ZoneOperatingSampleRules.validate(sample().copy(zoneId = " Nasr City"))
         }.isSuccess)
+    }
+
+    @Test
+    fun appendRetainsZoneEvidenceAndRejectsDuplicatesOrSilentEviction() {
+        val first = sample()
+        val state = DriverOperationsRules.appendZoneOperatingSample(
+            DriverOperationsState(),
+            first,
+        )
+        assertTrue(state.zoneOperatingSamples.single() == first)
+        assertFalse(runCatching {
+            DriverOperationsRules.appendZoneOperatingSample(state, first)
+        }.isSuccess)
+
+        val full = DriverOperationsState(
+            zoneOperatingSamples = (0 until DriverOperationsRules.MAX_ZONE_OPERATING_SAMPLES).map { index ->
+                sample().copy(
+                    id = UUID.randomUUID().toString(),
+                    recordedAtEpochMillis = 1_800_000_000_000L + index,
+                )
+            },
+        )
+        val rejected = runCatching {
+            DriverOperationsRules.appendZoneOperatingSample(full, sample())
+        }
+        assertFalse(rejected.isSuccess)
+        assertEquals(DriverOperationsRules.MAX_ZONE_OPERATING_SAMPLES, full.zoneOperatingSamples.size)
     }
 
     @Test
