@@ -110,6 +110,54 @@ class DrivingTelemetryCoreTest {
     }
 
     @Test
+    fun acceptedGpsFixProducesOnlyAValidH3CellToken() {
+        val accumulator = LocationAccumulator()
+        val result = accumulator.accept(point(30.0444, 31.2357, System.currentTimeMillis()))
+
+        assertTrue(H3ZoneCellAdapter.isCellAddress(result.snapshot.zoneCellId))
+        assertEquals(H3ZoneCellAdapter.DEFAULT_RESOLUTION, result.snapshot.zoneResolution)
+        assertEquals(null, result.snapshot.zoneEnteredAtEpochMillis)
+    }
+
+    @Test
+    fun searchDwellStartsOnFirstCellFixAndPersistsWhileCellIsUnchanged() {
+        val now = System.currentTimeMillis()
+        val accumulator = LocationAccumulator()
+        accumulator.setPhase(DrivingPhase.SEARCHING_EMPTY)
+        val first = accumulator.accept(point(30.0444, 31.2357, now))
+        val cell = first.snapshot.zoneCellId
+        assertTrue(H3ZoneCellAdapter.isCellAddress(cell))
+        assertEquals(now, first.snapshot.zoneEnteredAtEpochMillis)
+
+        val second = accumulator.accept(point(30.04441, 31.23571, now + 5_000L))
+        assertEquals(cell, second.snapshot.zoneCellId)
+        assertEquals(now, second.snapshot.zoneEnteredAtEpochMillis)
+    }
+
+    @Test
+    fun changingH3ResolutionClearsStaleCellUntilNextFix() {
+        val now = System.currentTimeMillis()
+        val accumulator = LocationAccumulator()
+        accumulator.accept(point(30.0444, 31.2357, now))
+        val changed = accumulator.setZoneResolution(9)
+
+        assertEquals(9, changed.zoneResolution)
+        assertEquals(null, changed.zoneCellId)
+        assertEquals(null, changed.zoneEnteredAtEpochMillis)
+
+        val next = accumulator.accept(point(30.0444, 31.2357, now + 5_000L))
+        assertTrue(H3ZoneCellAdapter.isCellAddress(next.snapshot.zoneCellId))
+        assertEquals(9, next.snapshot.zoneResolution)
+    }
+
+    @Test
+    fun h3AdapterRejectsInvalidCoordinatesAndUnsupportedResolutions() {
+        assertEquals(null, H3ZoneCellAdapter.cellAddress(91.0, 31.0, 8))
+        assertEquals(null, H3ZoneCellAdapter.cellAddress(30.0, 181.0, 8))
+        assertEquals(null, H3ZoneCellAdapter.cellAddress(30.0, 31.0, 6))
+    }
+
+    @Test
     fun passengerPhaseIsExplicitAndAlwaysContinuesCurrentRide() {
         val telemetry = DrivingTelemetrySnapshot(
             phase = DrivingPhase.PASSENGER_ONBOARD,
