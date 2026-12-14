@@ -161,7 +161,7 @@ class InMotionDecisionEngineTest {
         )
 
         assertEquals(InMotionAction.ACCEPT_OFFER_TO_KEEP_GOAL_ON_TRACK, result.action)
-        assertEquals(14.0, result.estimatedNetEgp?.let { 14.0 } ?: 0.0, 0.0001)
+        assertEquals(158.0, result.estimatedNetEgp!!, 0.0001)
         assertEquals(14.0, result.estimatedNetPerKmEgp?.let { result.estimatedNetEgp!! / it } ?: 0.0, 0.0001)
         assertTrue(result.estimatedNetEgp!! < 200.0)
     }
@@ -174,7 +174,7 @@ class InMotionDecisionEngineTest {
         )
 
         assertEquals(InMotionAction.SKIP_UNPROFITABLE_OFFER, result.action)
-        assertTrue(result.spokenMessageArabic.contains("الرجوع الفارغ"))
+        assertTrue(result.reasonArabic.contains("الرجوع الفارغ"))
     }
 
     @Test
