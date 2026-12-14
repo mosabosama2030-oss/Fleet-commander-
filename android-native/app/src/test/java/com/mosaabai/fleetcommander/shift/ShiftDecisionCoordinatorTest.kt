@@ -94,6 +94,39 @@ class ShiftDecisionCoordinatorTest {
     }
 
     @Test
+    fun completeDecisionCapturesSameEconomicsAndOfferTimeZone() {
+        val card = coordinator.evaluate(notification(), operations())
+        val snapshot = coordinator.captureSnapshot(
+            notification = notification(),
+            operations = operations(),
+            provider = "UBER",
+            capturedAtEpochMillis = 123_456L,
+            zoneId = "882a107289fffff",
+            waitBeforeRideMinutes = 8.5,
+        )
+
+        assertEquals(ShiftRecommendation.ACCEPT, card.recommendation)
+        assertEquals(ShiftRecommendation.ACCEPT, snapshot?.recommendation)
+        assertEquals(card.netEgp, snapshot?.estimatedNetEgp)
+        assertEquals(card.totalDistanceKm, snapshot?.totalDistanceKm)
+        assertEquals("882a107289fffff", snapshot?.zoneId)
+        assertEquals(8.5, snapshot?.waitBeforeRideMinutes!!, 0.0001)
+        assertEquals(123_456L, snapshot.capturedAtEpochMillis)
+    }
+
+    @Test
+    fun incompleteDecisionDoesNotPersistAnOutcomeSnapshot() {
+        val incomplete = operations(trip = sourced(null, ShiftInputSource.MANUAL_ENTRY))
+        val snapshot = coordinator.captureSnapshot(
+            notification = notification(),
+            operations = incomplete,
+            provider = "UBER",
+            capturedAtEpochMillis = 123_456L,
+        )
+        assertNull(snapshot)
+    }
+
+    @Test
     fun cardAlwaysRequiresDriverConfirmationAndNeverPerformsAutomaticAction() {
         val result = coordinator.evaluate(notification(), operations())
 
