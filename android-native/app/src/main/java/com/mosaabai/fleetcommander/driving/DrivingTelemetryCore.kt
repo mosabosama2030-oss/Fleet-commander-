@@ -131,8 +131,7 @@ class LocationAccumulator(
         }
         val changed = cell != snapshot.zoneCellId
         val enteredAt = if (snapshot.phase == DrivingPhase.SEARCHING_EMPTY && cell != null) {
-            if (changed) point?.timestampEpochMillis ?: now
-            else snapshot.zoneEnteredAtEpochMillis ?: now
+            if (changed) now else snapshot.zoneEnteredAtEpochMillis ?: now
         } else null
         snapshot = snapshot.copy(
             zoneCellId = cell,
