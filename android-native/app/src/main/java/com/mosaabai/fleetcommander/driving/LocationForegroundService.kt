@@ -63,6 +63,9 @@ class LocationForegroundService : Service() {
         DrivingTelemetryEventBus.registerPhaseChangeListener { phase ->
             if (::accumulator.isInitialized) accumulator.setPhase(phase)
         }
+        DrivingTelemetryEventBus.registerShiftBudgetChangeListener { budget ->
+            if (::accumulator.isInitialized) accumulator.setShiftBudget(budget)
+        }
         locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         createNotificationChannel()
     }
@@ -161,9 +164,16 @@ class LocationForegroundService : Service() {
     }
 
     private fun persistSnapshot(snapshot: DrivingTelemetrySnapshot) {
-        runCatching { store.save(snapshot) }.onSuccess {
+        val stored = runCatching { store.load() }.getOrNull() ?: return
+        if (stored.shiftId != snapshot.shiftId) {
+            stopTracking(persist = false)
+            return
+        }
+        val merged = snapshot.copy(shiftBudget = stored.shiftBudget)
+        runCatching { store.save(merged) }.onSuccess {
+            accumulator.setShiftBudget(stored.shiftBudget)
             lastPersistedAtEpochMillis = System.currentTimeMillis()
-            lastPersistedDistanceMeters = snapshot.accumulatedDistanceMeters
+            lastPersistedDistanceMeters = merged.accumulatedDistanceMeters
         }
     }
 
@@ -179,13 +189,20 @@ class LocationForegroundService : Service() {
                 speedKmh = null,
                 updatedAtEpochMillis = System.currentTimeMillis()
             )
-            runCatching { store.save(stopped) }
-            DrivingTelemetryEventBus.publish(stopped)
+            val stored = runCatching { store.load() }.getOrNull()
+            if (stored?.shiftId == stopped.shiftId) {
+                val merged = stopped.copy(shiftBudget = stored.shiftBudget)
+                runCatching { store.save(merged) }
+                DrivingTelemetryEventBus.publish(merged)
+            } else {
+                DrivingTelemetryEventBus.publish(stopped)
+            }
         }
     }
 
     override fun onDestroy() {
         DrivingTelemetryEventBus.registerPhaseChangeListener(null)
+        DrivingTelemetryEventBus.registerShiftBudgetChangeListener(null)
         stopTracking(persist = !suppressFinalPersistence)
         super.onDestroy()
     }
