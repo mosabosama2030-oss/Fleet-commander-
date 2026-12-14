@@ -147,7 +147,10 @@ class LocationAccumulator(
         )
         val shouldAddDistance = distanceFromAnchor >= minimumMovementMeters
         if (shouldAddDistance) distanceAnchorPoint = point
-        val acceptedSpeed = point.speedMetersPerSecond?.times(3.6)?.takeIf { it.isFinite() && it in 0.0..250.0 }
+        val acceptedSpeed = point.speedMetersPerSecond
+            ?.times(3.6)
+            ?.takeIf { it.isFinite() && it in 0.0..250.0 }
+            ?: (stepDistance / elapsedSeconds * 3.6).takeIf { it.isFinite() && it in 0.0..250.0 }
 
         snapshot = snapshot.copy(
             accumulatedDistanceMeters = snapshot.accumulatedDistanceMeters + if (shouldAddDistance) distanceFromAnchor else 0.0,
