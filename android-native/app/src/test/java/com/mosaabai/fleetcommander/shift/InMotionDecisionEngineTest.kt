@@ -64,7 +64,7 @@ class InMotionDecisionEngineTest {
         minutes: Double = 60.0,
         minimumPerHour: Double = 150.0,
         minimumPerKm: Double = 15.0,
-        emptyReturnKm: Double = 0.0,
+        emptyReturnKm: Double? = 0.0,
     ) = RideOfferEconomicsInput(
         fareEgp = fare,
         fareBasis = RideOfferFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE,
@@ -144,6 +144,14 @@ class InMotionDecisionEngineTest {
         assertEquals(30.0, result.requiredNetPerKmEgp!!, 0.0001)
         assertEquals(ShiftGoalRisk.AT_RISK, result.goalRisk)
         assertEquals(InMotionAction.WAIT_FOR_BETTER_OFFER, result.action)
+    }
+
+    @Test
+    fun missingEmptyReturnDistanceBlocksInMotionOfferDecision() {
+        val result = engine.evaluate(context(), offer(emptyReturnKm = null))
+
+        assertEquals(InMotionAction.NEEDS_DATA, result.action)
+        assertTrue(result.missingFields.contains("emptyReturnDistanceKm"))
     }
 
     @Test
