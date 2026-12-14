@@ -14,6 +14,7 @@ import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
 import android.os.Build
+import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
 import com.mosaabai.fleetcommander.MainActivity
@@ -27,6 +28,7 @@ class LocationForegroundService : Service() {
     private lateinit var store: DrivingTelemetryStore
     private lateinit var accumulator: LocationAccumulator
     private var isRequestingUpdates = false
+    private var locationThread: HandlerThread? = null
     private var lastPersistedAtEpochMillis = 0L
     private var lastPersistedDistanceMeters = 0.0
 
@@ -129,12 +131,14 @@ class LocationForegroundService : Service() {
             else -> throw IllegalStateException("No permitted location provider is enabled")
         }
 
+        val callbackThread = HandlerThread("FleetCommanderLocation").apply { start() }
+        locationThread = callbackThread
         locationManager.requestLocationUpdates(
             provider,
             LOCATION_INTERVAL_MILLIS,
             MINIMUM_UPDATE_DISTANCE_METERS,
             locationListener,
-            Looper.getMainLooper()
+            callbackThread.looper
         )
         isRequestingUpdates = true
     }
@@ -151,6 +155,8 @@ class LocationForegroundService : Service() {
             runCatching { locationManager.removeUpdates(locationListener) }
             isRequestingUpdates = false
         }
+        locationThread?.quitSafely()
+        locationThread = null
         if (::accumulator.isInitialized && ::store.isInitialized) {
             val stopped = accumulator.snapshot.copy(
                 speedKmh = null,
