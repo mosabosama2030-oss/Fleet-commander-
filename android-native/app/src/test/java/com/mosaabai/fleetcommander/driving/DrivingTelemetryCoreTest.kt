@@ -151,6 +151,16 @@ class DrivingTelemetryCoreTest {
     }
 
     @Test
+    fun h3AdapterSupportsConfiguredResolutionsSevenThroughNine() {
+        val cells = (7..9).mapNotNull {
+            H3ZoneCellAdapter.cellAddress(30.0444, 31.2357, it)
+        }
+        assertEquals(3, cells.size)
+        assertTrue(cells.all(H3ZoneCellAdapter::isCellAddress))
+        assertEquals(3, cells.distinct().size)
+    }
+
+    @Test
     fun h3AdapterRejectsInvalidCoordinatesAndUnsupportedResolutions() {
         assertEquals(null, H3ZoneCellAdapter.cellAddress(91.0, 31.0, 8))
         assertEquals(null, H3ZoneCellAdapter.cellAddress(30.0, 181.0, 8))
