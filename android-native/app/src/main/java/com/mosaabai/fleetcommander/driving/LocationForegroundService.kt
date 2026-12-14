@@ -72,6 +72,10 @@ class LocationForegroundService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (!::store.isInitialized || !::accumulator.isInitialized || !::locationManager.isInitialized) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
             stopTracking()
             stopForeground(true)
