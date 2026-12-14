@@ -30,6 +30,7 @@ data class LocationPoint(
 
 data class DrivingTelemetrySnapshot(
     val phase: DrivingPhase = DrivingPhase.UNKNOWN,
+    val shiftId: String? = null,
     val accumulatedDistanceMeters: Double = 0.0,
     val speedKmh: Double? = null,
     val lastFixEpochMillis: Long? = null,
