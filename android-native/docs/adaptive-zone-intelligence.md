@@ -66,3 +66,17 @@ The ride journal can prefill the zone and waiting time from the selected origina
 ## Remaining integration boundary
 
 This is historical driver-outcome intelligence, not live demand estimation. H3 cells identify spatial buckets but do not tell the app how many platform requests are available, how many drivers are nearby, or the current traffic. No Uber/DiDi private APIs, traffic feed, or live request telemetry are connected. Route distance/time remain explicit driver inputs, and reposition decisions continue to require the existing in-motion engine's cost and feasibility gates. A map overlay and external live-demand heat map are not yet implemented.
+
+
+## Multi-destination reposition ranking
+
+`ZoneRepositionRankingEngine` ranks any supplied set of destination zones using the same completed-ride evidence. It requires a fresh route observation for each destination (2-minute default route freshness), a current zone with enough fresh samples, and valid vehicle/shift inputs.
+
+For the current area, expected earnings are capped by the smallest of:
+- Remaining net goal gap.
+- Median net/hour × remaining shift time.
+- Median net/km × remaining shift distance.
+
+For a destination, the engine deducts route time and route distance from the shift budgets, computes the same capped earnings capacity, then deducts fuel, wear, and driver-time cost for the reposition leg. It only marks a destination recommendable when the post-move advantage exceeds the stricter of the absolute and percentage thresholds. Missing/stale routes, thin/old zone samples, invalid vehicle costs, or a completed shift target fail closed.
+
+The ranker accepts route observations as inputs; it does not fetch routes, estimate traffic, or initiate navigation. The current live UI does not yet provide a multi-destination route feed, so production orchestration still needs a trusted route source before this ranking can drive real-time movement guidance.
