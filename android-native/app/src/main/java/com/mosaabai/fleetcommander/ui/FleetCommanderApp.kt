@@ -379,14 +379,15 @@ fun FleetCommanderApp() {
                         onDeleteLocalData = {
                             storageBusy = true
                             storageStatus = "جارٍ إيقاف تتبع الموقع وحذف البيانات المحلية ومفاتيح التشفير…"
-                            runCatching {
-                                context.startService(
-                                    Intent(context, LocationForegroundService::class.java)
-                                        .setAction(LocationForegroundService.ACTION_CLEAR_AND_STOP)
-                                )
-                            }
                             scope.launch {
                                 try {
+                                    val clearComponent = context.startService(
+                                        Intent(context, LocationForegroundService::class.java)
+                                            .setAction(LocationForegroundService.ACTION_CLEAR_AND_STOP)
+                                    )
+                                    if (clearComponent == null) {
+                                        throw IllegalStateException("Unable to stop and clear location tracking")
+                                    }
                                     withContext(Dispatchers.IO) {
                                         RideOfferInboxStore(context.applicationContext).clear()
                                         driverOperationsStore.clear()
