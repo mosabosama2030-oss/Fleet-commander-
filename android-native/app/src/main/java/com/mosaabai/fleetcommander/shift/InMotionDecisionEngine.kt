@@ -7,7 +7,7 @@ import com.mosaabai.fleetcommander.economics.RideOfferDecision
 
 enum class InMotionPhase { SEARCHING_EMPTY, APPROACHING_PICKUP_UNPAID, PASSENGER_ONBOARD, UNKNOWN }
 enum class InMotionAction {
-    WAIT_IN_CURRENT_ZONE, REPOSITION_TO_BETTER_ZONE,
+    WAIT_IN_CURRENT_ZONE, STOP_MOVING_AND_WAIT_SAFELY, REPOSITION_TO_BETTER_ZONE,
     ACCEPT_OFFER_TO_KEEP_GOAL_ON_TRACK, ACCEPT_LOW_FARE_AS_BETTER_THAN_WAIT,
     WAIT_FOR_BETTER_OFFER, SKIP_UNPROFITABLE_OFFER, CONTINUE_TO_PICKUP,
     CONTINUE_PASSENGER_TRIP, STOP_SHIFT_GOAL_REACHED, STOP_SHIFT_NO_REMAINING_CAPACITY,
@@ -303,16 +303,16 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         val current = c.currentZone
         val alternative = c.alternativeZone
         if (!isUsable(current, c.nowEpochMillis) || !isUsable(alternative, c.nowEpochMillis)) return result(
-            InMotionAction.WAIT_IN_CURRENT_ZONE, c, interaction,
+            InMotionAction.STOP_MOVING_AND_WAIT_SAFELY, c, interaction,
             current?.takeIf { isUsable(it, c.nowEpochMillis) }?.let { zoneGoalRisk(c.shift, it) }
                 ?: goalRisk(c.shift, null),
-            "انتظر في منطقتك الحالية",
-            "لا توجد مقارنة حديثة وكافية بين منطقتك ومنطقة بديلة. تجنب استهلاك البنزين في تنقل غير مدعوم ببيانات.",
-            "قرار إعادة التموضع يحتاج سجلات صافي ربح فعلية وحديثة في المنطقتين."
+            "توقف عن الدوران وانتظر في مكان آمن",
+            "لا توجد مقارنة حديثة وموثوقة تبرر مواصلة البحث بالسيارة. لا تحرق البنزين في الدوران؛ عند أقرب مكان آمن توقف وانتظر عرضًا جديدًا.",
+            "بيانات المنطقة الحالية أو البديلة غير كافية لتبرير استهلاك وقود إضافي."
         )
         if (requireNotNull(current).zoneId == requireNotNull(alternative).zoneId) return result(
-            InMotionAction.WAIT_IN_CURRENT_ZONE, c, interaction, goalRisk(c.shift, null),
-            "ابقَ في المنطقة الحالية", "المنطقة البديلة هي نفس منطقتك الحالية. لا توجد فائدة من التحرك.",
+            InMotionAction.STOP_MOVING_AND_WAIT_SAFELY, c, interaction, goalRisk(c.shift, null),
+            "توقف عن الدوران وانتظر في مكان آمن", "المنطقة البديلة هي نفس منطقتك الحالية. لا توجد فائدة من التحرك؛ توقف عند أقرب مكان آمن وانتظر.",
             "لا يوجد انتقال جغرافي فعلي."
         )
         val travelKm = c.alternativeTravelKm
@@ -374,14 +374,17 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         )
         val shouldMove = advantage >= requiredAdvantage
         return result(
-            if (shouldMove) InMotionAction.REPOSITION_TO_BETTER_ZONE else InMotionAction.WAIT_IN_CURRENT_ZONE,
+            if (shouldMove) InMotionAction.REPOSITION_TO_BETTER_ZONE
+            else if (advantage <= 0.0) InMotionAction.STOP_MOVING_AND_WAIT_SAFELY
+            else InMotionAction.WAIT_IN_CURRENT_ZONE,
             c, interaction,
             if (shouldMove) zoneGoalRisk(
                 c.shift, alternativeZoneEstimate, alternativeWorkingMinutes, alternativeWorkingKilometers
             ) else zoneGoalRisk(c.shift, currentZoneEstimate),
             if (shouldMove) "تحرّك إلى المنطقة الأعلى عائدًا" else "ابقَ في منطقتك الحالية",
             if (shouldMove) "بعد خصم تكلفة الوقود والصيانة وقيمة وقت الانتقال، المنطقة البديلة يُتوقع أن تحقق زيادة صافية تقارب ${money(advantage)} جنيه. تحرّك فقط عندما يكون ذلك آمنًا."
-            else "الفرق المتوقع بعد خصم الوقود والوقت لا يبرر الانتقال. وفر البنزين وانتظر عرضًا في منطقتك.",
+            else if (advantage <= 0.0) "الانتقال سيستهلك وقتًا ووقودًا أكثر مما سيضيفه. لا تواصل الدوران؛ توقف عند أقرب مكان آمن وانتظر."
+            else "الفرق المتوقع لا يبرر الانتقال. ابقَ في منطقتك الحالية وانتظر عرضًا أفضل.",
             "المقارنة تستخدم متوسط صافي الساعة الفعلي في المنطقتين وعدد العينات وحداثتها.",
             repositionCostEgp = repositionCost, expectedAdvantageEgp = advantage
         )
