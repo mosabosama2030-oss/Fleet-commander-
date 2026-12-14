@@ -19,11 +19,13 @@ class RideOfferEconomicsEngineTest {
         otherCosts: Double? = 0.0,
         minimumPerHour: Double? = 150.0,
         minimumPerKm: Double? = 8.0,
+        emptyReturnKm: Double? = 0.0,
     ) = RideOfferEconomicsInput(
         fareEgp = fare,
         fareBasis = fareBasis,
         pickupDistanceKm = pickupKm,
         tripDistanceKm = tripKm,
+        emptyReturnDistanceKm = emptyReturnKm,
         estimatedMinutes = minutes,
         fuelConsumptionLitersPer100Km = consumption,
         fuelPriceEgpPerLiter = fuelPrice,
@@ -48,6 +50,33 @@ class RideOfferEconomicsEngineTest {
         assertEquals(12.0, result.totalDistanceKm!!, 0.0001)
         assertEquals(175.2, result.netPerHourEgp!!, 0.0001)
         assertEquals(9.733333, result.netPerKmEgp!!, 0.0001)
+    }
+
+    @Test
+    fun missingEmptyReturnDistanceNeverProducesAnAcceptDecision() {
+        val result = RideOfferEconomicsEngine.evaluate(completeInput(emptyReturnKm = null))
+
+        assertEquals(RideOfferDecision.NEEDS_DATA, result.decision)
+        assertTrue(result.missingInputs.contains("emptyReturnDistanceKm"))
+        assertEquals(null, result.netEarningsEgp)
+    }
+
+    @Test
+    fun confirmedEmptyReturnDistanceIsIncludedInFuelWearAndNetPerKm() {
+        val result = RideOfferEconomicsEngine.evaluate(
+            completeInput(
+                emptyReturnKm = 5.0,
+                minimumPerHour = 0.0,
+                minimumPerKm = 0.0,
+            )
+        )
+
+        assertEquals(RideOfferDecision.ACCEPT, result.decision)
+        assertEquals(17.0, result.totalDistanceKm!!, 0.0001)
+        assertEquals(27.2, result.fuelCostEgp!!, 0.0001)
+        assertEquals(34.0, result.maintenanceCostEgp!!, 0.0001)
+        assertEquals(98.8, result.netEarningsEgp!!, 0.0001)
+        assertEquals(98.8 / 17.0, result.netPerKmEgp!!, 0.0001)
     }
 
     @Test
