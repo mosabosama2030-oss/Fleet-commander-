@@ -73,46 +73,71 @@ class ShiftDecisionCoordinator(
         notification: NotificationRideOfferFacts,
         operations: ShiftOperationalFacts
     ): ShiftDecisionCard {
+        val input = resolveInput(notification, operations)
+        return engine.assess(input).toCard(notification.offerId.value)
+    }
+
+    /**
+     * Captures a replayable decision snapshot only when the deterministic assessment is
+     * complete. Optional zone metadata is the coarse H3 cell at offer time, never coordinates.
+     */
+    fun captureSnapshot(
+        notification: NotificationRideOfferFacts,
+        operations: ShiftOperationalFacts,
+        provider: String,
+        capturedAtEpochMillis: Long,
+        zoneId: String? = null,
+        waitBeforeRideMinutes: Double? = null,
+    ): com.mosaabai.fleetcommander.operations.RideDecisionSnapshot? {
+        val input = resolveInput(notification, operations)
+        val assessment = engine.assess(input)
+        if (assessment.status != ShiftDecisionStatus.READY ||
+            assessment.recommendation !in setOf(
+                ShiftRecommendation.ACCEPT, ShiftRecommendation.WAIT, ShiftRecommendation.SKIP
+            )
+        ) return null
+        return com.mosaabai.fleetcommander.operations.RideDecisionSnapshot.capture(
+            offerId = notification.offerId.value ?: return null,
+            provider = provider,
+            capturedAtEpochMillis = capturedAtEpochMillis,
+            input = input,
+            assessment = assessment,
+            zoneId = zoneId,
+            waitBeforeRideMinutes = waitBeforeRideMinutes,
+        )
+    }
+
+    private fun resolveInput(
+        notification: NotificationRideOfferFacts,
+        operations: ShiftOperationalFacts,
+    ): ShiftDecisionInput {
         val fare = preferExplicit(
             operations.fareManualOverrideEgp,
             notification.fareEgp
         )
-
         val pickupFromNotification =
             notificationDistanceFor(notification, OfferDistanceMeaning.PICKUP_APPROACH)
         val tripFromNotification =
             notificationDistanceFor(notification, OfferDistanceMeaning.PAID_TRIP)
-
         val duration = preferExplicit(
             operations.durationManualMinutes,
             notification.estimatedDurationMinutes
         )
-
-        val assessment = engine.assess(
-            ShiftDecisionInput(
-                fareEgp = fare,
-                fareBasis = operations.fareBasis,
-                commissionPercent = operations.commissionPercent,
-                pickupDistanceKm = preferExplicit(
-                    operations.pickupDistanceManualKm,
-                    pickupFromNotification
-                ),
-                tripDistanceKm = preferExplicit(
-                    operations.tripDistanceManualKm,
-                    tripFromNotification
-                ),
-                emptyReturnDistanceKm = operations.emptyReturnDistanceKm,
-                totalDurationMinutes = duration,
-                fuelConsumptionLitersPer100Km = operations.fuelConsumptionLitersPer100Km,
-                fuelPriceEgpPerLiter = operations.fuelPriceEgpPerLiter,
-                maintenanceCostEgpPerKm = operations.maintenanceCostEgpPerKm,
-                otherCostEgp = operations.otherCostEgp,
-                minimumNetPerHourEgp = operations.minimumNetPerHourEgp,
-                minimumNetPerKmEgp = operations.minimumNetPerKmEgp
-            )
+        return ShiftDecisionInput(
+            fareEgp = fare,
+            fareBasis = operations.fareBasis,
+            commissionPercent = operations.commissionPercent,
+            pickupDistanceKm = preferExplicit(operations.pickupDistanceManualKm, pickupFromNotification),
+            tripDistanceKm = preferExplicit(operations.tripDistanceManualKm, tripFromNotification),
+            emptyReturnDistanceKm = operations.emptyReturnDistanceKm,
+            totalDurationMinutes = duration,
+            fuelConsumptionLitersPer100Km = operations.fuelConsumptionLitersPer100Km,
+            fuelPriceEgpPerLiter = operations.fuelPriceEgpPerLiter,
+            maintenanceCostEgpPerKm = operations.maintenanceCostEgpPerKm,
+            otherCostEgp = operations.otherCostEgp,
+            minimumNetPerHourEgp = operations.minimumNetPerHourEgp,
+            minimumNetPerKmEgp = operations.minimumNetPerKmEgp,
         )
-
-        return assessment.toCard(notification.offerId.value)
     }
 
     private fun notificationDistanceFor(
