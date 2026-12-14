@@ -67,7 +67,9 @@ data class InMotionOfferCandidate(
     /** Required expected empty travel after passenger drop-off; null is never treated as zero. */
     val emptyReturnDistanceKm: Double?,
     /** Required expected time for empty travel; null is never treated as zero. */
-    val emptyReturnDurationMinutes: Double?
+    val emptyReturnDurationMinutes: Double?,
+    /** Exact provenance for candidate inputs; unlabelled values remain unknown to the kernel. */
+    val inputSources: Map<String, ShiftInputSource>
 )
 
 data class InMotionDecision(
@@ -212,6 +214,12 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         val returnKm = candidate.emptyReturnDistanceKm
         val returnMinutes = candidate.emptyReturnDurationMinutes
         val missing = buildList {
+            if (rideMinutes != null && candidate.inputSources["estimatedMinutes"] == null) {
+                add("estimatedMinutes.source")
+            }
+            if (returnMinutes != null && candidate.inputSources["emptyReturnDurationMinutes"] == null) {
+                add("emptyReturnDurationMinutes.source")
+            }
             if (offer.fareEgp == null) add("fareEgp")
             if (offer.fareBasis == null) add("fareBasis")
             if (pickupKm == null) add("pickupDistanceKm")
@@ -299,8 +307,8 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
             validationErrors = vehicleErrors
         )
 
-        fun sourced(value: Double?): SourcedValue<Double> =
-            SourcedValue(value, value?.let { ShiftInputSource.DERIVED })
+        fun sourced(value: Double?, field: String): SourcedValue<Double> =
+            SourcedValue(value, candidate.inputSources[field])
 
         val fareBasis = offer.fareBasis?.let {
             when (it) {
@@ -312,19 +320,23 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         }
         val assessment = ShiftDecisionEngine().assess(
             ShiftDecisionInput(
-                fareEgp = sourced(offer.fareEgp),
-                fareBasis = SourcedValue(fareBasis, fareBasis?.let { ShiftInputSource.DERIVED }),
-                commissionPercent = sourced(offer.platformFeePercent),
-                pickupDistanceKm = sourced(validPickupKm),
-                tripDistanceKm = sourced(validTripKm),
-                emptyReturnDistanceKm = sourced(validReturnKm),
-                totalDurationMinutes = sourced(totalCandidateMinutes),
-                fuelConsumptionLitersPer100Km = sourced(vehicle.fuelConsumptionLitersPer100Km),
-                fuelPriceEgpPerLiter = sourced(vehicle.fuelPriceEgpPerLiter),
-                maintenanceCostEgpPerKm = sourced(vehicle.maintenanceCostEgpPerKm),
-                otherCostEgp = sourced(offer.otherCostsEgp),
-                minimumNetPerHourEgp = sourced(offer.minimumNetPerHourEgp),
-                minimumNetPerKmEgp = sourced(offer.minimumNetPerKmEgp)
+                fareEgp = sourced(offer.fareEgp, "fareEgp"),
+                fareBasis = SourcedValue(fareBasis, candidate.inputSources["fareBasis"]),
+                commissionPercent = sourced(offer.platformFeePercent, "commissionPercent"),
+                pickupDistanceKm = sourced(validPickupKm, "pickupDistanceKm"),
+                tripDistanceKm = sourced(validTripKm, "tripDistanceKm"),
+                emptyReturnDistanceKm = sourced(validReturnKm, "emptyReturnDistanceKm"),
+                totalDurationMinutes = SourcedValue(totalCandidateMinutes, ShiftInputSource.DERIVED),
+                fuelConsumptionLitersPer100Km = SourcedValue(
+                    vehicle.fuelConsumptionLitersPer100Km, ShiftInputSource.VEHICLE_PROFILE
+                ),
+                fuelPriceEgpPerLiter = SourcedValue(vehicle.fuelPriceEgpPerLiter, ShiftInputSource.VEHICLE_PROFILE),
+                maintenanceCostEgpPerKm = SourcedValue(
+                    vehicle.maintenanceCostEgpPerKm, ShiftInputSource.VEHICLE_PROFILE
+                ),
+                otherCostEgp = sourced(offer.otherCostsEgp, "otherCostEgp"),
+                minimumNetPerHourEgp = sourced(offer.minimumNetPerHourEgp, "minimumNetPerHourEgp"),
+                minimumNetPerKmEgp = sourced(offer.minimumNetPerKmEgp, "minimumNetPerKmEgp")
             )
         )
         if (assessment.status != ShiftDecisionStatus.READY) return result(
