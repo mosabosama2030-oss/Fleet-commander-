@@ -73,6 +73,57 @@ class RideDecisionSnapshotTest {
     }
 
     @Test
+    fun captureRetainsCoarseZoneAndSearchWaitTogether() {
+        val captured = RideDecisionSnapshot.capture(
+            offerId = "offer-1",
+            provider = "UBER",
+            capturedAtEpochMillis = 1_000L,
+            input = input(),
+            assessment = assessment(),
+            zoneId = "882a107289fffff",
+            waitBeforeRideMinutes = 12.5,
+        )
+        assertEquals("882a107289fffff", captured.zoneId)
+        assertEquals(12.5, captured.waitBeforeRideMinutes!!, 0.0001)
+    }
+
+    @Test
+    fun zoneMetadataMustBePresentAsACompletePair() {
+        val missingWait = runCatching {
+            RideDecisionSnapshotRules.validate(snapshot().copy(zoneId = "882a107289fffff"))
+        }.exceptionOrNull()
+        val missingZone = runCatching {
+            RideDecisionSnapshotRules.validate(snapshot().copy(waitBeforeRideMinutes = 5.0))
+        }.exceptionOrNull()
+        val invalidWait = runCatching {
+            RideDecisionSnapshotRules.validate(
+                snapshot().copy(zoneId = "882a107289fffff", waitBeforeRideMinutes = Double.NaN),
+            )
+        }.exceptionOrNull()
+        assertTrue(missingWait is IllegalArgumentException)
+        assertTrue(missingZone is IllegalArgumentException)
+        assertTrue(invalidWait is IllegalArgumentException)
+    }
+
+    @Test
+    fun laterFreshZoneEvidenceEnrichesButDoesNotRewriteTheFirstDecision() {
+        val first = snapshot()
+        val state = DriverOperationsRules.appendSnapshot(DriverOperationsState(), first)
+        val later = first.copy(
+            capturedAtEpochMillis = 2_000L,
+            estimatedNetEgp = 999.0,
+            zoneId = "882a107289fffff",
+            waitBeforeRideMinutes = 9.0,
+        )
+        val enriched = DriverOperationsRules.appendSnapshot(state, later)
+        assertEquals(1, enriched.decisionSnapshots.size)
+        assertEquals(120.0, enriched.decisionSnapshots.single().estimatedNetEgp!!, 0.0001)
+        assertEquals(1_000L, enriched.decisionSnapshots.single().capturedAtEpochMillis)
+        assertEquals("882a107289fffff", enriched.decisionSnapshots.single().zoneId)
+        assertEquals(9.0, enriched.decisionSnapshots.single().waitBeforeRideMinutes!!, 0.0001)
+    }
+
+    @Test
     fun invalidSnapshotIdentifiersAndNonFiniteValuesAreRejected() {
         val blank = runCatching { RideDecisionSnapshotRules.validate(snapshot("  ")) }.exceptionOrNull()
         val tooLong = runCatching { RideDecisionSnapshotRules.validate(snapshot("x".repeat(129))) }.exceptionOrNull()
