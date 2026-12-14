@@ -56,6 +56,11 @@ class DriverOperationsStore(context: Context) {
     }
 
     @Synchronized
+    fun appendSnapshot(snapshot: RideDecisionSnapshot) {
+        write(DriverOperationsRules.appendSnapshot(load(), snapshot))
+    }
+
+    @Synchronized
     fun clear() {
         atomicFile.delete()
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
@@ -144,6 +149,9 @@ class DriverOperationsStore(context: Context) {
                         data.writeUTF(field)
                         data.writeUTF(source.name)
                     }
+                    data.writeBoolean(snapshot.zoneId != null)
+                    snapshot.zoneId?.let(data::writeUTF)
+                    writeNullableDouble(data, snapshot.waitBeforeRideMinutes)
                 }
             }
             bytes.toByteArray()
@@ -231,10 +239,13 @@ class DriverOperationsStore(context: Context) {
                                 if (put(field, source) != null) throw IOException("Duplicate decision snapshot source field")
                             }
                         }
+                        val zoneId = if (dataVersion >= 5 && data.readBoolean()) data.readUTF() else null
+                        val waitBeforeRide = if (dataVersion >= 5) readNullableDouble(data) else null
                         add(RideDecisionSnapshot(
                             offerId, provider, capturedAt, recommendation, estimatedNet, netPerHour,
                             netPerKm, totalDistance, fare, fareBasis, commission, pickup, trip,
                             emptyReturn, duration, fuelConsumption, fuelPrice, maintenance, otherCost, sources,
+                            zoneId, waitBeforeRide,
                         ))
                     }
                 }
@@ -348,7 +359,7 @@ class DriverOperationsStore(context: Context) {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "fleet_commander_driver_ops_aes_v1"
         private const val LEGACY_FORMAT_VERSION = 1
-        private const val FORMAT_VERSION = 4
+        private const val FORMAT_VERSION = 5
         private val MAGIC_BYTES = byteArrayOf(0x46, 0x43, 0x4F, 0x50) // FCOP
         private const val MAGIC = 0x46434F50 // FCOP
         private const val HEADER_BYTES = 5
