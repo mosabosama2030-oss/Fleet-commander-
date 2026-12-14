@@ -71,6 +71,18 @@ class DrivingTelemetryCoreTest {
     }
 
     @Test
+    fun derivesSpeedFromGpsWhenProviderDoesNotSupplySpeed() {
+        val accumulator = LocationAccumulator()
+        accumulator.accept(point(30.0, 31.0, 1_000L, speedMetersPerSecond = null))
+        val result = accumulator.accept(
+            point(30.0, 31.00104, 6_000L, speedMetersPerSecond = null)
+        )
+
+        assertTrue(result.snapshot.speedKmh != null)
+        assertTrue(result.snapshot.speedKmh!! in 65.0..80.0)
+    }
+
+    @Test
     fun smallGpsJitterDoesNotAccumulateDistance() {
         val accumulator = LocationAccumulator()
         accumulator.accept(point(30.0, 31.0, 1_000L))
