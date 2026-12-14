@@ -1,11 +1,15 @@
 package com.mosaabai.fleetcommander.shift
 
+import com.mosaabai.fleetcommander.economics.RideOfferFareBasis
+import com.mosaabai.fleetcommander.economics.UnifiedEconomicsStatus
+import com.mosaabai.fleetcommander.economics.UnifiedRideEconomicsEngine
+import com.mosaabai.fleetcommander.economics.UnifiedRideEconomicsInput
+
 /**
- * Deterministic, offline decision calculation.
+ * Shift-facing adapter over the canonical offline economics kernel.
  *
- * This class has no Android, network, LLM, or platform-automation dependency.
- * It produces a recommendation only when every required value is present,
- * valid, and accompanied by its source.
+ * This layer additionally enforces source provenance and the driver's shift
+ * profitability floors; it does not implement a second fare/fee/cost formula.
  */
 class ShiftDecisionEngine {
 
@@ -88,7 +92,6 @@ class ShiftDecisionEngine {
                 provenance = provenance.toMap()
             )
         }
-
         if (invalid.isNotEmpty()) {
             return ShiftDecisionAssessment(
                 status = ShiftDecisionStatus.INVALID_INPUT,
@@ -98,67 +101,60 @@ class ShiftDecisionEngine {
             )
         }
 
-        // All values below are non-null after the completeness/validation gates.
-        val validFare = requireNotNull(fare)
-        val validPickupKm = requireNotNull(pickupKm)
-        val validTripKm = requireNotNull(tripKm)
-        val validReturnKm = requireNotNull(returnKm)
-        val validDuration = requireNotNull(durationMinutes)
-        val validFuelConsumption = requireNotNull(fuelConsumption)
-        val validFuelPrice = requireNotNull(fuelPrice)
-        val validMaintenance = requireNotNull(maintenance)
-        val validOtherCost = requireNotNull(otherCost)
-        val validTargetPerHour = requireNotNull(targetPerHour)
-        val validTargetPerKm = requireNotNull(targetPerKm)
-        val validFareBasis = requireNotNull(fareBasis)
+        val unifiedFareBasis = when (requireNotNull(fareBasis)) {
+            ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE -> RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE
+            ShiftFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE -> RideOfferFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE
+        }
+        val economics = UnifiedRideEconomicsEngine.evaluate(
+            UnifiedRideEconomicsInput(
+                fareEgp = fare,
+                fareBasis = unifiedFareBasis,
+                platformFeePercent = commission,
+                pickupDistanceKm = pickupKm,
+                tripDistanceKm = tripKm,
+                emptyReturnDistanceKm = returnKm,
+                durationMinutes = durationMinutes,
+                fuelConsumptionLitersPer100Km = fuelConsumption,
+                fuelPriceEgpPerLiter = fuelPrice,
+                maintenanceCostEgpPerKm = maintenance,
+                otherCostsEgp = otherCost,
+            )
+        )
 
-        val totalDistance = validPickupKm + validTripKm + validReturnKm
-        if (!totalDistance.isFinite() || totalDistance <= 0.0) {
+        if (economics.status == UnifiedEconomicsStatus.NEEDS_DATA) {
+            return ShiftDecisionAssessment(
+                status = ShiftDecisionStatus.NEEDS_DATA,
+                recommendation = ShiftRecommendation.NEEDS_DATA,
+                missingFields = economics.missingInputs,
+                provenance = provenance.toMap()
+            )
+        }
+        if (economics.status == UnifiedEconomicsStatus.INVALID_INPUT) {
             return ShiftDecisionAssessment(
                 status = ShiftDecisionStatus.INVALID_INPUT,
                 recommendation = ShiftRecommendation.INVALID_INPUT,
-                invalidFields = listOf("totalDistanceKm"),
+                invalidFields = economics.validationErrors,
                 provenance = provenance.toMap()
             )
         }
 
-        val payout = when (validFareBasis) {
-            ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE ->
-                validFare * (1.0 - requireNotNull(commission) / 100.0)
-            ShiftFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE -> validFare
-        }
-        val fuelCost = totalDistance * validFuelConsumption / 100.0 * validFuelPrice
-        val maintenanceCost = totalDistance * validMaintenance
-        val operatingCost = fuelCost + maintenanceCost + validOtherCost
-        val net = payout - operatingCost
-        val netPerHour = net / validDuration * 60.0
-        val netPerKm = net / totalDistance
-
-        if (!payout.isFinite() || !operatingCost.isFinite() ||
-            !net.isFinite() || !netPerHour.isFinite() || !netPerKm.isFinite()
-        ) {
-            return ShiftDecisionAssessment(
-                status = ShiftDecisionStatus.INVALID_INPUT,
-                recommendation = ShiftRecommendation.INVALID_INPUT,
-                invalidFields = listOf("calculatedResult"),
-                provenance = provenance.toMap()
-            )
-        }
-
+        val net = requireNotNull(economics.netEgp)
+        val netPerHour = requireNotNull(economics.netPerHourEgp)
+        val netPerKm = requireNotNull(economics.netPerKmEgp)
         val recommendation = when {
             net <= 0.0 -> ShiftRecommendation.SKIP
-            netPerHour >= validTargetPerHour && netPerKm >= validTargetPerKm ->
-                ShiftRecommendation.ACCEPT
+            netPerHour >= requireNotNull(targetPerHour) &&
+                netPerKm >= requireNotNull(targetPerKm) -> ShiftRecommendation.ACCEPT
             else -> ShiftRecommendation.WAIT
         }
 
         return ShiftDecisionAssessment(
             status = ShiftDecisionStatus.READY,
             recommendation = recommendation,
-            driverPayoutEgp = payout,
-            operatingCostEgp = operatingCost,
+            driverPayoutEgp = economics.driverPayoutEgp,
+            operatingCostEgp = economics.operatingCostsEgp,
             netEgp = net,
-            totalDistanceKm = totalDistance,
+            totalDistanceKm = economics.totalDistanceKm,
             netPerHourEgp = netPerHour,
             netPerKmEgp = netPerKm,
             provenance = provenance.toMap()
