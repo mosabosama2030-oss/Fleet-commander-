@@ -31,6 +31,7 @@ class LocationForegroundService : Service() {
     private var locationThread: HandlerThread? = null
     private var lastPersistedAtEpochMillis = 0L
     private var lastPersistedDistanceMeters = 0.0
+    private var suppressFinalPersistence = false
 
     private val locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
@@ -81,6 +82,15 @@ class LocationForegroundService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        if (intent?.action == ACTION_CLEAR_AND_STOP) {
+            suppressFinalPersistence = true
+            stopTracking(persist = false)
+            store.clear()
+            DrivingTelemetryEventBus.publish(DrivingTelemetrySnapshot())
+            stopForeground(true)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
             stopTracking()
             stopForeground(true)
@@ -89,6 +99,16 @@ class LocationForegroundService : Service() {
         }
 
         try {
+            val requestedShiftId = intent?.getStringExtra(EXTRA_SHIFT_ID)
+                ?.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("A saved active shift is required before location tracking")
+            if (accumulator.snapshot.shiftId != requestedShiftId) {
+                val shiftSnapshot = store.startShift(requestedShiftId)
+                accumulator = LocationAccumulator(shiftSnapshot)
+                lastPersistedAtEpochMillis = shiftSnapshot.updatedAtEpochMillis
+                lastPersistedDistanceMeters = shiftSnapshot.accumulatedDistanceMeters
+                DrivingTelemetryEventBus.publish(shiftSnapshot)
+            }
             val notification = buildNotification()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
@@ -150,14 +170,14 @@ class LocationForegroundService : Service() {
         }
     }
 
-    private fun stopTracking() {
+    private fun stopTracking(persist: Boolean = true) {
         if (isRequestingUpdates) {
             runCatching { locationManager.removeUpdates(locationListener) }
             isRequestingUpdates = false
         }
         locationThread?.quitSafely()
         locationThread = null
-        if (::accumulator.isInitialized && ::store.isInitialized) {
+        if (persist && ::accumulator.isInitialized && ::store.isInitialized) {
             val stopped = accumulator.snapshot.copy(
                 speedKmh = null,
                 updatedAtEpochMillis = System.currentTimeMillis()
@@ -229,6 +249,8 @@ class LocationForegroundService : Service() {
     companion object {
         const val ACTION_START = "com.mosaabai.fleetcommander.driving.START_LOCATION_TRACKING"
         const val ACTION_STOP = "com.mosaabai.fleetcommander.driving.STOP_LOCATION_TRACKING"
+        const val ACTION_CLEAR_AND_STOP = "com.mosaabai.fleetcommander.driving.CLEAR_AND_STOP_LOCATION_TRACKING"
+        const val EXTRA_SHIFT_ID = "com.mosaabai.fleetcommander.driving.EXTRA_SHIFT_ID"
         private const val CHANNEL_ID = "fleet_commander_location_tracking"
         private const val NOTIFICATION_ID = 4301
         private const val OPEN_REQUEST_CODE = 4302
