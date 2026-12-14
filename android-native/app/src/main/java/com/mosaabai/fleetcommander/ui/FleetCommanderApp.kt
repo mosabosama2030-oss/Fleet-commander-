@@ -1,6 +1,7 @@
 package com.mosaabai.fleetcommander.ui
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -64,6 +65,7 @@ import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.core.VoiceState
 import com.mosaabai.fleetcommander.data.LocalConversationRepository
 import com.mosaabai.fleetcommander.data.ProviderCredentialsVault
+import com.mosaabai.fleetcommander.driving.LocationForegroundService
 import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.voice.OnDeviceVoiceController
@@ -376,7 +378,13 @@ fun FleetCommanderApp() {
                         },
                         onDeleteLocalData = {
                             storageBusy = true
-                            storageStatus = "جارٍ حذف كل البيانات المحلية ومفتاح تشفيرها…"
+                            storageStatus = "جارٍ إيقاف تتبع الموقع وحذف البيانات المحلية ومفاتيح التشفير…"
+                            runCatching {
+                                context.startService(
+                                    Intent(context, LocationForegroundService::class.java)
+                                        .setAction(LocationForegroundService.ACTION_CLEAR_AND_STOP)
+                                )
+                            }
                             scope.launch {
                                 try {
                                     withContext(Dispatchers.IO) {
@@ -395,7 +403,7 @@ fun FleetCommanderApp() {
                                     draft = ""
                                     lastAssistantReply = ""
                                     storageReady = true
-                                    storageStatus = "تم حذف المحادثة والشيفتات وعروض الرحلات وملف السيارة ودفتر الرحلات ومفاتيح Groq/Gemini ومفاتيح التشفير المحلية. النسخ الخارجية لم تتأثر."
+                                    storageStatus = "تم حذف المحادثة والشيفتات وعروض الرحلات وبيانات GPS وميزانية الشيفت وملف السيارة ودفتر الرحلات ومفاتيح Groq/Gemini المحلية. النسخ الخارجية لم تتأثر."
                                 } catch (_: Exception) {
                                     storageStatus = "تعذر إكمال حذف كل البيانات؛ قد يكون الحذف جزئيًا. راجع مساحة التطبيق والخزنة قبل المتابعة."
                                 } finally {
