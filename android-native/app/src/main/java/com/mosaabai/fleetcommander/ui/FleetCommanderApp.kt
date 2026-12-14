@@ -70,6 +70,7 @@ import com.mosaabai.fleetcommander.driving.LocationForegroundService
 import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.voice.OnDeviceVoiceController
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -385,7 +386,7 @@ fun FleetCommanderApp() {
                             storageStatus = "جارٍ إيقاف تتبع الموقع وحذف البيانات المحلية ومفاتيح التشفير…"
                             scope.launch {
                                 val clearRequestId = UUID.randomUUID().toString()
-                                val clearAcknowledgement = async {
+                                val clearAcknowledgement = async(start = CoroutineStart.UNDISPATCHED) {
                                     withTimeout(10_000L) {
                                         DrivingTelemetryEventBus.clearAcknowledgements.first {
                                             it.requestId == clearRequestId
