@@ -48,6 +48,21 @@ The live decision engine still applies its own phase, GPS freshness, shift-time,
 
 Driver operation storage format v4 adds nullable zone metadata to each ride. Versions 1–3 decode with both fields as null; existing ride history is retained without being retroactively assigned to a zone. The existing Android Keystore AES-GCM encrypted file remains the storage boundary.
 
-## Not yet verified / next integration boundary
+## Automatic H3 capture and privacy boundary
 
-Automatic H3 cell generation and live demand heat-map ingestion are not implemented by this layer. Until a dedicated coarse-cell adapter is added and verified on-device, the zone key is entered by the driver (or supplied by a future trusted adapter). Route distance/time also remain explicit inputs; no routing provider is assumed.
+The Android GPS accumulator now converts each accepted in-memory fix to an H3 cell using the official H3 Java binding. The configured resolution is selectable from R7 to R9, with R8 as the default. A cell token and the time the driver entered the current search cell are retained in the encrypted local telemetry snapshot; raw latitude and longitude are not serialized, sent, or logged by the adapter.
+
+A live offer decision snapshot receives the H3 cell only when:
+
+- The driver explicitly selected SEARCHING_EMPTY.
+- A GPS fix exists no more than 30 seconds before the offer timestamp.
+- The H3 cell and search-entry timestamp are available.
+- The search-entry timestamp is not later than the offer timestamp.
+
+The snapshot stores the H3 cell and computed dwell minutes together. If GPS evidence is unavailable, the decision snapshot is retained without a zone and is not assigned a guessed location. A later fresh signal may enrich only missing zone metadata; the original decision economics and capture timestamp remain unchanged.
+
+The ride journal can prefill the zone and waiting time from the selected originating decision snapshot. Manual zone and wait entry remains available for older records or missing GPS evidence.
+
+## Remaining integration boundary
+
+This is historical driver-outcome intelligence, not live demand estimation. H3 cells identify spatial buckets but do not tell the app how many platform requests are available, how many drivers are nearby, or the current traffic. No Uber/DiDi private APIs, traffic feed, or live request telemetry are connected. Route distance/time remain explicit driver inputs, and reposition decisions continue to require the existing in-motion engine's cost and feasibility gates. A map overlay and external live-demand heat map are not yet implemented.
