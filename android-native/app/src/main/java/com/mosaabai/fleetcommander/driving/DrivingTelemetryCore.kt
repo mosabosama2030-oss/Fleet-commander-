@@ -58,7 +58,12 @@ data class DrivingTelemetrySnapshot(
     val lastFixEpochMillis: Long? = null,
     val rejectedFixCount: Int = 0,
     val updatedAtEpochMillis: Long = 0L,
-    val shiftBudget: DrivingShiftBudget = DrivingShiftBudget()
+    val shiftBudget: DrivingShiftBudget = DrivingShiftBudget(),
+    /** Coarse H3 cell only; raw latitude/longitude are never persisted. */
+    val zoneCellId: String? = null,
+    val zoneResolution: Int = H3ZoneCellAdapter.DEFAULT_RESOLUTION,
+    /** Time the current H3 cell became the active empty-search area. */
+    val zoneEnteredAtEpochMillis: Long? = null
 ) {
     val accumulatedDistanceKm: Double
         get() = accumulatedDistanceMeters / 1_000.0
@@ -98,7 +103,43 @@ class LocationAccumulator(
 
     @Synchronized
     fun setPhase(phase: DrivingPhase): DrivingTelemetrySnapshot {
-        snapshot = snapshot.copy(phase = phase, updatedAtEpochMillis = System.currentTimeMillis())
+        val now = System.currentTimeMillis()
+        val enteredAt = when {
+            phase != DrivingPhase.SEARCHING_EMPTY -> null
+            snapshot.phase != DrivingPhase.SEARCHING_EMPTY ->
+                snapshot.zoneCellId?.let { now }
+            else -> snapshot.zoneEnteredAtEpochMillis
+        }
+        snapshot = snapshot.copy(
+            phase = phase,
+            zoneEnteredAtEpochMillis = enteredAt,
+            updatedAtEpochMillis = now
+        )
+        return snapshot
+    }
+
+    @Synchronized
+    fun setZoneResolution(resolution: Int): DrivingTelemetrySnapshot {
+        require(resolution in H3ZoneCellAdapter.MIN_RESOLUTION..H3ZoneCellAdapter.MAX_RESOLUTION) {
+            "H3 resolution must be 7, 8, or 9"
+        }
+        if (snapshot.zoneResolution == resolution) return snapshot
+        val now = System.currentTimeMillis()
+        val point = previousPoint
+        val cell = point?.let {
+            H3ZoneCellAdapter.cellAddress(it.latitude, it.longitude, resolution)
+        }
+        val changed = cell != snapshot.zoneCellId
+        val enteredAt = if (snapshot.phase == DrivingPhase.SEARCHING_EMPTY && cell != null) {
+            if (changed) point?.timestampEpochMillis ?: now
+            else snapshot.zoneEnteredAtEpochMillis ?: now
+        } else null
+        snapshot = snapshot.copy(
+            zoneCellId = cell,
+            zoneResolution = resolution,
+            zoneEnteredAtEpochMillis = enteredAt,
+            updatedAtEpochMillis = now
+        )
         return snapshot
     }
 
@@ -129,9 +170,18 @@ class LocationAccumulator(
         if (previous == null) {
             previousPoint = point
             distanceAnchorPoint = point
+            val cell = H3ZoneCellAdapter.cellAddress(
+                point.latitude, point.longitude, snapshot.zoneResolution
+            )
+            val enteredAt = if (snapshot.phase == DrivingPhase.SEARCHING_EMPTY && cell != null) {
+                if (cell == snapshot.zoneCellId) snapshot.zoneEnteredAtEpochMillis ?: point.timestampEpochMillis
+                else point.timestampEpochMillis
+            } else null
             snapshot = snapshot.copy(
                 speedKmh = point.speedMetersPerSecond?.times(3.6)?.takeIf { it.isFinite() && it in 0.0..250.0 },
                 lastFixEpochMillis = point.timestampEpochMillis,
+                zoneCellId = cell,
+                zoneEnteredAtEpochMillis = enteredAt,
                 updatedAtEpochMillis = point.timestampEpochMillis
             )
             return LocationFixResult(LocationFixDisposition.ACCEPTED_FIRST_FIX, snapshot)
@@ -162,10 +212,19 @@ class LocationAccumulator(
             ?.takeIf { it.isFinite() && it in 0.0..250.0 }
             ?: (stepDistance / elapsedSeconds * 3.6).takeIf { it.isFinite() && it in 0.0..250.0 }
 
+        val cell = H3ZoneCellAdapter.cellAddress(
+            point.latitude, point.longitude, snapshot.zoneResolution
+        )
+        val enteredAt = if (snapshot.phase == DrivingPhase.SEARCHING_EMPTY && cell != null) {
+            if (cell == snapshot.zoneCellId) snapshot.zoneEnteredAtEpochMillis ?: point.timestampEpochMillis
+            else point.timestampEpochMillis
+        } else null
         snapshot = snapshot.copy(
             accumulatedDistanceMeters = snapshot.accumulatedDistanceMeters + if (shouldAddDistance) distanceFromAnchor else 0.0,
             speedKmh = acceptedSpeed,
             lastFixEpochMillis = point.timestampEpochMillis,
+            zoneCellId = cell,
+            zoneEnteredAtEpochMillis = enteredAt,
             updatedAtEpochMillis = point.timestampEpochMillis
         )
         return LocationFixResult(
