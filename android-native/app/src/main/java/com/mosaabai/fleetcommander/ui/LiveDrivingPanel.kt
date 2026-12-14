@@ -1,0 +1,434 @@
+package com.mosaabai.fleetcommander.ui
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mosaabai.fleetcommander.core.ShiftSession
+import com.mosaabai.fleetcommander.core.ShiftSessionPolicy
+import com.mosaabai.fleetcommander.driving.DrivingPhase
+import com.mosaabai.fleetcommander.driving.DrivingTelemetryEventBus
+import com.mosaabai.fleetcommander.driving.DrivingTelemetrySnapshot
+import com.mosaabai.fleetcommander.driving.DrivingTelemetryStore
+import com.mosaabai.fleetcommander.driving.LiveDrivingDecisionAdapter
+import com.mosaabai.fleetcommander.driving.LiveShiftDecisionInputs
+import com.mosaabai.fleetcommander.driving.LocationForegroundService
+import com.mosaabai.fleetcommander.operations.DriverOperationsState
+import com.mosaabai.fleetcommander.operations.DriverOperationsStore
+import com.mosaabai.fleetcommander.operations.RideLogStatus
+import com.mosaabai.fleetcommander.shift.DriverInteractionMode
+import com.mosaabai.fleetcommander.shift.InMotionDecision
+import com.mosaabai.fleetcommander.shift.InMotionVehicleCosts
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
+
+private val DrivingPanelBackground = Color(0xFF10212D)
+private val DrivingPanelText = Color(0xFFEAF4F7)
+private val DrivingPanelMuted = Color(0xFF9CB0BC)
+private val DrivingPanelAccent = Color(0xFF42E6D0)
+
+/**
+ * Live GPS and in-motion advice. Phase is always selected explicitly by the driver;
+ * GPS speed is never used to infer whether a passenger is onboard.
+ */
+@Composable
+fun LiveDrivingPanel(
+    driverOperationsStore: DriverOperationsStore,
+    vehicleProfileRevision: Int,
+    activeShiftSession: ShiftSession?,
+    voiceOutputEnabled: Boolean,
+    onSpeak: (String) -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val telemetryStore = remember(context) { DrivingTelemetryStore(context.applicationContext) }
+    val telemetry by DrivingTelemetryEventBus.snapshots.collectAsState()
+    var operations by remember { mutableStateOf(DriverOperationsState()) }
+    var storeStatus by remember { mutableStateOf("جارٍ تحميل بيانات السيارة والوردية…") }
+    var expanded by remember { mutableStateOf(true) }
+    var targetNetText by remember { mutableStateOf("") }
+    var plannedMinutesText by remember { mutableStateOf("") }
+    var shiftKilometersText by remember { mutableStateOf("") }
+    var beforeTrackingKmText by remember { mutableStateOf("") }
+    var timeValueText by remember { mutableStateOf("") }
+    var pickupKmText by remember { mutableStateOf("") }
+    var pickupMinutesText by remember { mutableStateOf("") }
+    var nowEpochMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    var lastSpokenKey by remember { mutableStateOf<String?>(null) }
+    var lastSpokenAtEpochMillis by remember { mutableStateOf(0L) }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
+            context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            runCatching {
+                val intent = Intent(context, LocationForegroundService::class.java)
+                    .setAction(LocationForegroundService.ACTION_START)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
+                else context.startService(intent)
+            }.onSuccess {
+                storeStatus = "بدأ طلب تتبع الموقع. اسمح بخدمات الموقع على الهاتف."
+            }.onFailure {
+                storeStatus = "تعذر بدء تتبع الموقع. افتح التطبيق وراجع صلاحيات الموقع وإعدادات النظام."
+            }
+        } else {
+            storeStatus = "لم تُمنح صلاحية الموقع؛ لم يبدأ التتبع."
+        }
+    }
+
+    LaunchedEffect(telemetryStore) {
+        runCatching { withContext(Dispatchers.IO) { telemetryStore.load() } }
+            .onSuccess { DrivingTelemetryEventBus.publish(it) }
+            .onFailure { storeStatus = "تعذر فك تشفير سجل الحركة؛ لم نستبدل البيانات المحفوظة." }
+    }
+
+    LaunchedEffect(driverOperationsStore, vehicleProfileRevision, activeShiftSession?.id) {
+        runCatching { withContext(Dispatchers.IO) { driverOperationsStore.load() } }
+            .onSuccess {
+                operations = it
+                storeStatus = "تم تحميل ملف السيارة وسجل الرحلات المحلي."
+            }
+            .onFailure {
+                operations = DriverOperationsState()
+                storeStatus = "تعذر قراءة سجل التشغيل؛ لن نفترض صافي دخل أو تكاليف."
+            }
+    }
+
+    LaunchedEffect(activeShiftSession?.id, activeShiftSession?.pauseStartedAtEpochMillis, activeShiftSession?.endedAtEpochMillis) {
+        if (activeShiftSession == null || activeShiftSession.endedAtEpochMillis != null ||
+            activeShiftSession.pauseStartedAtEpochMillis != null
+        ) {
+            context.stopService(Intent(context, LocationForegroundService::class.java))
+            if (activeShiftSession?.pauseStartedAtEpochMillis != null) {
+                storeStatus = "الشيفت في استراحة؛ تم إيقاف تتبع المسافة حتى استئنافه."
+            } else if (activeShiftSession == null) {
+                storeStatus = "ابدأ شيفتًا نشطًا قبل تشغيل تتبع الحركة."
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            nowEpochMillis = System.currentTimeMillis()
+            delay(5_000L)
+        }
+    }
+
+    val actualNetEgp: Double? = remember(operations, activeShiftSession?.startedAtEpochMillis) {
+        val start = activeShiftSession?.startedAtEpochMillis ?: return@remember null
+        val completed = operations.rideHistory.filter {
+            it.status == RideLogStatus.COMPLETED && it.recordedAtEpochMillis >= start
+        }
+        when {
+            completed.isEmpty() -> 0.0
+            completed.all { it.actualNetEgpOrNull() != null } ->
+                completed.sumOf { it.actualNetEgpOrNull() ?: 0.0 }.takeIf { it.isFinite() }
+            else -> null
+        }
+    }
+
+    val targetNet = targetNetText.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+    val plannedMinutes = plannedMinutesText.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+    val maximumShiftKm = shiftKilometersText.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+    val distanceBeforeTrackingKm = beforeTrackingKmText.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+    val timeValue = timeValueText.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+    val elapsedMinutes = activeShiftSession?.let {
+        ShiftSessionPolicy.activeElapsedMillis(it, nowEpochMillis) / 60_000.0
+    }
+    val remainingMinutes = if (plannedMinutes != null && elapsedMinutes != null) {
+        (plannedMinutes - elapsedMinutes).coerceAtLeast(0.0)
+    } else null
+    val remainingKilometers = if (maximumShiftKm != null && distanceBeforeTrackingKm != null) {
+        (maximumShiftKm - distanceBeforeTrackingKm - telemetry.accumulatedDistanceKm).coerceAtLeast(0.0)
+    } else null
+
+    val profile = operations.vehicleProfile
+    val vehicleCosts = if (
+        profile?.fuelConsumptionLitersPer100Km != null &&
+        profile.fuelPriceEgpPerLiter != null &&
+        profile.maintenanceCostEgpPerKm != null &&
+        timeValue != null
+    ) {
+        InMotionVehicleCosts(
+            fuelConsumptionLitersPer100Km = profile.fuelConsumptionLitersPer100Km,
+            fuelPriceEgpPerLiter = profile.fuelPriceEgpPerLiter,
+            maintenanceCostEgpPerKm = profile.maintenanceCostEgpPerKm,
+            timeValueEgpPerHour = timeValue,
+        )
+    } else null
+
+    val inputsReady = activeShiftSession != null &&
+        activeShiftSession.pauseStartedAtEpochMillis == null &&
+        targetNet != null && actualNetEgp != null &&
+        remainingMinutes != null && remainingKilometers != null
+    val decision: InMotionDecision? = if (inputsReady) {
+        val phase = telemetry.phase
+        remember(
+            telemetry, targetNet, actualNetEgp, remainingMinutes, remainingKilometers,
+            vehicleCosts, pickupKmText, pickupMinutesText, nowEpochMillis
+        ) {
+            LiveDrivingDecisionAdapter().evaluate(
+                telemetry = telemetry,
+                inputs = LiveShiftDecisionInputs(
+                    targetNetEgp = targetNet!!,
+                    actualNetEgp = actualNetEgp!!,
+                    remainingMinutes = remainingMinutes!!,
+                    remainingKilometers = remainingKilometers!!,
+                    vehicleCosts = vehicleCosts,
+                    pickupRemainingKm = pickupKmText.toDoubleOrNull(),
+                    pickupRemainingMinutes = pickupMinutesText.toDoubleOrNull()
+                ),
+                nowEpochMillis = nowEpochMillis
+            )
+        }
+    } else null
+
+    LaunchedEffect(
+        decision?.action,
+        decision?.spokenMessageArabic,
+        telemetry.speedKmh,
+        voiceOutputEnabled,
+        nowEpochMillis / 5_000L
+    ) {
+        val current = decision ?: return@LaunchedEffect
+        val moving = telemetry.speedKmh?.let { it >= 5.0 } == true
+        val key = "${current.phase.name}:${current.action.name}:${current.spokenMessageArabic}"
+        if (
+            voiceOutputEnabled &&
+            moving &&
+            current.interactionMode == DriverInteractionMode.VOICE_ONLY &&
+            key != lastSpokenKey &&
+            nowEpochMillis - lastSpokenAtEpochMillis >= 20_000L
+        ) {
+            onSpeak(current.spokenMessageArabic)
+            lastSpokenKey = key
+            lastSpokenAtEpochMillis = nowEpochMillis
+        }
+    }
+
+    fun choosePhase(phase: DrivingPhase) {
+        scope.launch {
+            runCatching { withContext(Dispatchers.IO) { telemetryStore.updatePhase(phase) } }
+                .onSuccess {
+                    DrivingTelemetryEventBus.publish(it)
+                    storeStatus = "تم تسجيل حالة التشغيل يدويًا: ${phaseLabel(phase)}."
+                }
+                .onFailure { storeStatus = "تعذر حفظ حالة التشغيل؛ راجع الذاكرة المحلية." }
+        }
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(containerColor = DrivingPanelBackground),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(13.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("ذكاء الحركة الحي", color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                TextButton(onClick = { expanded = !expanded }) {
+                    Text(if (expanded) "طي" else "فتح", color = DrivingPanelAccent)
+                }
+            }
+
+            Text(
+                text = when {
+                    telemetry.lastFixEpochMillis == null -> "لا توجد إشارة GPS حديثة"
+                    nowEpochMillis - telemetry.lastFixEpochMillis > 30_000L -> "إشارة الموقع قديمة — لا تعتمد عليها"
+                    else -> "إشارة GPS حديثة"
+                },
+                color = if (telemetry.lastFixEpochMillis != null &&
+                    nowEpochMillis - telemetry.lastFixEpochMillis <= 30_000L
+                ) DrivingPanelAccent else Color(0xFFFFD38A),
+                fontSize = 10.sp,
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    "المسافة: ${String.format(Locale.US, "%.2f", telemetry.accumulatedDistanceKm)} كم",
+                    color = DrivingPanelText, fontSize = 11.sp
+                )
+                Text(
+                    "السرعة: ${telemetry.speedKmh?.let { String.format(Locale.US, "%.0f", it) + " كم/س" } ?: "غير متاحة"}",
+                    color = DrivingPanelText, fontSize = 11.sp
+                )
+            }
+            Text(
+                "الحالة التشغيلية يحددها السائق، ولا يستنتجها النظام من السرعة.",
+                color = DrivingPanelMuted, fontSize = 10.sp
+            )
+
+            if (expanded) {
+                Text("حدد حالتك الحالية", color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                    PhaseButton("بحث", DrivingPhase.SEARCHING_EMPTY, telemetry.phase, ::choosePhase)
+                    PhaseButton("إلى الراكب", DrivingPhase.APPROACHING_PICKUP_UNPAID, telemetry.phase, ::choosePhase)
+                    PhaseButton("مع راكب", DrivingPhase.PASSENGER_ONBOARD, telemetry.phase, ::choosePhase)
+                    PhaseButton("غير محدد", DrivingPhase.UNKNOWN, telemetry.phase, ::choosePhase)
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            locationPermissionLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                )
+                            )
+                        },
+                        enabled = activeShiftSession != null &&
+                            activeShiftSession.pauseStartedAtEpochMillis == null,
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B746E)),
+                    ) { Text("بدء GPS") }
+                    Button(
+                        onClick = {
+                            context.stopService(Intent(context, LocationForegroundService::class.java))
+                            storeStatus = "تم طلب إيقاف تتبع الموقع."
+                        },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF26384C)),
+                    ) { Text("إيقاف GPS") }
+                }
+
+                Text("ميزانية الشيفت — أدخلها مرة واحدة وراجعها عند التغيير", color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                NumberField("هدف صافي الدخل بالجنيه", targetNetText) { targetNetText = it }
+                NumberField("مدة الشيفت المخططة بالدقائق", plannedMinutesText) { plannedMinutesText = it }
+                NumberField("حد كيلومترات الشيفت بالكامل", shiftKilometersText) { shiftKilometersText = it }
+                NumberField("المسافة قبل تشغيل GPS بالكيلومتر (اكتب 0 عند البدء من الصفر)", beforeTrackingKmText) { beforeTrackingKmText = it }
+                NumberField("قيمة ساعة وقتك بالجنيه (اختياري)", timeValueText) { timeValueText = it }
+                if (telemetry.phase == DrivingPhase.APPROACHING_PICKUP_UNPAID) {
+                    NumberField("المسافة المتبقية للراكب بالكيلومتر", pickupKmText) { pickupKmText = it }
+                    NumberField("الوقت المتبقي للوصول بالدقائق", pickupMinutesText) { pickupMinutesText = it }
+                }
+
+                Text(
+                    "الصافي الفعلي من الرحلات المكتملة المسجلة منذ بداية الشيفت: " +
+                        (actualNetEgp?.let { String.format(Locale.US, "%.2f ج.م", it) } ?: "غير مكتمل — أكمل بيانات الرحلات"),
+                    color = if (actualNetEgp == null) Color(0xFFFFD38A) else DrivingPanelAccent,
+                    fontSize = 10.sp
+                )
+                Text(
+                    "المتبقي: ${remainingMinutes?.let { String.format(Locale.US, "%.0f دقيقة", it) } ?: "أدخل مدة الشيفت"} · " +
+                        "${remainingKilometers?.let { String.format(Locale.US, "%.1f كم", it) } ?: "أدخل ميزانية الكيلومترات"}",
+                    color = DrivingPanelMuted, fontSize = 10.sp
+                )
+
+                if (decision != null) {
+                    val actionColor = when (decision.action.name) {
+                        "REPOSITION_TO_BETTER_ZONE", "ACCEPT_OFFER_TO_KEEP_GOAL_ON_TRACK" -> DrivingPanelAccent
+                        "SKIP_UNPROFITABLE_OFFER", "STOP_MOVING_AND_WAIT_SAFELY" -> Color(0xFFFFD38A)
+                        else -> DrivingPanelText
+                    }
+                    Text(decision.headlineArabic, color = actionColor, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(decision.spokenMessageArabic, color = DrivingPanelText, fontSize = 11.sp)
+                    Text(decision.reasonArabic, color = DrivingPanelMuted, fontSize = 10.sp)
+                    if (decision.interactionMode == DriverInteractionMode.VOICE_ONLY) {
+                        Text("وضع القيادة: صوت فقط — لا تتفاعل مع الشاشة أثناء الحركة.", color = Color(0xFFFFD38A), fontSize = 10.sp)
+                    }
+                    if (telemetry.phase == DrivingPhase.SEARCHING_EMPTY) {
+                        Text(
+                            "لا توجد بعد بيانات مناطق حديثة مرتبطة بنتائج الرحلات؛ لذلك لن أوصي بالانتقال إلى منطقة أخرى الآن.",
+                            color = DrivingPanelMuted, fontSize = 10.sp
+                        )
+                    }
+                } else {
+                    Text(
+                        "أكمل بيانات الهدف والوقت والكيلومترات، وسجل رحلات الشيفت، حتى يصدر محرك القرار تقديرًا دون افتراض قيم ناقصة.",
+                        color = Color(0xFFFFD38A), fontSize = 10.sp
+                    )
+                }
+            }
+            Text(storeStatus, color = DrivingPanelMuted, fontSize = 9.sp)
+            Text(
+                "الخصوصية: تُحفظ المسافة والسرعة والتوقيت فقط بتشفير محلي؛ إحداثيات GPS الخام لا تُحفظ ولا تُرسل.",
+                color = DrivingPanelMuted, fontSize = 9.sp
+            )
+        }
+    }
+}
+
+@Composable
+private fun PhaseButton(
+    label: String,
+    phase: DrivingPhase,
+    selected: DrivingPhase,
+    onSelect: (DrivingPhase) -> Unit,
+) {
+    TextButton(
+        onClick = { onSelect(phase) },
+        colors = ButtonDefaults.textButtonColors(
+            contentColor = if (phase == selected) DrivingPanelAccent else DrivingPanelMuted
+        ),
+        modifier = Modifier.weight(1f)
+    ) {
+        Text(label, fontSize = 9.sp, textAlign = TextAlign.Center)
+    }
+}
+
+@Composable
+private fun NumberField(
+    label: String,
+    value: String,
+    onValueChange: (String) -> Unit,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = { next -> onValueChange(next.filter { it.isDigit() || it == '.' || it == ',' }) },
+        label = { Text(label, fontSize = 10.sp) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+        modifier = Modifier.fillMaxWidth(),
+    )
+}
+
+private fun phaseLabel(phase: DrivingPhase): String = when (phase) {
+    DrivingPhase.UNKNOWN -> "غير محددة"
+    DrivingPhase.SEARCHING_EMPTY -> "السيارة فارغة وتبحث عن رحلة"
+    DrivingPhase.APPROACHING_PICKUP_UNPAID -> "في الطريق إلى الراكب"
+    DrivingPhase.PASSENGER_ONBOARD -> "يوجد راكب والرحلة جارية"
+}
