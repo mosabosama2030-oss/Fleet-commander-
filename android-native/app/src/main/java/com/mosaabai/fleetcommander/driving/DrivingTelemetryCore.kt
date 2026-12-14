@@ -35,7 +35,9 @@ data class DrivingShiftBudget(
     val distanceBeforeTrackingKm: Double? = null,
     val timeValueEgpPerHour: Double? = null,
     val pickupRemainingKm: Double? = null,
-    val pickupRemainingMinutes: Double? = null
+    val pickupRemainingMinutes: Double? = null,
+    /** Explicit driver-entered net earned before/within this shift when ride records are incomplete. */
+    val actualNetOverrideEgp: Double? = null
 ) {
     fun isValid(): Boolean =
         targetNetEgp?.let { it.isFinite() && it >= 0.0 } != false &&
@@ -44,7 +46,8 @@ data class DrivingShiftBudget(
             distanceBeforeTrackingKm?.let { it.isFinite() && it >= 0.0 } != false &&
             timeValueEgpPerHour?.let { it.isFinite() && it > 0.0 } != false &&
             pickupRemainingKm?.let { it.isFinite() && it >= 0.0 } != false &&
-            pickupRemainingMinutes?.let { it.isFinite() && it >= 0.0 } != false
+            pickupRemainingMinutes?.let { it.isFinite() && it >= 0.0 } != false &&
+            actualNetOverrideEgp?.let { it.isFinite() } != false
 }
 
 data class DrivingTelemetrySnapshot(
