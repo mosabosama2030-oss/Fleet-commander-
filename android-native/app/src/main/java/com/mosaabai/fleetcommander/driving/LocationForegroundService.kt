@@ -60,33 +60,25 @@ class LocationForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         store = DrivingTelemetryStore(applicationContext)
-        val restored = try {
-            store.load()
-        } catch (_: Exception) {
-            stopSelf()
-            return
-        }
-        accumulator = LocationAccumulator(restored)
         DrivingTelemetryEventBus.registerPhaseChangeListener { phase ->
             if (::accumulator.isInitialized) accumulator.setPhase(phase)
         }
-        lastPersistedAtEpochMillis = restored.updatedAtEpochMillis
-        lastPersistedDistanceMeters = restored.accumulatedDistanceMeters
-        DrivingTelemetryEventBus.publish(restored)
         locationManager = getSystemService(Context.LOCATION_SERVICE) as LocationManager
         createNotificationChannel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (!::store.isInitialized || !::accumulator.isInitialized || !::locationManager.isInitialized) {
+        if (!::store.isInitialized || !::locationManager.isInitialized) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_CLEAR_AND_STOP) {
             suppressFinalPersistence = true
             stopTracking(persist = false)
-            store.clear()
-            DrivingTelemetryEventBus.publish(DrivingTelemetrySnapshot())
+            val requestId = intent.getStringExtra(EXTRA_CLEAR_REQUEST_ID).orEmpty()
+            val cleared = runCatching { store.clear() }.isSuccess
+            if (cleared) DrivingTelemetryEventBus.publish(DrivingTelemetrySnapshot())
+            DrivingTelemetryEventBus.publishClearAcknowledgement(requestId, cleared)
             stopForeground(true)
             stopSelf(startId)
             return START_NOT_STICKY
@@ -102,7 +94,7 @@ class LocationForegroundService : Service() {
             val requestedShiftId = intent?.getStringExtra(EXTRA_SHIFT_ID)
                 ?.takeIf { it.isNotBlank() }
                 ?: throw IllegalStateException("A saved active shift is required before location tracking")
-            if (accumulator.snapshot.shiftId != requestedShiftId) {
+            if (!::accumulator.isInitialized || accumulator.snapshot.shiftId != requestedShiftId) {
                 val shiftSnapshot = store.startShift(requestedShiftId)
                 accumulator = LocationAccumulator(shiftSnapshot)
                 lastPersistedAtEpochMillis = shiftSnapshot.updatedAtEpochMillis
@@ -251,6 +243,7 @@ class LocationForegroundService : Service() {
         const val ACTION_STOP = "com.mosaabai.fleetcommander.driving.STOP_LOCATION_TRACKING"
         const val ACTION_CLEAR_AND_STOP = "com.mosaabai.fleetcommander.driving.CLEAR_AND_STOP_LOCATION_TRACKING"
         const val EXTRA_SHIFT_ID = "com.mosaabai.fleetcommander.driving.EXTRA_SHIFT_ID"
+        const val EXTRA_CLEAR_REQUEST_ID = "com.mosaabai.fleetcommander.driving.EXTRA_CLEAR_REQUEST_ID"
         private const val CHANNEL_ID = "fleet_commander_location_tracking"
         private const val NOTIFICATION_ID = 4301
         private const val OPEN_REQUEST_CODE = 4302
