@@ -2,7 +2,7 @@
 
 ## Status and scope
 
-This layer is a deterministic, offline retrospective engine. It learns only from manually confirmed completed rides that include both a stable coarse area key and the driver's recorded search/wait time before accepting the ride.
+This layer is a deterministic, offline retrospective engine. It learns only from manually confirmed completed rides linked to an exact offer decision snapshot that contains both a stable coarse area key and the recorded search/wait time before that offer. Manual zone-and-wait entry remains a fallback for older or unlinked rides.
 
 It does **not** discover live demand, infer traffic, scrape platform internals, train a model, or claim statistical certainty. Sample maturity is a sample-size label, not a confidence interval.
 
@@ -32,7 +32,7 @@ observedNetPerKm = actualNet / actualTotalDistanceKm
 
 Each zone is summarized using the median of per-ride rates to reduce the influence of a single unusual fare or long wait. Its latest included completion timestamp is retained as evidence freshness.
 
-The hourly metric includes only the wait explicitly recorded before that accepted ride plus the duration entered for the completed ride. It does not include unrecorded waiting, repositioning, breaks, or unrelated deadhead travel. Therefore it is an observed sample, not a full-shift profit forecast.
+The hourly metric includes only the wait explicitly recorded before that offer plus the duration entered for the completed ride. For linked offers, evidence freshness is based on the offer-time snapshot timestamp, not the later time when the driver enters the completed ride in the journal. It does not include unrecorded waiting, repositioning, breaks, or unrelated deadhead travel. Therefore it is an observed sample, not a full-shift profit forecast.
 
 ## Live guidance contract
 
