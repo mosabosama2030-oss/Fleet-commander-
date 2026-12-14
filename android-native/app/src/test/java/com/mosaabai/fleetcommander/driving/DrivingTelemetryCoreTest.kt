@@ -146,14 +146,22 @@ class DrivingTelemetryCoreTest {
     }
 
     @Test
-    fun shiftBudgetRejectsNegativeOrNonFiniteValues() {
-        assertFalse(
+    fun shiftBudgetAllowsRealizedNetLossButRejectsInvalidTargetsAndValues() {
+        assertTrue(
             DrivingShiftBudget(
                 targetNetEgp = 1_000.0,
                 plannedMinutes = 360.0,
                 maximumShiftKilometers = 180.0,
                 distanceBeforeTrackingKm = 0.0,
                 actualNetOverrideEgp = -1.0
+            ).isValid()
+        )
+        assertFalse(
+            DrivingShiftBudget(
+                targetNetEgp = -1.0,
+                plannedMinutes = 360.0,
+                maximumShiftKilometers = 180.0,
+                distanceBeforeTrackingKm = 0.0
             ).isValid()
         )
         assertFalse(
