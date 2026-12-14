@@ -86,7 +86,35 @@ class DrivingTelemetryStore(context: Context) {
 
     @Synchronized
     fun updatePhase(phase: DrivingPhase): DrivingTelemetrySnapshot {
-        val updated = load().copy(phase = phase, updatedAtEpochMillis = System.currentTimeMillis())
+        val current = load()
+        val now = System.currentTimeMillis()
+        val enteredAt = when {
+            phase != DrivingPhase.SEARCHING_EMPTY -> null
+            current.phase != DrivingPhase.SEARCHING_EMPTY -> current.zoneCellId?.let { now }
+            else -> current.zoneEnteredAtEpochMillis
+        }
+        val updated = current.copy(
+            phase = phase,
+            zoneEnteredAtEpochMillis = enteredAt,
+            updatedAtEpochMillis = now
+        )
+        save(updated)
+        return updated
+    }
+
+    @Synchronized
+    fun updateZoneResolution(resolution: Int): DrivingTelemetrySnapshot {
+        require(resolution in H3ZoneCellAdapter.MIN_RESOLUTION..H3ZoneCellAdapter.MAX_RESOLUTION) {
+            "H3 resolution must be 7, 8, or 9"
+        }
+        val current = load()
+        if (current.zoneResolution == resolution) return current
+        val updated = current.copy(
+            zoneCellId = null,
+            zoneResolution = resolution,
+            zoneEnteredAtEpochMillis = null,
+            updatedAtEpochMillis = System.currentTimeMillis()
+        )
         save(updated)
         return updated
     }
@@ -124,6 +152,19 @@ class DrivingTelemetryStore(context: Context) {
         }
         require(snapshot.rejectedFixCount >= 0) { "Rejected fix count is invalid" }
         require(snapshot.updatedAtEpochMillis >= 0L) { "Update timestamp is invalid" }
+        require(snapshot.zoneResolution in H3ZoneCellAdapter.MIN_RESOLUTION..H3ZoneCellAdapter.MAX_RESOLUTION) {
+            "H3 zone resolution must be 7, 8, or 9"
+        }
+        require(H3ZoneCellAdapter.isCellAddress(snapshot.zoneCellId)) {
+            "H3 zone cell address is invalid"
+        }
+        require(snapshot.zoneEnteredAtEpochMillis == null ||
+            (snapshot.zoneEnteredAtEpochMillis >= 0L &&
+                snapshot.zoneEnteredAtEpochMillis <= snapshot.updatedAtEpochMillis)
+        ) { "Zone entry timestamp is invalid" }
+        require(snapshot.zoneCellId != null || snapshot.zoneEnteredAtEpochMillis == null) {
+            "A zone entry timestamp requires a current H3 cell"
+        }
         require(snapshot.shiftBudget.isValid()) { "Shift budget is invalid" }
     }
 
@@ -149,6 +190,11 @@ class DrivingTelemetryStore(context: Context) {
                 writeNullableDouble(data, snapshot.shiftBudget.pickupRemainingKm)
                 writeNullableDouble(data, snapshot.shiftBudget.pickupRemainingMinutes)
                 writeNullableDouble(data, snapshot.shiftBudget.actualNetOverrideEgp)
+                data.writeBoolean(snapshot.zoneCellId != null)
+                snapshot.zoneCellId?.let(data::writeUTF)
+                data.writeInt(snapshot.zoneResolution)
+                data.writeBoolean(snapshot.zoneEnteredAtEpochMillis != null)
+                snapshot.zoneEnteredAtEpochMillis?.let(data::writeLong)
             }
             bytes.toByteArray()
         }
@@ -180,9 +226,22 @@ class DrivingTelemetryStore(context: Context) {
                     actualNetOverrideEgp = if (dataVersion >= 4) readNullableDouble(data) else null
                 )
             } else DrivingShiftBudget()
+            val zoneCellId = if (dataVersion >= 5 && data.readBoolean()) data.readUTF() else null
+            val zoneResolution = if (dataVersion >= 5) data.readInt() else H3ZoneCellAdapter.DEFAULT_RESOLUTION
+            val zoneEnteredAt = if (dataVersion >= 5 && data.readBoolean()) data.readLong() else null
             if (data.available() != 0) throw IOException("Driving telemetry has trailing bytes")
             val snapshot = DrivingTelemetrySnapshot(
-                phase, shiftId, distance, speed, lastFix, rejected, updated, budget
+                phase = phase,
+                shiftId = shiftId,
+                accumulatedDistanceMeters = distance,
+                speedKmh = speed,
+                lastFixEpochMillis = lastFix,
+                rejectedFixCount = rejected,
+                updatedAtEpochMillis = updated,
+                shiftBudget = budget,
+                zoneCellId = zoneCellId,
+                zoneResolution = zoneResolution,
+                zoneEnteredAtEpochMillis = zoneEnteredAt
             )
             try {
                 validate(snapshot)
@@ -280,7 +339,7 @@ class DrivingTelemetryStore(context: Context) {
         private const val NONCE_BYTES = 12
         private const val TAG_BITS = 128
         private const val MAX_FILE_BYTES = 4 * 1024
-        private const val FORMAT_VERSION = 4
+        private const val FORMAT_VERSION = 5
         private val HEADER = byteArrayOf(0x46, 0x43, 0x44, 0x54, 0x01) // FCDT v1
     }
 }
