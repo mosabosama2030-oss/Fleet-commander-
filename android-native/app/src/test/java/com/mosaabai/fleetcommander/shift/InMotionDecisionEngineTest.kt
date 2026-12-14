@@ -244,7 +244,7 @@ class InMotionDecisionEngineTest {
             )
         )
 
-        assertEquals(InMotionAction.WAIT_IN_CURRENT_ZONE, result.action)
+        assertEquals(InMotionAction.STOP_MOVING_AND_WAIT_SAFELY, result.action)
     }
 
     @Test
