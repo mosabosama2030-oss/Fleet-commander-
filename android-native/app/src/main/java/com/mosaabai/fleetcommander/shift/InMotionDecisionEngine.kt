@@ -383,23 +383,41 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         val repositionCost = fuel + wear + timeCost
         val currentZoneEstimate = requireNotNull(current)
         val alternativeZoneEstimate = requireNotNull(alternative)
-        val goalGap = (c.shift.targetNetEgp - c.shift.actualNetEgp).coerceAtLeast(0.0)
-        // Earnings are capped at the remaining shift goal. Once the current zone can
-        // cover that gap, excess theoretical earning capacity is not a reason to drive.
+        val goalGap = c.shift.targetNetEgp - c.shift.actualNetEgp
+        if (!goalGap.isFinite()) return result(
+            InMotionAction.NEEDS_DATA, c, interaction, ShiftGoalRisk.UNKNOWN,
+            "فجوة هدف الوردية خارج النطاق الرقمي",
+            "لا تتحرك بناءً على مقارنة المناطق؛ راجع صافي الدخل والهدف المسجلين.",
+            "طرح صافي الدخل الفعلي من الهدف تجاوز النطاق الرقمي.",
+            validationErrors = listOf("shiftGoalGapOverflow")
+        )
+        val remainingGoalGap = goalGap.coerceAtLeast(0.0)
+        // Compute capped capacities without first multiplying potentially huge rates.
+        // This keeps valid high-rate estimates bounded by the actual remaining goal.
         val currentExpected = minOf(
-            goalGap,
-            minOf(
-                currentZoneEstimate.realizedNetPerHourEgp * c.shift.remainingMinutes / 60.0,
-                currentZoneEstimate.realizedNetPerKmEgp * c.shift.remainingKilometers,
+            cappedCapacity(
+                currentZoneEstimate.realizedNetPerHourEgp,
+                c.shift.remainingMinutes / 60.0,
+                remainingGoalGap,
+            ),
+            cappedCapacity(
+                currentZoneEstimate.realizedNetPerKmEgp,
+                c.shift.remainingKilometers,
+                remainingGoalGap,
             ),
         )
         val alternativeWorkingMinutes = c.shift.remainingMinutes - travelMinutes
         val alternativeWorkingKilometers = c.shift.remainingKilometers - travelKm
         val alternativeExpected = minOf(
-            goalGap,
-            minOf(
-                alternativeZoneEstimate.realizedNetPerHourEgp * alternativeWorkingMinutes / 60.0,
-                alternativeZoneEstimate.realizedNetPerKmEgp * alternativeWorkingKilometers,
+            cappedCapacity(
+                alternativeZoneEstimate.realizedNetPerHourEgp,
+                alternativeWorkingMinutes / 60.0,
+                remainingGoalGap,
+            ),
+            cappedCapacity(
+                alternativeZoneEstimate.realizedNetPerKmEgp,
+                alternativeWorkingKilometers,
+                remainingGoalGap,
             ),
         ) - repositionCost
         val advantage = alternativeExpected - currentExpected
@@ -494,13 +512,20 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         availableKilometers: Double = shift.remainingKilometers,
     ): ShiftGoalRisk {
         val gap = shift.targetNetEgp - shift.actualNetEgp
+        if (!gap.isFinite()) return ShiftGoalRisk.UNKNOWN
         if (gap <= 0.0) return ShiftGoalRisk.REACHED
         if (availableMinutes <= 0.0 || availableKilometers <= 0.0) return ShiftGoalRisk.AT_RISK
-        val timeCapacity = zone.realizedNetPerHourEgp * availableMinutes / 60.0
-        val distanceCapacity = zone.realizedNetPerKmEgp * availableKilometers
-        val feasibleNet = minOf(gap, minOf(timeCapacity, distanceCapacity))
-        if (!feasibleNet.isFinite()) return ShiftGoalRisk.UNKNOWN
+        val feasibleNet = minOf(
+            cappedCapacity(zone.realizedNetPerHourEgp, availableMinutes / 60.0, gap),
+            cappedCapacity(zone.realizedNetPerKmEgp, availableKilometers, gap),
+        )
         return if (feasibleNet >= gap) ShiftGoalRisk.ON_TRACK else ShiftGoalRisk.AT_RISK
+    }
+
+    private fun cappedCapacity(rate: Double, availableUnits: Double, goalCap: Double): Double {
+        if (goalCap <= 0.0 || rate <= 0.0 || availableUnits <= 0.0) return 0.0
+        val rateNeededToReachGoal = goalCap / availableUnits
+        return if (rate >= rateNeededToReachGoal) goalCap else rate * availableUnits
     }
 
     private fun goalRisk(s: InMotionShiftBudget, candidatePerHour: Double?): ShiftGoalRisk {

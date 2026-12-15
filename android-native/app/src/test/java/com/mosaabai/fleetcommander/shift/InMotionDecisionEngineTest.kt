@@ -290,13 +290,31 @@ class InMotionDecisionEngineTest {
     }
 
     @Test
-    fun overflowInDerivedZoneEconomicsFailsClosedInsteadOfRecommendingMovement() {
+    fun hugeZoneRatesAreCappedAtGoalWithoutOverflowingTheMovementEstimate() {
         val result = engine.evaluate(
             context(
                 current = zone("current", Double.MAX_VALUE, netPerKm = Double.MAX_VALUE),
                 alternative = zone("alternative", 1_000.0),
                 travelKm = 1.0,
                 travelMinutes = 1.0,
+            )
+        )
+
+        assertEquals(InMotionAction.STOP_MOVING_AND_WAIT_SAFELY, result.action)
+        assertTrue(result.expectedAdvantageEgp!! < 0.0)
+        assertTrue(result.validationErrors.isEmpty())
+    }
+
+    @Test
+    fun overflowInRepositionCostFailsClosedInsteadOfRecommendingMovement() {
+        val result = engine.evaluate(
+            context(
+                remainingMinutes = 300.0,
+                vehicle = vehicleCosts().copy(timeValueEgpPerHour = Double.MAX_VALUE),
+                current = zone("current", 100.0),
+                alternative = zone("alternative", 300.0),
+                travelKm = 1.0,
+                travelMinutes = 120.0,
             )
         )
 
