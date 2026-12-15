@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.sp
 import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.core.ShiftSessionPolicy
 import com.mosaabai.fleetcommander.driving.DrivingPhase
+import com.mosaabai.fleetcommander.driving.DrivingScreenInteractionGate
 import com.mosaabai.fleetcommander.driving.DrivingShiftBudget
 import com.mosaabai.fleetcommander.driving.DrivingTelemetryEventBus
 import com.mosaabai.fleetcommander.driving.DrivingTelemetrySnapshot
@@ -401,6 +402,10 @@ fun LiveDrivingPanel(
         }
     }
 
+    val screenInteractionAllowed = remember(telemetry, nowEpochMillis) {
+        DrivingScreenInteractionGate.canInteract(telemetry, nowEpochMillis)
+    }
+
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -415,7 +420,10 @@ fun LiveDrivingPanel(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text("ذكاء الحركة الحي", color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                TextButton(onClick = { expanded = !expanded }) {
+                TextButton(
+                    onClick = { expanded = !expanded },
+                    enabled = screenInteractionAllowed,
+                ) {
                     Text(if (expanded) "طي" else "فتح", color = DrivingPanelAccent)
                 }
             }
@@ -448,16 +456,14 @@ fun LiveDrivingPanel(
             )
 
             if (expanded) {
-                val moving = telemetry.speedKmh?.let { it >= 5.0 } == true
-                val speedUnknownWithGps = telemetry.speedKmh == null &&
-                    telemetry.lastFixEpochMillis != null
-                val interactionLocked = moving || speedUnknownWithGps
+                val moving = telemetry.speedKmh?.let { it.isFinite() && it >= 5.0 } == true
+                val interactionLocked = !screenInteractionAllowed
                 if (interactionLocked) {
                     Text(
                         if (moving) {
                             "أثناء الحركة: الشاشة للعرض فقط. التوصيات صوتية؛ لا تستخدم الأزرار أو الحقول حتى تتوقف بأمان."
                         } else {
-                            "سرعة المركبة غير مؤكدة بعد؛ تم قفل أدوات الشاشة لحين وصول قياس GPS صالح."
+                            "تم قفل أدوات الشاشة: يلزم GPS حديث وسرعة معروفة أقل من 5 كم/س، أو تجهيز أولي قبل بدء التتبع."
                         },
                         color = Color(0xFFFFD38A), fontSize = 11.sp
                     )
