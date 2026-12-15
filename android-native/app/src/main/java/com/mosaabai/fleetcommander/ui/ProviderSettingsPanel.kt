@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mosaabai.fleetcommander.ai.ExternalProviderAccessPolicy
 import com.mosaabai.fleetcommander.ai.LlmProvider
 import com.mosaabai.fleetcommander.ai.ModelKind
 import com.mosaabai.fleetcommander.ai.ModelRecommendation
