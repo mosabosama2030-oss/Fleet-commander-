@@ -105,6 +105,24 @@ class RideDecisionSnapshotCalibrationEngineTest {
     }
 
     @Test
+    fun calibrationLinksCrossProviderOfferIdCollisionsToTheMatchingPlatform() {
+        val report = RideDecisionSnapshotCalibrationEngine.analyze(
+            records = listOf(
+                completed(offerId = "shared", provider = RideLogProvider.UBER),
+                completed(offerId = "shared", provider = RideLogProvider.DIDI),
+            ),
+            snapshots = listOf(
+                snapshot(offerId = "shared", provider = "UBER", estimate = 100.0),
+                snapshot(offerId = "shared", provider = "DIDI", estimate = 90.0),
+            ),
+        )
+
+        assertEquals(2, report.eligibleComparisons)
+        assertEquals(2, report.providers.size)
+        assertTrue(report.providers.all { it.sampleCount == 1 })
+    }
+
+    @Test
     fun groupsResidualMetricsByProvider() {
         val report = RideDecisionSnapshotCalibrationEngine.analyze(
             listOf(

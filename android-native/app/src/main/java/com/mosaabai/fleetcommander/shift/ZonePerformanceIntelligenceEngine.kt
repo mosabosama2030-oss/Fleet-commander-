@@ -71,8 +71,9 @@ object ZonePerformanceIntelligenceEngine {
     ): ZonePerformanceReport {
         records.forEach(DriverOperationsRules::validateRecord)
         decisionSnapshots.forEach(RideDecisionSnapshotRules::validate)
-        val snapshotsByOfferId = decisionSnapshots.groupBy { it.offerId }
-            .filterValues { it.size == 1 }
+        val snapshotsByIdentity = decisionSnapshots.groupBy {
+            RideDecisionSnapshotRules.identityKey(it)
+        }.filterValues { it.size == 1 }
             .mapValues { it.value.single() }
         val completed = records.filter { it.status == RideLogStatus.COMPLETED }
         val tagged = completed.filter { it.zoneId != null && it.waitBeforeRideMinutes != null }
@@ -89,11 +90,9 @@ object ZonePerformanceIntelligenceEngine {
             val netPerKm = net / distance
             if (!netPerHour.isFinite() || !netPerKm.isFinite()) return@mapNotNull null
             val sourceSnapshot = record.sourceOfferId
-                ?.let(snapshotsByOfferId::get)
-                ?.takeIf {
-                    it.zoneId == record.zoneId &&
-                        it.provider.equals(record.provider.name, ignoreCase = true)
-                }
+                ?.let { RideDecisionSnapshotRules.identityKey(record.provider.name, it) }
+                ?.let(snapshotsByIdentity::get)
+                ?.takeIf { it.zoneId == record.zoneId }
             Sample(
                 zoneId = requireNotNull(record.zoneId),
                 netEgp = net,

@@ -130,6 +130,52 @@ class ZonePerformanceIntelligenceEngineTest {
     }
 
     @Test
+    fun identicalOfferIdsAcrossProvidersUseTheirOwnObservationTimestamps() {
+        val record = ride(recordedAt = 100_000L, sourceOfferId = "shared")
+        val originalSnapshot = com.mosaabai.fleetcommander.operations.RideDecisionSnapshot(
+            offerId = "shared",
+            provider = "UBER",
+            capturedAtEpochMillis = 5_000L,
+            recommendation = ShiftRecommendation.ACCEPT,
+            estimatedNetEgp = 120.0,
+            estimatedNetPerHourEgp = 120.0,
+            estimatedNetPerKmEgp = 12.0,
+            totalDistanceKm = 10.0,
+            fareEgp = 123.0,
+            fareBasis = "DRIVER_PAYOUT_AFTER_PLATFORM_FEE",
+            commissionPercent = null,
+            pickupDistanceKm = 1.0,
+            tripDistanceKm = 9.0,
+            emptyReturnDistanceKm = 0.0,
+            durationMinutes = 30.0,
+            fuelConsumptionLitersPer100Km = 8.0,
+            fuelPriceEgpPerLiter = 17.0,
+            maintenanceCostEgpPerKm = 1.0,
+            otherCostEgp = 0.0,
+            inputSources = emptyMap(),
+            zoneId = "nasr-city",
+            waitBeforeRideMinutes = 30.0,
+        )
+        val didiRecord = record.copy(
+            id = UUID.randomUUID().toString(),
+            provider = RideLogProvider.DIDI,
+        )
+        val didiSnapshot = originalSnapshot.copy(provider = "DIDI", capturedAtEpochMillis = 7_000L)
+
+        val report = ZonePerformanceIntelligenceEngine.analyze(
+            records = listOf(record, didiRecord),
+            decisionSnapshots = listOf(originalSnapshot, didiSnapshot),
+        )
+
+        assertEquals(2, report.zones.single().completedSampleCount)
+        assertEquals(
+            setOf(5_000L, 7_000L),
+            report.zones.single().observations.map { it.observedAtEpochMillis }.toSet(),
+        )
+        assertEquals(7_000L, report.zones.single().mostRecentObservedAtEpochMillis)
+    }
+
+    @Test
     fun oldSamplesCannotBeMadeFreshByOneRecentRide() {
         val oldSamples = (1..4).map {
             ride(net = 500.0, recordedAt = it * 1_000L)

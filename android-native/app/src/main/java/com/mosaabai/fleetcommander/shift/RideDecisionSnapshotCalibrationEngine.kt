@@ -42,6 +42,8 @@ object RideDecisionSnapshotCalibrationEngine {
         snapshots: List<RideDecisionSnapshot>,
     ): SnapshotCalibrationReport {
         val completed = records.filter { it.status == RideLogStatus.COMPLETED }
+        val snapshotsByOffer = snapshots.groupBy { it.offerId }
+        val snapshotsByIdentity = snapshots.groupBy { RideDecisionSnapshotRules.identityKey(it) }
         val residuals = mutableListOf<Residual>()
         var unlinked = 0
         var missingSnapshot = 0
@@ -56,9 +58,12 @@ object RideDecisionSnapshotCalibrationEngine {
                 unlinked++
                 return@forEach
             }
-            val matches = snapshots.filter { it.offerId == offerId }
+            val matches = snapshotsByIdentity[
+                RideDecisionSnapshotRules.identityKey(record.provider.name, offerId)
+            ].orEmpty()
             if (matches.isEmpty()) {
-                missingSnapshot++
+                if (snapshotsByOffer[offerId].isNullOrEmpty()) missingSnapshot++
+                else providerMismatch++
                 return@forEach
             }
             if (matches.size != 1) {
@@ -66,10 +71,6 @@ object RideDecisionSnapshotCalibrationEngine {
                 return@forEach
             }
             val snapshot = matches.single()
-            if (!snapshot.provider.equals(record.provider.name, ignoreCase = true)) {
-                providerMismatch++
-                return@forEach
-            }
             if (snapshot.estimatedNetEgp == null) {
                 missingEstimate++
                 return@forEach

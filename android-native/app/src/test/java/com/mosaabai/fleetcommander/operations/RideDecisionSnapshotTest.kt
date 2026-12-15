@@ -44,8 +44,11 @@ class RideDecisionSnapshotTest {
         ),
     )
 
-    private fun snapshot(offerId: String = "offer-1", net: Double? = 120.0) =
-        RideDecisionSnapshot.capture(offerId, "UBER", 1_000L, input(), assessment(net))
+    private fun snapshot(
+        offerId: String = "offer-1",
+        net: Double? = 120.0,
+        provider: String = "UBER",
+    ) = RideDecisionSnapshot.capture(offerId, provider, 1_000L, input(), assessment(net))
 
     private fun completedOutcome(offerId: String? = "offer-1") = RideHistoryRecord(
         id = UUID.randomUUID().toString(),
@@ -155,6 +158,19 @@ class RideDecisionSnapshotTest {
     }
 
     @Test
+    fun comparisonIgnoresSameIdSnapshotsFromOtherProviders() {
+        val comparison = RideDecisionSnapshotAnalytics.compare(
+            completedOutcome(),
+            listOf(
+                snapshot(offerId = "offer-1", net = 120.0, provider = "UBER"),
+                snapshot(offerId = "offer-1", net = 999.0, provider = "DIDI"),
+            ),
+        )
+
+        assertEquals(120.0, comparison?.estimatedNetEgp!!, 0.0001)
+    }
+
+    @Test
     fun missingEstimateOrIncompleteActualsDoNotProduceComparison() {
         assertNull(
             RideDecisionSnapshotAnalytics.compare(
@@ -184,7 +200,32 @@ class RideDecisionSnapshotTest {
     }
 
     @Test
-    fun stateValidationRejectsDuplicateDecisionSnapshotOfferIds() {
+    fun providerNamesScopeSnapshotIdentityAndFirstCaptureIsPreservedPerProvider() {
+        val uber = snapshot(offerId = "shared", net = 120.0, provider = "UBER")
+        val didi = snapshot(offerId = "shared", net = 80.0, provider = "DIDI")
+        val first = DriverOperationsRules.appendSnapshot(DriverOperationsState(), uber)
+        val both = DriverOperationsRules.appendSnapshot(first, didi)
+        val repeatedUber = DriverOperationsRules.appendSnapshot(
+            both,
+            uber.copy(capturedAtEpochMillis = 9_999L, estimatedNetEgp = 999.0),
+        )
+
+        assertEquals(2, repeatedUber.decisionSnapshots.size)
+        assertEquals(
+            120.0,
+            repeatedUber.decisionSnapshots.single { it.provider == "UBER" }.estimatedNetEgp!!,
+            0.0001,
+        )
+        assertEquals(
+            80.0,
+            repeatedUber.decisionSnapshots.single { it.provider == "DIDI" }.estimatedNetEgp!!,
+            0.0001,
+        )
+        DriverOperationsRules.validateState(repeatedUber)
+    }
+
+    @Test
+    fun stateValidationRejectsDuplicateDecisionSnapshotProviderOfferIdentity() {
         val original = snapshot()
         val invalid = DriverOperationsState(
             decisionSnapshots = listOf(original, original.copy(capturedAtEpochMillis = 2_000L)),

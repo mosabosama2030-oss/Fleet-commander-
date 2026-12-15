@@ -127,6 +127,25 @@ class RideDecisionOutcomeIntelligenceTest {
     }
 
     @Test
+    fun offerIdsCanCollideAcrossProvidersWithoutMakingTheLinkAmbiguous() {
+        val report = RideDecisionOutcomeIntelligence.analyze(
+            records = listOf(
+                outcome("shared", RideLogStatus.COMPLETED, provider = RideLogProvider.UBER),
+                outcome("shared", RideLogStatus.COMPLETED, provider = RideLogProvider.DIDI, payout = 130.0),
+            ),
+            snapshots = listOf(
+                snapshot("shared", ShiftRecommendation.ACCEPT, provider = "UBER"),
+                snapshot("shared", ShiftRecommendation.SKIP, provider = "DIDI"),
+            ),
+        )
+
+        assertEquals(2, report.exactLinkedOutcomes)
+        assertEquals(0, report.ambiguousSnapshotOutcomes)
+        assertEquals(0, report.providerMismatchOutcomes)
+        assertEquals(2, report.cohorts.size)
+    }
+
+    @Test
     fun sampleMaturityBandsAreExplicitAndNeverCalledStatisticalConfidence() {
         val records = (1..20).map { index ->
             outcome("offer-$index", RideLogStatus.SKIPPED)

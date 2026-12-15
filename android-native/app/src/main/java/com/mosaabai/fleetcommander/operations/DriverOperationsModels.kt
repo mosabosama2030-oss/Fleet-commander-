@@ -178,10 +178,12 @@ object DriverOperationsRules {
             validateRecord(it)
             require(ids.add(it.id)) { "Duplicate ride-history record ID" }
         }
-        val offerIds = HashSet<String>(state.decisionSnapshots.size)
+        val offerIdentities = HashSet<Pair<String, String>>(state.decisionSnapshots.size)
         state.decisionSnapshots.forEach {
             RideDecisionSnapshotRules.validate(it)
-            require(offerIds.add(it.offerId)) { "Duplicate decision snapshot offer ID" }
+            require(offerIdentities.add(RideDecisionSnapshotRules.identityKey(it))) {
+                "Duplicate decision snapshot provider/offer identity"
+            }
         }
     }
 
@@ -192,7 +194,10 @@ object DriverOperationsRules {
     ): DriverOperationsState {
         validateState(state)
         RideDecisionSnapshotRules.validate(snapshot)
-        val existing = state.decisionSnapshots.firstOrNull { it.offerId == snapshot.offerId }
+        val identity = RideDecisionSnapshotRules.identityKey(snapshot)
+        val existing = state.decisionSnapshots.firstOrNull {
+            RideDecisionSnapshotRules.identityKey(it) == identity
+        }
         if (existing != null) {
             // Preserve the first recommendation and economics. A later fresh GPS signal
             // may enrich only missing coarse-zone metadata; it cannot rewrite the decision.
@@ -202,7 +207,7 @@ object DriverOperationsRules {
                     waitBeforeRideMinutes = snapshot.waitBeforeRideMinutes,
                 )
                 val updated = state.decisionSnapshots.map {
-                    if (it.offerId == snapshot.offerId) enriched else it
+                    if (RideDecisionSnapshotRules.identityKey(it) == identity) enriched else it
                 }
                 return state.copy(decisionSnapshots = updated).also(::validateState)
             }

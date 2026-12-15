@@ -1,5 +1,7 @@
 package com.mosaabai.fleetcommander.operations
 
+import java.util.Locale
+
 import com.mosaabai.fleetcommander.shift.ShiftDecisionAssessment
 import com.mosaabai.fleetcommander.shift.ShiftDecisionInput
 import com.mosaabai.fleetcommander.shift.ShiftInputSource
@@ -79,6 +81,13 @@ object RideDecisionSnapshotRules {
     const val MAX_OFFER_ID_LENGTH = 128
     const val MAX_PROVIDER_LENGTH = 32
 
+    /** Offer identifiers are scoped to a provider; IDs may collide across platforms. */
+    fun identityKey(provider: String, offerId: String): Pair<String, String> =
+        provider.trim().uppercase(Locale.ROOT) to offerId
+
+    fun identityKey(snapshot: RideDecisionSnapshot): Pair<String, String> =
+        identityKey(snapshot.provider, snapshot.offerId)
+
     fun validate(snapshot: RideDecisionSnapshot) {
         require(snapshot.offerId.isNotBlank() &&
             snapshot.offerId.length <= MAX_OFFER_ID_LENGTH &&
@@ -146,7 +155,10 @@ object RideDecisionSnapshotAnalytics {
     ): RideOutcomeSnapshotComparison? {
         if (outcome.status != RideLogStatus.COMPLETED) return null
         val offerId = outcome.sourceOfferId ?: return null
-        val snapshotMatches = snapshots.filter { it.offerId == offerId }
+        val expectedIdentity = RideDecisionSnapshotRules.identityKey(outcome.provider.name, offerId)
+        val snapshotMatches = snapshots.filter {
+            RideDecisionSnapshotRules.identityKey(it) == expectedIdentity
+        }
         if (snapshotMatches.size != 1) return null
         val estimate = snapshotMatches.single().estimatedNetEgp ?: return null
         val actual = outcome.actualNetEgpOrNull() ?: return null

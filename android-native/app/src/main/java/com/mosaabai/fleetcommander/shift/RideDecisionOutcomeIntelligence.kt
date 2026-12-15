@@ -68,6 +68,7 @@ object RideDecisionOutcomeIntelligence {
         snapshots.forEach(RideDecisionSnapshotRules::validate)
 
         val snapshotsByOffer = snapshots.groupBy { it.offerId }
+        val snapshotsByIdentity = snapshots.groupBy { RideDecisionSnapshotRules.identityKey(it) }
         val linked = mutableListOf<LinkedOutcome>()
         var unlinked = 0
         var missingSnapshot = 0
@@ -80,21 +81,19 @@ object RideDecisionOutcomeIntelligence {
                 unlinked++
                 return@forEach
             }
-            val matches = snapshotsByOffer[offerId].orEmpty()
+            val matches = snapshotsByIdentity[
+                RideDecisionSnapshotRules.identityKey(record.provider.name, offerId)
+            ].orEmpty()
             if (matches.isEmpty()) {
-                missingSnapshot++
+                if (snapshotsByOffer[offerId].isNullOrEmpty()) missingSnapshot++
+                else providerMismatch++
                 return@forEach
             }
             if (matches.size != 1) {
                 ambiguousSnapshot++
                 return@forEach
             }
-            val snapshot = matches.single()
-            if (!snapshot.provider.equals(record.provider.name, ignoreCase = true)) {
-                providerMismatch++
-                return@forEach
-            }
-            linked += LinkedOutcome(record, snapshot)
+            linked += LinkedOutcome(record, matches.single())
         }
 
         val cohorts = linked

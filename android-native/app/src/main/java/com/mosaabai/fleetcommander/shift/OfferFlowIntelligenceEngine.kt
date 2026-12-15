@@ -65,7 +65,7 @@ object OfferFlowIntelligenceEngine {
             .filter { it.recommendation in SUPPORTED_RECOMMENDATIONS }
             .filter { it.capturedAtEpochMillis in windowStart..nowEpochMillis }
             // An ID is unique only inside a provider namespace. Keep cross-provider collisions.
-            .groupBy { it.provider.trim().lowercase() to it.offerId }
+            .groupBy { RideDecisionSnapshotRules.identityKey(it) }
             .values
             .mapNotNull { matching -> matching.maxByOrNull { it.capturedAtEpochMillis } }
             .sortedBy { it.capturedAtEpochMillis }

@@ -104,3 +104,8 @@ The in-motion fallback comparison now caps both stay and move earning capacity a
 The offer-flow engine groups complete decision snapshots by the driver's current, fresh H3 cell over a rolling 30-minute window. It reports ACCEPT / WAIT / SKIP counts, the share below the driver's configured profitability floors, medians of estimated net results, and the median gap between recorded decisions. A provider-qualified offer ID prevents cross-platform ID collisions while duplicate records for the same provider/offer are collapsed to the latest timestamp.
 
 The UI labels this as recorded, complete offer decisions—not total demand or platform-wide supply. Sparse samples remain INSUFFICIENT, and the signal does not independently authorize repositioning. A movement recommendation still requires fresh location, route distance/time, vehicle costs, and the separate net-benefit comparison.
+
+
+## Provider-scoped offer identity
+
+A source offer ID is not globally unique across driver platforms. Snapshot persistence, idempotent enrichment, journal linking, retrospective outcome analysis, calibration, zone timestamp attribution, and short-window offer-flow deduplication use the normalized pair (provider, offer ID). Two platforms may therefore retain the same external ID without overwriting one another or making a correctly matched outcome ambiguous. Duplicate captures inside the same provider namespace remain idempotent or ambiguous according to the relevant contract.

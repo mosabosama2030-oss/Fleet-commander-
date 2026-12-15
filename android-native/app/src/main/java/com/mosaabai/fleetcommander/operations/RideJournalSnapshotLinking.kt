@@ -10,13 +10,17 @@ object RideJournalSnapshotLinking {
         state: DriverOperationsState,
         provider: RideLogProvider,
     ): List<RideDecisionSnapshot> {
-        val alreadyLinkedOfferIds = state.rideHistory
-            .mapNotNull { it.sourceOfferId }
+        val alreadyLinkedIdentities = state.rideHistory
+            .mapNotNull { record ->
+                record.sourceOfferId?.let {
+                    RideDecisionSnapshotRules.identityKey(record.provider.name, it)
+                }
+            }
             .toHashSet()
         return state.decisionSnapshots
             .asSequence()
             .filter { it.provider.equals(provider.name, ignoreCase = true) }
-            .filterNot { it.offerId in alreadyLinkedOfferIds }
+            .filterNot { RideDecisionSnapshotRules.identityKey(it) in alreadyLinkedIdentities }
             .sortedByDescending { it.capturedAtEpochMillis }
             .toList()
     }

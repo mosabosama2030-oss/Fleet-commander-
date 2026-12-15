@@ -72,6 +72,31 @@ class RideJournalSnapshotLinkingTest {
     }
 
     @Test
+    fun linkedOfferIdsAreScopedToProvider() {
+        val sharedId = "shared-platform-id"
+        val state = DriverOperationsState(
+            rideHistory = listOf(
+                RideHistoryRecord(
+                    id = "4ecdcf9b-6db5-49a5-99a9-c8d0d3dfeb21",
+                    provider = RideLogProvider.UBER,
+                    status = RideLogStatus.SKIPPED,
+                    recordedAtEpochMillis = 5_000L,
+                    sourceOfferId = sharedId,
+                ),
+            ),
+            decisionSnapshots = listOf(
+                snapshot(sharedId, provider = "UBER", capturedAt = 1_000L),
+                snapshot(sharedId, provider = "DIDI", capturedAt = 2_000L),
+            ),
+        )
+
+        val didi = RideJournalSnapshotLinking.availableSnapshots(state, RideLogProvider.DIDI)
+
+        assertEquals(listOf("DIDI"), didi.map { it.provider })
+        assertEquals(listOf(sharedId), didi.map { it.offerId })
+    }
+
+    @Test
     fun returnsEmptyWhenNoUnusedSnapshotMatchesProvider() {
         val state = DriverOperationsState(
             decisionSnapshots = listOf(snapshot("didi", provider = "DIDI", capturedAt = 1_000L))
