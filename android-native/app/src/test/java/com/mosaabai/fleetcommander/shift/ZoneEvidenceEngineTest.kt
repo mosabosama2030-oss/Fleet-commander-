@@ -61,18 +61,24 @@ class ZoneEvidenceEngineTest {
     }
 
     @Test
-    fun staleAndFutureWindowsAreExcluded() {
+    fun recentCohortCanUseOlderWindowsButStaleOnlyAndFutureWindowsAreExcluded() {
         val samples = buildList {
             repeat(4) { add(sample("Current", 100.0)) }
+            // Older windows remain in the six-hour cohort when its latest window is fresh.
             add(sample("Current", 100.0, ageMinutes = 20L))
-            add(sample("Alternative", 250.0, ageMinutes = -1L))
+            // Five stale windows cannot qualify a zone without a recent latest window.
+            repeat(5) { add(sample("Stale only", 250.0, ageMinutes = 20L)) }
+            // Future-dated records are always excluded.
+            add(sample("Future", 500.0, ageMinutes = -1L))
         }
 
         val result = engine.assess(samples, "Current", now, 120.0, 100.0)
 
-        assertNull(result.currentZone)
-        assertEquals(4, result.currentSampleCount)
-        assertEquals(2, result.excludedSampleCount)
+        assertEquals(5, result.currentZone!!.sampleCount)
+        assertEquals(5, result.currentSampleCount)
+        assertEquals(1, result.eligibleZoneCount)
+        assertNull(result.bestAlternativeZone)
+        assertEquals(1, result.excludedSampleCount)
     }
 
     @Test
