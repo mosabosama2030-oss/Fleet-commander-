@@ -2,6 +2,7 @@ package com.mosaabai.fleetcommander.shift
 
 import com.mosaabai.fleetcommander.operations.RideDecisionSnapshot
 import com.mosaabai.fleetcommander.operations.RideDecisionSnapshotAnalytics
+import com.mosaabai.fleetcommander.operations.RideDecisionSnapshotRules
 import com.mosaabai.fleetcommander.operations.RideHistoryRecord
 import com.mosaabai.fleetcommander.operations.RideLogProvider
 import com.mosaabai.fleetcommander.operations.RideLogStatus
