@@ -97,3 +97,10 @@ The selected H3 resolution is a driver preference and survives shift resets. A n
 ## Goal-capped movement economics
 
 The in-motion fallback comparison now caps both stay and move earning capacity at the remaining shift-goal gap. It therefore does not recommend driving to a stronger zone merely to earn beyond the driver's registered target. Derived fuel, wear, time, and advantage calculations are checked for finite results; overflow fails closed as NEEDS_DATA. Earning capacity is multiplied using a goal-capped operation, so very large but finite historical rates are bounded by the actual remaining goal without creating an intermediate overflow. The same fail-closed behavior applies when the shift-goal gap or required earning pace overflows.
+
+
+## Observed offer-flow intelligence
+
+The offer-flow engine groups complete decision snapshots by the driver's current, fresh H3 cell over a rolling 30-minute window. It reports ACCEPT / WAIT / SKIP counts, the share below the driver's configured profitability floors, medians of estimated net results, and the median gap between recorded decisions. A provider-qualified offer ID prevents cross-platform ID collisions while duplicate records for the same provider/offer are collapsed to the latest timestamp.
+
+The UI labels this as recorded, complete offer decisions—not total demand or platform-wide supply. Sparse samples remain INSUFFICIENT, and the signal does not independently authorize repositioning. A movement recommendation still requires fresh location, route distance/time, vehicle costs, and the separate net-benefit comparison.

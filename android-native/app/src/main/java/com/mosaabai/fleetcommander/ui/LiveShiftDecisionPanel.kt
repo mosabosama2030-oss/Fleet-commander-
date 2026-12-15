@@ -37,11 +37,14 @@ import com.mosaabai.fleetcommander.notifications.RideOfferEvent
 import com.mosaabai.fleetcommander.notifications.RideOfferEventBus
 import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
+import com.mosaabai.fleetcommander.operations.RideDecisionSnapshot
 import com.mosaabai.fleetcommander.operations.VehicleOperatingProfile
 import com.mosaabai.fleetcommander.shift.RideOfferShiftFactMapper
 import com.mosaabai.fleetcommander.shift.ShiftDecisionSession
 import com.mosaabai.fleetcommander.shift.ShiftDecisionCoordinator
 import com.mosaabai.fleetcommander.shift.ShiftDecisionSessionState
+import com.mosaabai.fleetcommander.shift.OfferFlowEvidenceStatus
+import com.mosaabai.fleetcommander.shift.OfferFlowIntelligenceEngine
 import com.mosaabai.fleetcommander.shift.ShiftFareBasis
 import com.mosaabai.fleetcommander.shift.ShiftInputSource
 import com.mosaabai.fleetcommander.shift.ShiftOperationalFacts
@@ -81,6 +84,7 @@ fun LiveShiftDecisionPanel(
     var isLiveSignal by remember { mutableStateOf(false) }
     var panelStatus by remember { mutableStateOf("بانتظار إشعار عرض جديد من تطبيق السائق.") }
     var vehicleProfile by remember { mutableStateOf<VehicleOperatingProfile?>(null) }
+    var decisionSnapshots by remember { mutableStateOf<List<RideDecisionSnapshot>>(emptyList()) }
     var expanded by remember { mutableStateOf(false) }
     var decisionState by remember { mutableStateOf(ShiftDecisionSessionState()) }
     val decisionSession = remember { ShiftDecisionSession() }
@@ -97,12 +101,14 @@ fun LiveShiftDecisionPanel(
 
     LaunchedEffect(driverOperationsStore, vehicleProfileRevision) {
         runCatching {
-            withContext(Dispatchers.IO) { driverOperationsStore.load().vehicleProfile }
+            withContext(Dispatchers.IO) { driverOperationsStore.load() }
         }.onSuccess {
-            vehicleProfile = it
+            vehicleProfile = it.vehicleProfile
+            decisionSnapshots = it.decisionSnapshots
         }.onFailure {
             vehicleProfile = null
-            panelStatus = "تعذر تحميل ملف السيارة؛ لن نفترض قيمًا بديلة."
+            decisionSnapshots = emptyList()
+            panelStatus = "تعذر تحميل ملف السيارة وسجل قرارات العروض؛ لن نفترض بيانات بديلة."
         }
     }
 
@@ -240,9 +246,14 @@ fun LiveShiftDecisionPanel(
         )
         if (snapshot != null) {
             runCatching {
-                withContext(Dispatchers.IO) { driverOperationsStore.appendSnapshot(snapshot) }
+                withContext(Dispatchers.IO) {
+                    driverOperationsStore.appendSnapshot(snapshot)
+                    driverOperationsStore.load().decisionSnapshots
+                }
+            }.onSuccess {
+                decisionSnapshots = it
             }.onFailure {
-                panelStatus = "تعذر حفظ لقطة القرار محليًا؛ لا يؤثر ذلك على توصية العرض الحالية."
+                panelStatus = "تعذر حفظ أو تحديث سجل قرارات العروض محليًا؛ لا يؤثر ذلك على توصية العرض الحالية."
             }
         }
     }
@@ -269,6 +280,19 @@ fun LiveShiftDecisionPanel(
     }
 
     val offer = currentOffer
+    val currentZoneIdForFlow = telemetry.zoneCellId?.takeIf {
+        telemetry.phase == DrivingPhase.SEARCHING_EMPTY &&
+            telemetry.lastFixEpochMillis?.let { fixAt ->
+                nowEpochMillis - fixAt in 0L..30_000L
+            } == true
+    }
+    val offerFlow = remember(decisionSnapshots, currentZoneIdForFlow, nowEpochMillis) {
+        OfferFlowIntelligenceEngine.analyze(
+            snapshots = decisionSnapshots,
+            currentZoneId = currentZoneIdForFlow,
+            nowEpochMillis = nowEpochMillis,
+        )
+    }
     val speedUnknownWithGps = telemetry.speedKmh == null && telemetry.lastFixEpochMillis != null
     val interactionLocked = (telemetry.speedKmh?.let { it >= 5.0 } == true) || speedUnknownWithGps
     Card(
@@ -401,6 +425,64 @@ fun LiveShiftDecisionPanel(
                     "آخر إشعار محفوظ للرجوع إليه فقط؛ لا نصدر توصية قبول أو رفض من سجل قديم.",
                     color = Color(0xFFFFD38A),
                     fontSize = 10.sp,
+                )
+            }
+
+            if (telemetry.phase == DrivingPhase.SEARCHING_EMPTY) {
+                Text(
+                    "نبض العروض المسجلة في المنطقة الحالية · آخر 30 دقيقة",
+                    color = DecisionText,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                )
+                when {
+                    currentZoneIdForFlow == null -> Text(
+                        "لا يوجد موقع حديث موثوق لربط العروض بخلية المنطقة.",
+                        color = DecisionMuted,
+                        fontSize = 9.sp,
+                    )
+                    offerFlow == null -> Text(
+                        "لا توجد قرارات عروض مكتملة ومسجلة في هذه الخلية خلال نافذة القياس.",
+                        color = DecisionMuted,
+                        fontSize = 9.sp,
+                    )
+                    else -> {
+                        val qualityLabel = when (offerFlow.evidenceStatus) {
+                            OfferFlowEvidenceStatus.INSUFFICIENT -> "العينة محدودة؛ لا يصدر حكم على جودة المنطقة."
+                            OfferFlowEvidenceStatus.LOW_QUALITY -> "معظم العروض المسجلة لم تحقق حدود الربحية المضبوطة."
+                            OfferFlowEvidenceStatus.MIXED -> "جودة العروض المسجلة متباينة."
+                            OfferFlowEvidenceStatus.PROMISING -> "نسبة جيدة من العروض المسجلة حققت حدود الربحية."
+                        }
+                        Text(
+                            "قرارات مكتملة: ${offerFlow.observedDecisionCount} · اقبل: ${offerFlow.acceptCount} · انتظر: ${offerFlow.waitCount} · سيب: ${offerFlow.skipCount}",
+                            color = DecisionAccent,
+                            fontSize = 9.sp,
+                        )
+                        Text(
+                            "عروض دون حدودك: ${String.format(Locale.US, "%.0f", offerFlow.belowConfiguredFloorsShare * 100.0)}٪ · وسيط صافي العرض: ${money(offerFlow.medianEstimatedNetEgp)} ج.م",
+                            color = DecisionMuted,
+                            fontSize = 9.sp,
+                        )
+                        Text(
+                            "معدل قرارات العروض المكتملة المرصودة: ${String.format(Locale.US, "%.1f", offerFlow.observedDecisionRatePerHour)} / ساعة",
+                            color = DecisionMuted,
+                            fontSize = 9.sp,
+                        )
+                        offerFlow.medianEstimatedNetPerHourEgp?.let {
+                            Text("وسيط صافي الساعة للعروض المسجلة: ${money(it)} ج.م", color = DecisionMuted, fontSize = 9.sp)
+                        }
+                        offerFlow.medianInterDecisionGapMinutes?.let {
+                            Text("الفاصل الوسيط بين القرارات المسجلة: ${String.format(Locale.US, "%.1f", it)} دقيقة", color = DecisionMuted, fontSize = 9.sp)
+                        }
+                        Text(qualityLabel, color = if (
+                            offerFlow.evidenceStatus == OfferFlowEvidenceStatus.LOW_QUALITY
+                        ) Color(0xFFFFD38A) else DecisionText, fontSize = 9.sp)
+                    }
+                }
+                Text(
+                    "هذا القياس يخص العروض التي استقبلها التطبيق واكتملت بيانات تقييمها فقط؛ لا يمثل الطلب الكلي ولا يوصي بالتحرك وحده.",
+                    color = DecisionMuted,
+                    fontSize = 8.sp,
                 )
             }
 
