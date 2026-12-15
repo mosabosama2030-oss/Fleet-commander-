@@ -287,8 +287,8 @@ fun ProviderSettingsPanel(
                                         savedKey = false
                                         catalog = null
                                         apiKeyInput = ""
-                                        activeModelId = updatedVault.activeModelId
-                                        activeProvider = updatedVault.activeProvider
+                                        activeModelId = updatedVault.activeModelId.takeIf { ExternalProviderAccessPolicy.isApproved }
+                                        activeProvider = updatedVault.activeProvider.takeIf { ExternalProviderAccessPolicy.isApproved }
                                         onActiveConfigurationChanged(updatedVault.toActiveConfiguration())
                                         status = "تم حذف مفتاح ${provider.displayName} من هذا الهاتف."
                                     } catch (_: Exception) {
