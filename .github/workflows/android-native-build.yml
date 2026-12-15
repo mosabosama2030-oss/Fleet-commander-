@@ -59,6 +59,13 @@ jobs:
         with:
           gradle-version: "9.6.0"
 
+      - name: Verify external network permission is absent
+        run: |
+          if grep -q 'android.permission.INTERNET' app/src/main/AndroidManifest.xml; then
+            echo "External network permission must remain absent while provider approval is blocked."
+            exit 1
+          fi
+
       - name: Run unit tests
         run: gradle --no-daemon :app:testDebugUnitTest
 
