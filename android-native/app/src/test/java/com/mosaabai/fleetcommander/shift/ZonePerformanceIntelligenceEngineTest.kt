@@ -117,6 +117,55 @@ class ZonePerformanceIntelligenceEngineTest {
             report.zones.single(), nowEpochMillis = 10_000L, minimumSamples = 1,
         )
         assertEquals(5_000L, estimate?.observedAtEpochMillis)
+
+        // An offer ID collision across providers must not borrow another platform's timestamp.
+        val mismatchedProviderReport = ZonePerformanceIntelligenceEngine.analyze(
+            listOf(record),
+            listOf(snapshot.copy(provider = "DIDI")),
+        )
+        assertEquals(
+            100_000L,
+            mismatchedProviderReport.zones.single().mostRecentObservedAtEpochMillis,
+        )
+    }
+
+    @Test
+    fun oldSamplesCannotBeMadeFreshByOneRecentRide() {
+        val oldSamples = (1..4).map {
+            ride(net = 500.0, recordedAt = it * 1_000L)
+        }
+        val recentSample = ride(net = 60.0, recordedAt = 999_000L)
+        val report = ZonePerformanceIntelligenceEngine.analyze(oldSamples + recentSample)
+        val metrics = report.zones.single()
+
+        assertEquals(5, metrics.completedSampleCount)
+        assertNull(
+            ZonePerformanceIntelligenceEngine.toLiveEstimate(
+                metrics,
+                nowEpochMillis = 1_000_000L,
+            ),
+        )
+        val recentOnly = ZonePerformanceIntelligenceEngine.toLiveEstimate(
+            metrics,
+            nowEpochMillis = 1_000_000L,
+            minimumSamples = 1,
+        )
+        assertEquals(1, recentOnly?.sampleCount)
+        assertEquals(60.0, recentOnly?.realizedNetPerHourEgp!!, 0.0001)
+    }
+
+    @Test
+    fun negativeIndividualSamplesDoNotCountTowardLiveMinimum() {
+        val rides = (1..4).map { ride(net = 120.0, recordedAt = it * 1_000L) } +
+            ride(net = -20.0, recordedAt = 5_000L)
+        val report = ZonePerformanceIntelligenceEngine.analyze(rides)
+
+        assertNull(
+            ZonePerformanceIntelligenceEngine.toLiveEstimate(
+                report.zones.single(),
+                nowEpochMillis = 5_000L,
+            ),
+        )
     }
 
     @Test

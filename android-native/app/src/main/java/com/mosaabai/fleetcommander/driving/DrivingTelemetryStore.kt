@@ -71,15 +71,7 @@ class DrivingTelemetryStore(context: Context) {
         require(shiftId.isNotBlank() && shiftId.length <= 128) { "Shift ID is invalid" }
         val current = load()
         if (current.shiftId == shiftId) return current
-        val reset = DrivingTelemetrySnapshot(
-            phase = DrivingPhase.UNKNOWN,
-            shiftId = shiftId,
-            accumulatedDistanceMeters = 0.0,
-            speedKmh = null,
-            lastFixEpochMillis = null,
-            rejectedFixCount = 0,
-            updatedAtEpochMillis = System.currentTimeMillis()
-        )
+        val reset = current.forNewShift(shiftId, System.currentTimeMillis())
         save(reset)
         return reset
     }

@@ -14,6 +14,26 @@ class DrivingTelemetryCoreTest {
     ): String = resolution.toString() + "a".repeat(14)
 
     @Test
+    fun newShiftPreservesH3ResolutionButClearsPreviousCellAndDwell() {
+        val previous = DrivingTelemetrySnapshot(
+            phase = DrivingPhase.SEARCHING_EMPTY,
+            shiftId = "old-shift",
+            zoneCellId = "8" + "a".repeat(14),
+            zoneResolution = 9,
+            zoneEnteredAtEpochMillis = 1_000L,
+        )
+
+        val reset = previous.forNewShift("new-shift", 2_000L)
+
+        assertEquals("new-shift", reset.shiftId)
+        assertEquals(9, reset.zoneResolution)
+        assertEquals(null, reset.zoneCellId)
+        assertEquals(null, reset.zoneEnteredAtEpochMillis)
+        assertEquals(0.0, reset.accumulatedDistanceMeters, 0.0)
+        assertEquals(DrivingPhase.UNKNOWN, reset.phase)
+    }
+
+    @Test
     fun firstFixEstablishesAnchorWithoutInventingDistance() {
         val accumulator = LocationAccumulator()
         val result = accumulator.accept(point(30.0, 31.0, 1_000L))

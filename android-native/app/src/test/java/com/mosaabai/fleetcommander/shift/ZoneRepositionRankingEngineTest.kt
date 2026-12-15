@@ -37,6 +37,15 @@ class ZoneRepositionRankingEngineTest {
         evidenceMaturity = if (count >= 20) ZoneEvidenceMaturity.PROVISIONAL
             else if (count >= 5) ZoneEvidenceMaturity.LIMITED
             else ZoneEvidenceMaturity.EXPLORATORY,
+        observations = List(count) { index ->
+            ZonePerformanceObservation(
+                netPerHourEgp = perHour,
+                netPerKmEgp = perKm,
+                waitBeforeRideMinutes = 10.0,
+                netPerRideEgp = 80.0,
+                observedAtEpochMillis = observedAt - count + index + 1,
+            )
+        },
     )
 
     private fun report(vararg zones: ZonePerformanceMetrics) = ZonePerformanceReport(

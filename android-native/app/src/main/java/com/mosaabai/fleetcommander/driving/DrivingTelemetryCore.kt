@@ -69,6 +69,27 @@ data class DrivingTelemetrySnapshot(
         get() = accumulatedDistanceMeters / 1_000.0
 }
 
+/** Starts a fresh shift while preserving the driver's H3 resolution preference. */
+fun DrivingTelemetrySnapshot.forNewShift(
+    shiftId: String,
+    nowEpochMillis: Long,
+): DrivingTelemetrySnapshot {
+    require(shiftId.isNotBlank() && shiftId.length <= 128) { "Shift ID is invalid" }
+    require(nowEpochMillis >= 0L) { "Shift timestamp cannot be negative" }
+    return copy(
+        phase = DrivingPhase.UNKNOWN,
+        shiftId = shiftId,
+        accumulatedDistanceMeters = 0.0,
+        speedKmh = null,
+        lastFixEpochMillis = null,
+        rejectedFixCount = 0,
+        updatedAtEpochMillis = nowEpochMillis,
+        shiftBudget = DrivingShiftBudget(),
+        zoneCellId = null,
+        zoneEnteredAtEpochMillis = null,
+    )
+}
+
 enum class LocationFixDisposition {
     ACCEPTED_FIRST_FIX,
     ACCEPTED_WITH_DISTANCE,

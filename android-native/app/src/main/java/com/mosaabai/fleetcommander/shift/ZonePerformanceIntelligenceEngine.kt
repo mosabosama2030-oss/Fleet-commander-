@@ -15,6 +15,14 @@ enum class ZoneEvidenceMaturity {
     PROVISIONAL,
 }
 
+data class ZonePerformanceObservation(
+    val netPerHourEgp: Double,
+    val netPerKmEgp: Double,
+    val waitBeforeRideMinutes: Double,
+    val netPerRideEgp: Double,
+    val observedAtEpochMillis: Long,
+)
+
 data class ZonePerformanceMetrics(
     val zoneId: String,
     val completedSampleCount: Int,
@@ -24,6 +32,8 @@ data class ZonePerformanceMetrics(
     val medianNetPerRideEgp: Double,
     val mostRecentObservedAtEpochMillis: Long,
     val evidenceMaturity: ZoneEvidenceMaturity,
+    /** Individual outcome evidence is retained so freshness is checked per sample. */
+    val observations: List<ZonePerformanceObservation> = emptyList(),
 )
 
 data class ZonePerformanceReport(
@@ -80,7 +90,10 @@ object ZonePerformanceIntelligenceEngine {
             if (!netPerHour.isFinite() || !netPerKm.isFinite()) return@mapNotNull null
             val sourceSnapshot = record.sourceOfferId
                 ?.let(snapshotsByOfferId::get)
-                ?.takeIf { it.zoneId == record.zoneId }
+                ?.takeIf {
+                    it.zoneId == record.zoneId &&
+                        it.provider.equals(record.provider.name, ignoreCase = true)
+                }
             Sample(
                 zoneId = requireNotNull(record.zoneId),
                 netEgp = net,
@@ -104,6 +117,15 @@ object ZonePerformanceIntelligenceEngine {
                 medianNetPerRideEgp = median(values.map { it.netEgp }),
                 mostRecentObservedAtEpochMillis = values.maxOf { it.observedAtEpochMillis },
                 evidenceMaturity = maturity(values.size),
+                observations = values.map {
+                    ZonePerformanceObservation(
+                        netPerHourEgp = it.netPerHourEgp,
+                        netPerKmEgp = it.netPerKmEgp,
+                        waitBeforeRideMinutes = it.waitMinutes,
+                        netPerRideEgp = it.netEgp,
+                        observedAtEpochMillis = it.observedAtEpochMillis,
+                    )
+                },
             )
         }.sortedWith(
             compareByDescending<ZonePerformanceMetrics> { it.medianNetPerHourEgp }
@@ -135,22 +157,22 @@ object ZonePerformanceIntelligenceEngine {
         require(maximumAgeMillis > 0L) { "maximumAgeMillis must be positive" }
         metrics ?: return null
 
-        val observedAt = metrics.mostRecentObservedAtEpochMillis
-        if (metrics.completedSampleCount < minimumSamples ||
-            observedAt < 0L ||
-            observedAt > nowEpochMillis ||
-            nowEpochMillis - observedAt > maximumAgeMillis ||
-            !metrics.medianNetPerHourEgp.isFinite() ||
-            metrics.medianNetPerHourEgp < 0.0 ||
-            !metrics.medianNetPerKmEgp.isFinite() ||
-            metrics.medianNetPerKmEgp < 0.0
-        ) return null
+        val oldestUsableAt = (nowEpochMillis - maximumAgeMillis).coerceAtLeast(0L)
+        val freshObservations = metrics.observations.filter { sample ->
+            sample.observedAtEpochMillis in oldestUsableAt..nowEpochMillis &&
+                sample.netPerHourEgp.isFinite() && sample.netPerHourEgp >= 0.0 &&
+                sample.netPerKmEgp.isFinite() && sample.netPerKmEgp >= 0.0 &&
+                sample.waitBeforeRideMinutes.isFinite() && sample.waitBeforeRideMinutes >= 0.0 &&
+                sample.netPerRideEgp.isFinite() && sample.netPerRideEgp >= 0.0
+        }
+        if (freshObservations.size < minimumSamples) return null
 
+        val observedAt = freshObservations.maxOf { it.observedAtEpochMillis }
         return InMotionZoneEstimate(
             zoneId = metrics.zoneId,
-            realizedNetPerHourEgp = metrics.medianNetPerHourEgp,
-            realizedNetPerKmEgp = metrics.medianNetPerKmEgp,
-            sampleCount = metrics.completedSampleCount,
+            realizedNetPerHourEgp = median(freshObservations.map { it.netPerHourEgp }),
+            realizedNetPerKmEgp = median(freshObservations.map { it.netPerKmEgp }),
+            sampleCount = freshObservations.size,
             observedAtEpochMillis = observedAt,
         )
     }
