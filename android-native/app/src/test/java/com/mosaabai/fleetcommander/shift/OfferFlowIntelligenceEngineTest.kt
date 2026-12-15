@@ -58,17 +58,18 @@ class OfferFlowIntelligenceEngineTest {
             nowEpochMillis = now,
         )
 
-        assertEquals(5, report?.observedDecisionCount)
-        assertEquals(2, report?.acceptCount)
-        assertEquals(2, report?.waitCount)
-        assertEquals(1, report?.skipCount)
-        assertEquals(0.6, report?.belowConfiguredFloorsShare!!, 0.0001)
-        assertEquals(10.0, report.observedDecisionRatePerHour, 0.0001)
-        assertEquals(70.0, report.medianEstimatedNetEgp!!, 0.0001)
-        assertEquals(100.0, report.medianEstimatedNetPerHourEgp!!, 0.0001)
-        assertEquals(15.0, report.medianEstimatedNetPerKmEgp!!, 0.0001)
-        assertEquals(5.0, report.medianInterDecisionGapMinutes!!, 0.0001)
-        assertEquals(OfferFlowEvidenceStatus.MIXED, report.evidenceStatus)
+        val actual = requireNotNull(report)
+        assertEquals(5, actual.observedDecisionCount)
+        assertEquals(2, actual.acceptCount)
+        assertEquals(2, actual.waitCount)
+        assertEquals(1, actual.skipCount)
+        assertEquals(0.6, actual.belowConfiguredFloorsShare, 0.0001)
+        assertEquals(10.0, actual.observedDecisionRatePerHour, 0.0001)
+        assertEquals(70.0, actual.medianEstimatedNetEgp!!, 0.0001)
+        assertEquals(100.0, actual.medianEstimatedNetPerHourEgp!!, 0.0001)
+        assertEquals(15.0, actual.medianEstimatedNetPerKmEgp!!, 0.0001)
+        assertEquals(5.0, actual.medianInterDecisionGapMinutes!!, 0.0001)
+        assertEquals(OfferFlowEvidenceStatus.MIXED, actual.evidenceStatus)
     }
 
     @Test
@@ -83,8 +84,9 @@ class OfferFlowIntelligenceEngineTest {
 
         val report = OfferFlowIntelligenceEngine.analyze(snapshots, "h3-cell-a", now)
 
-        assertEquals(0.8, report?.belowConfiguredFloorsShare!!, 0.0001)
-        assertEquals(OfferFlowEvidenceStatus.LOW_QUALITY, report.evidenceStatus)
+        val actual = requireNotNull(report)
+        assertEquals(0.8, actual.belowConfiguredFloorsShare, 0.0001)
+        assertEquals(OfferFlowEvidenceStatus.LOW_QUALITY, actual.evidenceStatus)
     }
 
     @Test

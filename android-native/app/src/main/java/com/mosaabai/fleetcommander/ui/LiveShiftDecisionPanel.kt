@@ -468,6 +468,11 @@ fun LiveShiftDecisionPanel(
                             color = DecisionMuted,
                             fontSize = 9.sp,
                         )
+                        Text(
+                            "من آخر قرار مكتمل مسجل: ${String.format(Locale.US, "%.1f", (nowEpochMillis - offerFlow.mostRecentObservedAtEpochMillis).coerceAtLeast(0L) / 60_000.0)} دقيقة",
+                            color = DecisionMuted,
+                            fontSize = 9.sp,
+                        )
                         offerFlow.medianEstimatedNetPerHourEgp?.let {
                             Text("وسيط صافي الساعة للعروض المسجلة: ${money(it)} ج.م", color = DecisionMuted, fontSize = 9.sp)
                         }
