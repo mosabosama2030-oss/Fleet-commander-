@@ -67,7 +67,7 @@ fun ProviderSettingsPanel(
     var catalog by remember { mutableStateOf<ProviderCatalog?>(null) }
     var savedKey by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("أدخل مفتاح المزود ثم اختبره لجلب النماذج المتاحة لحسابك.") }
+    var status by remember { mutableStateOf(ExternalProviderAccessPolicy.blockedMessage) }
     var activeModelId by remember { mutableStateOf<String?>(null) }
     var activeProvider by remember { mutableStateOf<LlmProvider?>(null) }
 
@@ -82,10 +82,12 @@ fun ProviderSettingsPanel(
                 LlmProvider.GROQ
             }
             savedKey = !snapshot.keyFor(provider).isNullOrBlank()
-            activeModelId = snapshot.activeModelId
-            activeProvider = snapshot.activeProvider
+            activeModelId = snapshot.activeModelId.takeIf { ExternalProviderAccessPolicy.isApproved }
+            activeProvider = snapshot.activeProvider.takeIf { ExternalProviderAccessPolicy.isApproved }
             onActiveConfigurationChanged(snapshot.toActiveConfiguration())
-            status = if (snapshot.activeModelId != null) {
+            status = if (!ExternalProviderAccessPolicy.isApproved) {
+                ExternalProviderAccessPolicy.blockedMessage
+            } else if (snapshot.activeModelId != null) {
                 "النموذج المحفوظ: ${snapshot.activeModelName ?: snapshot.activeModelId}. أعد الاختبار لتحديث الكتالوج."
             } else {
                 "يمكن حفظ مفتاح Groq وGemini كلٌ على حدة. المفاتيح لا تدخل في النسخ الاحتياطية."
@@ -161,7 +163,7 @@ fun ProviderSettingsPanel(
                         placeholder = { Text("الصق المفتاح هنا — لن نعرضه بعد الحفظ") },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        enabled = !busy,
+                        enabled = !busy && ExternalProviderAccessPolicy.isApproved,
                     )
                     Button(
                         onClick = {
@@ -209,7 +211,8 @@ fun ProviderSettingsPanel(
                                 }
                             }
                         },
-                        enabled = !busy && apiKeyInput.isNotBlank() || (!busy && savedKey),
+                        enabled = ExternalProviderAccessPolicy.isApproved && !busy &&
+                            (apiKeyInput.isNotBlank() || savedKey),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
                         Text(if (busy) "جارٍ الاتصال…" else "اختبر المفتاح واجلب الموديلات")
@@ -285,13 +288,13 @@ fun ProviderSettingsPanel(
                         }
                     }
                     Text(
-                        "المفتاح يُرسل مباشرة إلى Groq أو Google Gemini عند الاختبار؛ ورسائلك تُرسل إلى المزود عند استعمال LLM. قد تُطبق حدود أو رسوم حسب الخطة.",
+                        "الاتصال الخارجي مقفول حاليًا. لا تُرسل المفاتيح أو رسائل المحادثة أو سجلها إلى Groq أو Gemini، ولا يُفعّل أي نموذج خارجي.",
                         color = Color(0xFF9CB0BC),
                         fontSize = 9.sp,
                         lineHeight = 14.sp,
                     )
                     Text(
-                        "تنبيه أمني: التشفير يحمي المفتاح وهو مخزّن، لكنه يُستخدم داخل تطبيق الهاتف ويمكن استخراجه من جهاز مخترق. Google لا توصي بتعريض مفاتيح Gemini داخل تطبيقات الهاتف للإنتاج؛ الأكثر أمانًا خادم وسيط خاص. استخدم هذه الوصلة المباشرة على جهاز شخصي موثوق ولا توزّع APK بمفاتيح مستخدمين.",
+                        "لن تُفتح البوابة إلا بعد التحقق من أن المعالجة داخل مصر، والاستخدام مجاني 100% دون رسوم أو استهلاك مدفوع، واعتماد MOSAAB الصريح. المفاتيح القديمة تبقى داخل الخزنة المشفرة ويمكن حذفها.",
                         color = Color(0xFFFFD38A),
                         fontSize = 9.sp,
                         lineHeight = 14.sp,
@@ -445,6 +448,7 @@ private fun testAndSelect(
 }
 
 private fun ProviderVaultSnapshot.toActiveConfiguration(): ActiveLlmConfiguration? {
+    if (!ExternalProviderAccessPolicy.isApproved) return null
     val provider = activeProvider ?: return null
     val modelId = activeModelId ?: return null
     val modelName = activeModelName ?: modelId
