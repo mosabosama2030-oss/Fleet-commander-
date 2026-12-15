@@ -85,3 +85,10 @@ The ranker accepts route observations as inputs; it does not fetch routes, estim
 ## Manual route candidate input and live decision binding
 
 While stopped in SEARCHING_EMPTY, the live panel accepts up to 12 destination route rows in the form `zoneId|distanceKm|durationMinutes`. Each explicit confirmation timestamps the rows; the ranker rejects them after two minutes. Editing the text clears the confirmed candidates. The resulting best candidate (only when its net advantage passes the engine thresholds) is passed to the existing in-motion decision adapter. When multi-destination routes are present but none is recommendable or fresh, the single-destination fallback is suppressed, avoiding contradictory advice. The fields remain behind the stationary-screen interaction gate; during movement the existing voice-only policy remains in force.
+
+
+## Live-evidence freshness contract
+
+Historical reports retain every valid tagged outcome for retrospective comparison. A live zone estimate is stricter: the engine evaluates each observation timestamp independently, retains only finite, non-negative outcomes inside the configured freshness window, and recomputes the median from that fresh subset. A single recent ride cannot refresh a cohort made mostly of old rides; the minimum live sample count must be met by the fresh subset itself. Snapshot timestamps are borrowed only for an exact offer-ID, same-provider, same-zone match.
+
+The selected H3 resolution is a driver preference and survives shift resets. A new shift clears the previous cell and dwell timer, then waits for a fresh GPS fix to establish the new shift's search area. Raw coordinates remain transient inputs to H3 bucketing and are not persisted.
