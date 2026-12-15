@@ -271,6 +271,56 @@ class InMotionDecisionEngineTest {
     }
 
     @Test
+    fun repositioningDoesNotChaseEarningsBeyondTheRemainingShiftGoal() {
+        val result = engine.evaluate(
+            context(
+                target = 1_000.0,
+                actual = 500.0,
+                remainingMinutes = 120.0,
+                current = zone("current", 300.0, netPerKm = 100.0),
+                alternative = zone("stronger", 500.0, netPerKm = 100.0),
+                travelKm = 10.0,
+                travelMinutes = 30.0,
+            )
+        )
+
+        assertEquals(InMotionAction.STOP_MOVING_AND_WAIT_SAFELY, result.action)
+        assertEquals(-65.0, result.expectedAdvantageEgp!!, 0.0001)
+        assertTrue(result.repositionCostEgp!! > 0.0)
+    }
+
+    @Test
+    fun overflowInDerivedZoneEconomicsFailsClosedInsteadOfRecommendingMovement() {
+        val result = engine.evaluate(
+            context(
+                current = zone("current", Double.MAX_VALUE, netPerKm = Double.MAX_VALUE),
+                alternative = zone("alternative", 1_000.0),
+                travelKm = 1.0,
+                travelMinutes = 1.0,
+            )
+        )
+
+        assertEquals(InMotionAction.NEEDS_DATA, result.action)
+        assertTrue(result.validationErrors.contains("zoneEconomicsOverflow"))
+        assertFalse(result.automaticRideActionPerformed)
+    }
+
+    @Test
+    fun overflowInRequiredShiftPaceFailsClosed() {
+        val result = engine.evaluate(
+            context(
+                target = Double.MAX_VALUE,
+                actual = -Double.MAX_VALUE,
+                remainingMinutes = 1e-320,
+            ),
+            offer()
+        )
+
+        assertEquals(InMotionAction.NEEDS_DATA, result.action)
+        assertTrue(result.validationErrors.contains("shiftPaceOverflow"))
+    }
+
+    @Test
     fun zoneRepositioningRespectsRemainingKilometerEarningCapacity() {
         val result = engine.evaluate(
             context(

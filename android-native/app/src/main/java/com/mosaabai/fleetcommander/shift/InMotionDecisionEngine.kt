@@ -215,6 +215,13 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         val gap = (shift.targetNetEgp - shift.actualNetEgp).coerceAtLeast(0.0)
         val requiredPace = gap / (shift.remainingMinutes / 60.0)
         val requiredNetPerKm = gap / shift.remainingKilometers
+        if (!requiredPace.isFinite() || !requiredNetPerKm.isFinite()) return result(
+            InMotionAction.NEEDS_DATA, c, interaction, ShiftGoalRisk.UNKNOWN,
+            "وتيرة هدف الوردية خارج النطاق الرقمي",
+            "لا أستطيع حساب الوتيرة المطلوبة من الوقت أو المسافة المتبقية. راجع ميزانية الوردية.",
+            "نتجت قيمة غير محدودة عند اشتقاق صافي الساعة أو صافي الكيلومتر المطلوب.",
+            validationErrors = listOf("shiftPaceOverflow")
+        )
         val pickup = candidate.pickupDistanceKm
         val trip = candidate.tripDistanceKm
         val emptyReturn = candidate.emptyReturnDistanceKm
@@ -376,22 +383,40 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         val repositionCost = fuel + wear + timeCost
         val currentZoneEstimate = requireNotNull(current)
         val alternativeZoneEstimate = requireNotNull(alternative)
-        // The feasible earning capacity is constrained independently by both time and
-        // remaining distance; a strong hourly rate cannot erase a depleted km budget.
+        val goalGap = (c.shift.targetNetEgp - c.shift.actualNetEgp).coerceAtLeast(0.0)
+        // Earnings are capped at the remaining shift goal. Once the current zone can
+        // cover that gap, excess theoretical earning capacity is not a reason to drive.
         val currentExpected = minOf(
-            currentZoneEstimate.realizedNetPerHourEgp * c.shift.remainingMinutes / 60.0,
-            currentZoneEstimate.realizedNetPerKmEgp * c.shift.remainingKilometers,
+            goalGap,
+            minOf(
+                currentZoneEstimate.realizedNetPerHourEgp * c.shift.remainingMinutes / 60.0,
+                currentZoneEstimate.realizedNetPerKmEgp * c.shift.remainingKilometers,
+            ),
         )
         val alternativeWorkingMinutes = c.shift.remainingMinutes - travelMinutes
         val alternativeWorkingKilometers = c.shift.remainingKilometers - travelKm
         val alternativeExpected = minOf(
-            alternativeZoneEstimate.realizedNetPerHourEgp * alternativeWorkingMinutes / 60.0,
-            alternativeZoneEstimate.realizedNetPerKmEgp * alternativeWorkingKilometers,
+            goalGap,
+            minOf(
+                alternativeZoneEstimate.realizedNetPerHourEgp * alternativeWorkingMinutes / 60.0,
+                alternativeZoneEstimate.realizedNetPerKmEgp * alternativeWorkingKilometers,
+            ),
         ) - repositionCost
         val advantage = alternativeExpected - currentExpected
         val requiredAdvantage = maxOf(
             policy.minimumRepositionAdvantageEgp,
             currentExpected * policy.minimumRepositionAdvantagePercent / 100.0
+        )
+        if (!listOf(
+                fuel, wear, timeCost, repositionCost, goalGap, currentExpected,
+                alternativeExpected, advantage, requiredAdvantage,
+            ).all(Double::isFinite)
+        ) return result(
+            InMotionAction.NEEDS_DATA, c, interaction, ShiftGoalRisk.UNKNOWN,
+            "تعذر حساب مقارنة المناطق بأمان",
+            "لا تتحرك بناءً على هذه المقارنة؛ توجد قيمة حسابية خارج النطاق. راجع بيانات التكلفة والوردية والطريق.",
+            "نتجت قيمة غير محدودة أثناء تقدير العائد أو تكلفة الانتقال.",
+            validationErrors = listOf("zoneEconomicsOverflow")
         )
         val shouldMove = advantage >= requiredAdvantage
         return result(
@@ -473,7 +498,8 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         if (availableMinutes <= 0.0 || availableKilometers <= 0.0) return ShiftGoalRisk.AT_RISK
         val timeCapacity = zone.realizedNetPerHourEgp * availableMinutes / 60.0
         val distanceCapacity = zone.realizedNetPerKmEgp * availableKilometers
-        val feasibleNet = minOf(timeCapacity, distanceCapacity)
+        val feasibleNet = minOf(gap, minOf(timeCapacity, distanceCapacity))
+        if (!feasibleNet.isFinite()) return ShiftGoalRisk.UNKNOWN
         return if (feasibleNet >= gap) ShiftGoalRisk.ON_TRACK else ShiftGoalRisk.AT_RISK
     }
 

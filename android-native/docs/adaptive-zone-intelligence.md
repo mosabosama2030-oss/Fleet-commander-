@@ -92,3 +92,8 @@ While stopped in SEARCHING_EMPTY, the live panel accepts up to 12 destination ro
 Historical reports retain every valid tagged outcome for retrospective comparison. A live zone estimate is stricter: the engine evaluates each observation timestamp independently, retains only finite, non-negative outcomes inside the configured freshness window, and recomputes the median from that fresh subset. A single recent ride cannot refresh a cohort made mostly of old rides; the minimum live sample count must be met by the fresh subset itself. Snapshot timestamps are borrowed only for an exact offer-ID, same-provider, same-zone match.
 
 The selected H3 resolution is a driver preference and survives shift resets. A new shift clears the previous cell and dwell timer, then waits for a fresh GPS fix to establish the new shift's search area. Raw coordinates remain transient inputs to H3 bucketing and are not persisted.
+
+
+## Goal-capped movement economics
+
+The in-motion fallback comparison now caps both stay and move earning capacity at the remaining shift-goal gap. It therefore does not recommend driving to a stronger zone merely to earn beyond the driver's registered target. Derived fuel, wear, time, capacity, and advantage calculations are checked for finite results; overflow fails closed as NEEDS_DATA. The same fail-closed behavior applies when a required shift earning pace overflows because a remaining-time or distance input is implausibly small.
