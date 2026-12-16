@@ -108,10 +108,10 @@ class RideOfferEventBusTest {
     @Test
     fun olderAndSameMillisecondOffersCannotReplaceTheLiveOffer() {
         val emitted = mutableListOf<RideOfferEvent>()
-        val publisher = MonotonicRideOfferPublisher { event ->
+        val publisher = MonotonicRideOfferPublisher(emit = { event ->
             emitted += event
             true
-        }
+        })
 
         assertTrue(publisher.publish(event("newest", 2_000L)))
         assertTrue(!publisher.publish(event("older", 1_999L)))
@@ -123,10 +123,10 @@ class RideOfferEventBusTest {
     @Test
     fun concurrentPublishersNeverEmitAnOlderTimestampAfterANewerOne() = runBlocking {
         val emitted = java.util.Collections.synchronizedList(mutableListOf<Long>())
-        val publisher = MonotonicRideOfferPublisher { offer ->
+        val publisher = MonotonicRideOfferPublisher(emit = { offer ->
             emitted += offer.receivedAtEpochMillis
             true
-        }
+        })
         val workers = 8
         val eventsPerWorker = 250
         val executor = java.util.concurrent.Executors.newFixedThreadPool(workers)
