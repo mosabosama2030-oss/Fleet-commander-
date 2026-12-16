@@ -29,6 +29,7 @@ object ProviderApiClient {
     private const val GEMINI_MODELS_URL = "https://generativelanguage.googleapis.com/v1beta/models"
 
     fun listModels(provider: LlmProvider, apiKey: String): ProviderCatalog {
+        ExternalProviderAccessPolicy.requireOpen()
         requireValidKey(apiKey)
         return when (provider) {
             LlmProvider.GROQ -> listGroqModels(apiKey)
@@ -54,6 +55,7 @@ object ProviderApiClient {
         userText: String,
         maxOutputTokens: Int = 1_024,
     ): String {
+        ExternalProviderAccessPolicy.requireOpen()
         requireValidKey(apiKey)
         require(modelId.isNotBlank()) { "لم يتم اختيار نموذج." }
         require(userText.isNotBlank()) { "رسالة المستخدم فارغة." }
@@ -267,6 +269,8 @@ object ProviderApiClient {
         method: String,
         body: JSONObject? = null,
     ): JSONObject {
+        // Defense in depth: even a future caller cannot bypass the default-deny policy.
+        ExternalProviderAccessPolicy.requireOpen()
         val connection = (URL(url).openConnection() as HttpURLConnection).apply {
             requestMethod = method
             connectTimeout = CONNECT_TIMEOUT_MS
