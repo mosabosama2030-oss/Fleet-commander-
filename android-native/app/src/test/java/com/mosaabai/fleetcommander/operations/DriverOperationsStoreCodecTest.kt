@@ -71,6 +71,7 @@ class DriverOperationsStoreCodecTest {
                     data.writeDouble(18.0)
                 }
                 if (trailingByte) data.writeByte(0x7F)
+                Unit
             }
             bytes.toByteArray()
         }
