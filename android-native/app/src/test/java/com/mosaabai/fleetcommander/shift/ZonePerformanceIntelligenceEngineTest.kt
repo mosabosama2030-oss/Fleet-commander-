@@ -43,9 +43,9 @@ class ZonePerformanceIntelligenceEngineTest {
         val report = ZonePerformanceIntelligenceEngine.analyze(
             listOf(ride(net = 120.0, durationMinutes = 30.0, waitMinutes = 30.0)),
         )
-        assertEquals(120.0, report.zones.single().medianNetPerHourEgp, 0.0001)
-        assertEquals(12.0, report.zones.single().medianNetPerKmEgp, 0.0001)
-        assertEquals(30.0, report.zones.single().medianWaitBeforeRideMinutes, 0.0001)
+        assertEquals(120.0, report.zones.single().medianNetPerHourEgp!!, 0.0001)
+        assertEquals(12.0, report.zones.single().medianNetPerKmEgp!!, 0.0001)
+        assertEquals(30.0, report.zones.single().medianWaitBeforeRideMinutes!!, 0.0001)
     }
 
     @Test
@@ -247,7 +247,7 @@ class ZonePerformanceIntelligenceEngineTest {
         val report = ZonePerformanceIntelligenceEngine.analyze(
             (1..5).map { ride(net = -20.0, recordedAt = it * 1_000L) },
         )
-        assertTrue(report.zones.single().medianNetPerHourEgp < 0.0)
+        assertTrue(report.zones.single().medianNetPerHourEgp!! < 0.0)
         val estimate = ZonePerformanceIntelligenceEngine.toLiveEstimate(
             report.zones.single(), nowEpochMillis = 5_000L,
         )
