@@ -109,6 +109,48 @@ class InMotionDecisionEngineTest {
     }
 
     @Test
+    fun unpaidPickupCostOverflowContinuesAcceptedPickupWithoutShowingInfinity() {
+        val result = engine.evaluate(
+            context(
+                phase = InMotionPhase.APPROACHING_PICKUP_UNPAID,
+                speed = 25.0,
+                pickupKm = Double.MAX_VALUE,
+                pickupMinutes = Double.MAX_VALUE,
+                vehicle = vehicleCosts().copy(
+                    fuelPriceEgpPerLiter = Double.MAX_VALUE,
+                    maintenanceCostEgpPerKm = Double.MAX_VALUE,
+                    timeValueEgpPerHour = Double.MAX_VALUE,
+                ),
+            )
+        )
+
+        assertEquals(InMotionAction.CONTINUE_TO_PICKUP, result.action)
+        assertEquals(listOf("pickupEconomicsOverflow"), result.validationErrors)
+        assertEquals(null, result.unpaidPickupFuelAndWearCostEgp)
+        assertEquals(null, result.unpaidPickupTimeCostEgp)
+        assertFalse(result.spokenMessageArabic.contains("Infinity"))
+        assertFalse(result.automaticRideActionPerformed)
+    }
+
+    @Test
+    fun unpaidPickupTimeCostOverflowDoesNotCancelOrInterruptAcceptedRide() {
+        val result = engine.evaluate(
+            context(
+                phase = InMotionPhase.APPROACHING_PICKUP_UNPAID,
+                speed = 25.0,
+                pickupKm = 1.0,
+                pickupMinutes = Double.MAX_VALUE,
+                vehicle = vehicleCosts().copy(timeValueEgpPerHour = Double.MAX_VALUE),
+            )
+        )
+
+        assertEquals(InMotionAction.CONTINUE_TO_PICKUP, result.action)
+        assertTrue(result.validationErrors.contains("pickupEconomicsOverflow"))
+        assertEquals(null, result.unpaidPickupFuelAndWearCostEgp)
+        assertEquals(null, result.unpaidPickupTimeCostEgp)
+    }
+
+    @Test
     fun staleTelemetryNeverTriggersRepositionOrOfferDecision() {
         val result = engine.evaluate(
             context(telemetryAge = 90L, current = zone("A", 80.0), alternative = zone("B", 150.0),
