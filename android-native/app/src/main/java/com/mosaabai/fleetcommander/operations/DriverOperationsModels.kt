@@ -213,9 +213,11 @@ object DriverOperationsRules {
             }
             return state
         }
+        check(state.decisionSnapshots.size < MAX_DECISION_SNAPSHOTS) {
+            "سجل قرارات العروض ممتلئ (500). أرشف أو صدّر السجل قبل إضافة قرار جديد؛ لم تُحذف أي لقطات سابقة."
+        }
         val updated = (state.decisionSnapshots + snapshot)
             .sortedBy { it.capturedAtEpochMillis }
-            .takeLast(MAX_DECISION_SNAPSHOTS)
         return state.copy(decisionSnapshots = updated).also(::validateState)
     }
 
@@ -225,9 +227,17 @@ object DriverOperationsRules {
     ): DriverOperationsState {
         validateState(state)
         validateRecord(record)
-        val updated = (state.rideHistory.filterNot { it.id == record.id } + record)
-            .sortedBy { it.recordedAtEpochMillis }
-            .takeLast(MAX_RIDE_RECORDS)
+        val existingIndex = state.rideHistory.indexOfFirst { it.id == record.id }
+        if (existingIndex >= 0) {
+            val updated = state.rideHistory.toMutableList().apply {
+                set(existingIndex, record)
+            }.sortedBy { it.recordedAtEpochMillis }
+            return state.copy(rideHistory = updated).also(::validateState)
+        }
+        check(state.rideHistory.size < MAX_RIDE_RECORDS) {
+            "دفتر الرحلات ممتلئ (500). أرشف أو صدّر السجل قبل إضافة رحلة جديدة؛ لم تُحذف أي سجلات سابقة."
+        }
+        val updated = (state.rideHistory + record).sortedBy { it.recordedAtEpochMillis }
         return state.copy(rideHistory = updated).also(::validateState)
     }
 }
