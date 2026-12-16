@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mosaabai.fleetcommander.operations.DriverOperationsState
 import com.mosaabai.fleetcommander.operations.DriverOperationsRules
+import com.mosaabai.fleetcommander.core.LocalizedDecimalInput
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.operations.RideHistoryAnalytics
 import com.mosaabai.fleetcommander.operations.RideJournalSnapshotLinking
@@ -439,22 +440,13 @@ private fun OperationsField(
 
 private fun String.toOptionalDouble(): Double? {
     if (isBlank()) return null
-    val parsed = toNormalizedNumber().toDoubleOrNull()
+    val parsed = LocalizedDecimalInput.parse(this)
         ?: throw IllegalArgumentException("قيمة رقمية غير صحيحة")
     require(parsed.isFinite()) { "القيمة يجب أن تكون رقمًا صالحًا" }
     return parsed
 }
 
 private fun String.toOptionalSignedDouble(): Double? = toOptionalDouble()
-
-private fun String.toNormalizedNumber(): String = map { char ->
-    when (char) {
-        in '٠'..'٩' -> '0' + (char - '٠')
-        in '۰'..'۹' -> '0' + (char - '۰')
-        '٫', ',' -> '.'
-        else -> char
-    }
-}.joinToString("").trim()
 
 private fun Double.plain(): String = String.format(Locale.US, "%.2f", this)
 private fun Double.money(): String = String.format(Locale.US, "%.2f", this)
