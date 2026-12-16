@@ -125,6 +125,7 @@ fun LiveDrivingPanel(
     var operatingSampleMinutesText by remember { mutableStateOf("") }
     var operatingSampleKilometersText by remember { mutableStateOf("") }
     var operatingSampleAgeMinutesText by remember { mutableStateOf("") }
+    var operatingSampleSaving by remember { mutableStateOf(false) }
     var operatingSampleStatus by remember { mutableStateOf("سجّل نافذة مكتملة فقط؛ لا تُدخل تقديرات أو نافذة ما زالت جارية.") }
     var nowEpochMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     val inMotionVoiceAnnouncementGate = remember { InMotionVoiceAnnouncementGate() }
@@ -432,6 +433,7 @@ fun LiveDrivingPanel(
     }
 
     fun saveZoneOperatingSample() {
+        if (operatingSampleSaving) return
         val zoneId = operatingSampleZoneIdText.trim()
         val net = operatingSampleNetText.toLocalizedDoubleOrNull()
         val minutes = operatingSampleMinutesText.toLocalizedDoubleOrNull()
@@ -466,6 +468,7 @@ fun LiveDrivingPanel(
             operatingSampleStatus = validation.message ?: "بيانات نافذة التشغيل غير صالحة."
             return
         }
+        operatingSampleSaving = true
         scope.launch {
             try {
                 withContext(Dispatchers.IO) {
@@ -481,6 +484,8 @@ fun LiveDrivingPanel(
                 storeStatus = "تم حفظ دليل نافذة تشغيل مشفر على الجهاز."
             } catch (error: Exception) {
                 operatingSampleStatus = error.message ?: "تعذر حفظ نافذة التشغيل؛ لم نغيّر السجل."
+            } finally {
+                operatingSampleSaving = false
             }
         }
     }
@@ -714,17 +719,23 @@ fun LiveDrivingPanel(
                         "سجّل منطقة واحدة وفترة مكتملة، تشمل الانتظار والدوران والوصول والرحلات وكل التكاليف الفعلية. لا تستخدم التقديرات.",
                         color = DrivingPanelMuted, fontSize = 9.sp
                     )
-                    TextEntryField("رمز المنطقة الثابت (مثل nasr-city)", operatingSampleZoneIdText) { operatingSampleZoneIdText = it }
+                    OutlinedTextField(
+                        value = operatingSampleZoneIdText,
+                        onValueChange = { operatingSampleZoneIdText = it.take(ZoneOperatingSampleRules.MAX_ZONE_ID_LENGTH) },
+                        label = { Text("رمز المنطقة الثابت (مثل nasr-city)", fontSize = 10.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
                     NumberField("الصافي الفعلي للنافذة بالجنيه (السالب مسموح)", operatingSampleNetText, allowNegative = true) { operatingSampleNetText = it }
                     NumberField("المدة الكاملة بالدقائق", operatingSampleMinutesText) { operatingSampleMinutesText = it }
                     NumberField("إجمالي كيلومترات التشغيل", operatingSampleKilometersText) { operatingSampleKilometersText = it }
                     NumberField("منذ كم دقيقة انتهت النافذة؟ (0–360)", operatingSampleAgeMinutesText) { operatingSampleAgeMinutesText = it }
                     Button(
                         onClick = ::saveZoneOperatingSample,
-                        enabled = activeShiftSession != null && activeShiftSession.pauseStartedAtEpochMillis == null,
+                        enabled = !operatingSampleSaving && activeShiftSession != null && activeShiftSession.pauseStartedAtEpochMillis == null,
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B746E)),
-                    ) { Text("حفظ نافذة التشغيل المكتملة") }
+                    ) { Text(if (operatingSampleSaving) "جارٍ الحفظ…" else "حفظ نافذة التشغيل المكتملة") }
                     Text(
                         "${operatingSampleStatus} · المحفوظ: ${operations.zoneOperatingSamples.size}/500",
                         color = DrivingPanelMuted, fontSize = 9.sp
