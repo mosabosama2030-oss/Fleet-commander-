@@ -267,4 +267,97 @@ class ZonePerformanceIntelligenceEngineTest {
         assertTrue(invalidZone is IllegalArgumentException)
         assertTrue(missingWait is IllegalArgumentException)
     }
+
+
+    private val operatingNow = 1_800_000_000_000L
+
+    private fun operatingWindow(
+        zone: String = "nasr-city",
+        net: Double = 120.0,
+        minutes: Double = 60.0,
+        kilometers: Double = 20.0,
+        ageMinutes: Long = 5L,
+        id: String = UUID.randomUUID().toString(),
+    ) = com.mosaabai.fleetcommander.operations.ZoneOperatingSample(
+        id = id,
+        zoneId = zone,
+        observedAtEpochMillis = operatingNow - ageMinutes * 60_000L,
+        recordedAtEpochMillis = operatingNow - ageMinutes * 60_000L + 1_000L,
+        actualNetEgp = net,
+        operatingMinutes = minutes,
+        operatingKilometers = kilometers,
+    )
+
+    @Test
+    fun operatingWindowsCanFeedTheExistingLiveEstimateWithoutRideMetrics() {
+        val windows = listOf(
+            operatingWindow(net = 80.0, ageMinutes = 45L),
+            operatingWindow(net = 100.0, ageMinutes = 35L),
+            operatingWindow(net = 120.0, ageMinutes = 25L),
+            operatingWindow(net = 140.0, ageMinutes = 15L),
+            operatingWindow(net = 160.0, ageMinutes = 5L),
+        )
+        val report = ZonePerformanceIntelligenceEngine.analyze(
+            records = emptyList(),
+            operatingSamples = windows,
+        )
+        val zone = report.zones.single()
+
+        assertEquals(0, zone.completedSampleCount)
+        assertEquals(5, zone.operatingWindowSampleCount)
+        assertNull(zone.medianNetPerHourEgp)
+        assertNull(zone.medianWaitBeforeRideMinutes)
+        assertEquals(120.0, zone.medianOperatingWindowNetPerHourEgp!!, 0.0001)
+
+        val estimate = ZonePerformanceIntelligenceEngine.toLiveEstimate(zone, operatingNow)
+        assertEquals(ZonePerformanceEvidenceSource.OPERATING_WINDOWS, estimate?.evidenceSource)
+        assertEquals(5, estimate?.sampleCount)
+        assertEquals(120.0, estimate?.realizedNetPerHourEgp!!, 0.0001)
+        assertEquals(6.0, estimate.realizedNetPerKmEgp, 0.0001)
+    }
+
+    @Test
+    fun rideAndOperatingWindowCohortsAreNeverCombinedToReachMinimum() {
+        val rides = (1..4).map { ride(recordedAt = operatingNow - it * 1_000L) }
+        val windows = (1..4).map { operatingWindow(ageMinutes = it.toLong()) }
+        val report = ZonePerformanceIntelligenceEngine.analyze(
+            records = rides,
+            operatingSamples = windows,
+        )
+        assertEquals(4, report.zones.single().completedSampleCount)
+        assertEquals(4, report.zones.single().operatingWindowSampleCount)
+        assertNull(ZonePerformanceIntelligenceEngine.toLiveEstimate(report.zones.single(), operatingNow))
+    }
+
+    @Test
+    fun freshCompleteWindowsTakePrecedenceAndStaleWindowsFallBackToFreshRides() {
+        val rides = (1..5).map { ride(recordedAt = operatingNow - it * 1_000L) }
+        val windows = (1..5).map { operatingWindow(net = 240.0, ageMinutes = it.toLong()) }
+        val report = ZonePerformanceIntelligenceEngine.analyze(rides, operatingSamples = windows)
+        val preferred = ZonePerformanceIntelligenceEngine.toLiveEstimate(report.zones.single(), operatingNow)
+        assertEquals(ZonePerformanceEvidenceSource.OPERATING_WINDOWS, preferred?.evidenceSource)
+        assertEquals(240.0, preferred?.realizedNetPerHourEgp!!, 0.0001)
+
+        val staleWindows = (1..5).map { operatingWindow(net = 400.0, ageMinutes = 30L + it) }
+        val fallbackReport = ZonePerformanceIntelligenceEngine.analyze(rides, operatingSamples = staleWindows)
+        val fallback = ZonePerformanceIntelligenceEngine.toLiveEstimate(fallbackReport.zones.single(), operatingNow)
+        assertEquals(ZonePerformanceEvidenceSource.COMPLETED_RIDES, fallback?.evidenceSource)
+        assertEquals(5, fallback?.sampleCount)
+    }
+
+    @Test
+    fun malformedAndDuplicateWindowsAreExcludedAndFutureWindowsAreNotLiveEvidence() {
+        val duplicate = operatingWindow(ageMinutes = 1L)
+        val invalid = operatingWindow(ageMinutes = 2L).copy(operatingMinutes = 0.0)
+        val future = operatingWindow(ageMinutes = -5L)
+        val valid = (1..3).map { operatingWindow(ageMinutes = (it + 3).toLong()) }
+        val report = ZonePerformanceIntelligenceEngine.analyze(
+            records = emptyList(),
+            operatingSamples = listOf(duplicate, duplicate, invalid, future) + valid,
+        )
+        assertEquals(5, report.acceptedOperatingWindowSampleCount)
+        assertEquals(2, report.excludedOperatingWindowSampleCount)
+        assertNull(ZonePerformanceIntelligenceEngine.toLiveEstimate(report.zones.single(), operatingNow))
+    }
+
 }
