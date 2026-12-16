@@ -43,6 +43,9 @@ import com.mosaabai.fleetcommander.shift.RideOfferShiftFactMapper
 import com.mosaabai.fleetcommander.shift.ShiftDecisionSession
 import com.mosaabai.fleetcommander.shift.ShiftDecisionCoordinator
 import com.mosaabai.fleetcommander.shift.ShiftDecisionSessionState
+import com.mosaabai.fleetcommander.shift.ShiftDataQualityAnalyzer
+import com.mosaabai.fleetcommander.shift.ShiftDataQualityReport
+import com.mosaabai.fleetcommander.shift.ShiftDataReadiness
 import com.mosaabai.fleetcommander.shift.OfferFlowEvidenceStatus
 import com.mosaabai.fleetcommander.shift.OfferFlowIntelligenceEngine
 import com.mosaabai.fleetcommander.shift.ShiftFareBasis
@@ -87,6 +90,7 @@ fun LiveShiftDecisionPanel(
     var decisionSnapshots by remember { mutableStateOf<List<RideDecisionSnapshot>>(emptyList()) }
     var expanded by remember { mutableStateOf(false) }
     var decisionState by remember { mutableStateOf(ShiftDecisionSessionState()) }
+    var qualityReport by remember { mutableStateOf<ShiftDataQualityReport?>(null) }
     val decisionSession = remember { ShiftDecisionSession() }
     var processedOfferId by remember { mutableStateOf<String?>(null) }
 
@@ -138,6 +142,7 @@ fun LiveShiftDecisionPanel(
                 otherCosts = ""
                 processedOfferId = null
                 decisionState = ShiftDecisionSessionState()
+                qualityReport = null
             }
             currentOffer = event
             isLiveSignal = isWithinFreshnessWindow(event.receivedAtEpochMillis)
@@ -223,6 +228,10 @@ fun LiveShiftDecisionPanel(
             )
         } else {
             decisionSession.onOperatingFactsChanged(operations)
+        }
+
+        qualityReport = decisionState.decisionCard?.let { card ->
+            ShiftDataQualityAnalyzer.analyze(notificationFacts, operations, card)
         }
 
         val offerFixAgeMillis = telemetry.lastFixEpochMillis?.let {
@@ -382,6 +391,26 @@ fun LiveShiftDecisionPanel(
                     textAlign = TextAlign.Start,
                 )
                 Text(result.explanationArabic, color = DecisionText, fontSize = 10.sp)
+
+                qualityReport?.let { quality ->
+                    val ready = quality.readiness == ShiftDataReadiness.READY_FOR_DRIVER_REVIEW
+                    Text(
+                        "اكتمال المدخلات: ${quality.completenessPercent}% " +
+                            "(${quality.completeFieldCount}/${quality.requiredFieldCount})",
+                        color = if (ready) Color(0xFF8FE6C0) else Color(0xFFFFD38A),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Text(
+                        if (ready) "البيانات مكتملة حسابيًا؛ المراجعة البشرية ما زالت مطلوبة."
+                        else "التقييم محجوب حتى استكمال المدخلات وتصحيح القيم.",
+                        color = if (ready) DecisionMuted else Color(0xFFFFD38A),
+                        fontSize = 9.sp,
+                    )
+                    quality.caveats.take(4).forEach { caveat ->
+                        Text("• " + caveat, color = DecisionMuted, fontSize = 9.sp)
+                    }
+                }
                 if (result.netEgp != null) {
                     Text(
                         "الصافي: " + money(result.netEgp) + " ج.م · الساعة: " +
