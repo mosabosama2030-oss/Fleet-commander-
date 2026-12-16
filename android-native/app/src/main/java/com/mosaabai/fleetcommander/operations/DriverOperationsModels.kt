@@ -27,6 +27,7 @@ enum class RideLogStatus {
     COMPLETED,
     SKIPPED,
     CANCELLED,
+    EXPIRED,
 }
 
 /**
@@ -166,6 +167,17 @@ object DriverOperationsRules {
             require(record.actualMaintenanceCostEgp != null) { "A completed ride needs its actual maintenance cost" }
             require(record.actualOtherCostsEgp != null) { "A completed ride needs its other actual costs (use zero when none)" }
             require(record.actualNetEgpOrNull() != null) { "Actual net calculation is invalid" }
+        } else {
+            require(
+                record.actualDriverPayoutEgp == null &&
+                    record.actualTotalDistanceKm == null &&
+                    record.actualDurationMinutes == null &&
+                    record.actualFuelCostEgp == null &&
+                    record.actualMaintenanceCostEgp == null &&
+                    record.actualOtherCostsEgp == null,
+            ) {
+                "Non-completed outcomes must not contain actual-trip financial values"
+            }
         }
     }
 
@@ -245,7 +257,10 @@ object DriverOperationsRules {
 /** Summaries are based only on manually logged completed rides with actual net available. */
 data class RideHistorySummary(
     val completedCount: Int,
+    val acceptedCount: Int,
     val skippedCount: Int,
+    val cancelledCount: Int,
+    val expiredCount: Int,
     val actualNetTotalEgp: Double?,
     val actualDistanceTotalKm: Double,
     val actualTimeTotalMinutes: Double,
@@ -274,7 +289,10 @@ object RideHistoryAnalytics {
         } else null
         return RideHistorySummary(
             completedCount = completed.size,
+            acceptedCount = records.count { it.status == RideLogStatus.ACCEPTED },
             skippedCount = records.count { it.status == RideLogStatus.SKIPPED },
+            cancelledCount = records.count { it.status == RideLogStatus.CANCELLED },
+            expiredCount = records.count { it.status == RideLogStatus.EXPIRED },
             actualNetTotalEgp = totalNet,
             actualDistanceTotalKm = completed.mapNotNull { it.actualTotalDistanceKm }.sum(),
             actualTimeTotalMinutes = totalMinutes,
