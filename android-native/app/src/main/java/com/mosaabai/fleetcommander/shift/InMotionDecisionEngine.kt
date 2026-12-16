@@ -628,7 +628,11 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
     }
 
     private fun cappedCapacity(rate: Double, availableUnits: Double, goalCap: Double): Double {
-        if (goalCap <= 0.0 || rate <= 0.0 || availableUnits <= 0.0) return 0.0
+        if (availableUnits <= 0.0) return 0.0
+        // Preserve a loss-making baseline instead of disguising it as zero.
+        // Positive forecasts remain capped by the remaining shift goal.
+        if (rate < 0.0) return rate * availableUnits
+        if (goalCap <= 0.0 || rate == 0.0) return 0.0
         val rateNeededToReachGoal = goalCap / availableUnits
         return if (rate >= rateNeededToReachGoal) goalCap else rate * availableUnits
     }
