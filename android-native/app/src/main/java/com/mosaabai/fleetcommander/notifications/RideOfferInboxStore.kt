@@ -25,15 +25,14 @@ class RideOfferInboxStore(context: Context) {
     private val appContext = context.applicationContext
     private val atomicFile = AtomicFile(File(appContext.filesDir, FILE_NAME))
 
-    @Synchronized
-    fun load(): List<RideOfferEvent> {
+    fun load(): List<RideOfferEvent> = RideOfferInboxFileLock.withLock {
         val envelope = try {
             atomicFile.openRead().use { readBounded(it) }
         } catch (_: FileNotFoundException) {
-            return emptyList()
+            return@withLock emptyList()
         }
         val plain = decrypt(envelope)
-        return try {
+        try {
             decode(plain)
         } finally {
             plain.fill(0)
@@ -41,16 +40,14 @@ class RideOfferInboxStore(context: Context) {
         }
     }
 
-    @Synchronized
-    fun append(event: RideOfferEvent) {
+    fun append(event: RideOfferEvent) = RideOfferInboxFileLock.withLock {
         val updated = (load().filterNot { it.id == event.id } + event)
             .sortedBy { it.receivedAtEpochMillis }
             .takeLast(MAX_EVENTS)
         write(updated)
     }
 
-    @Synchronized
-    fun clear() {
+    fun clear() = RideOfferInboxFileLock.withLock {
         atomicFile.delete()
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS)

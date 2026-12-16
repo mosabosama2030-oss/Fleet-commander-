@@ -8,6 +8,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.security.MessageDigest
 
 /**
@@ -16,6 +18,33 @@ import java.security.MessageDigest
  */
 class RideOfferNotificationListenerService : NotificationListenerService() {
     private var serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val inboxStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        RideOfferInboxStore(applicationContext)
+    }
+    private val inboxInitializationMutex = Mutex()
+    private var inboxPublisherInitialized = false
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        serviceScope.launch {
+            runCatching { initializePublisherFromDurableInbox() }
+        }
+    }
+
+    /**
+     * Hydrate the EventBus timestamp floor before any new notification can be published.
+     * Every notification coroutine calls this too, so a callback racing the lifecycle
+     * callback cannot publish before durable state has been read.
+     */
+    private suspend fun initializePublisherFromDurableInbox() {
+        inboxInitializationMutex.withLock {
+            if (inboxPublisherInitialized) return
+            val latestPersistedAt = inboxStore.load()
+                .maxOfOrNull { it.receivedAtEpochMillis }
+            RideOfferEventBus.initializeLatestTimestamp(latestPersistedAt)
+            inboxPublisherInitialized = true
+        }
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         super.onNotificationPosted(sbn)
@@ -47,7 +76,8 @@ class RideOfferNotificationListenerService : NotificationListenerService() {
 
         serviceScope.launch {
             runCatching {
-                RideOfferInboxStore(applicationContext).append(event)
+                initializePublisherFromDurableInbox()
+                inboxStore.append(event)
             }.onSuccess {
                 RideOfferEventBus.publish(event)
             }
