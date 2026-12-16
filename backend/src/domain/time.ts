@@ -1,4 +1,5 @@
 import { validation } from './errors.ts';
+import { isValidIsoTimestamp } from '../intelligence/iso-timestamp.ts';
 
 export interface Clock {
   now(): Date;
@@ -26,8 +27,8 @@ export function operatingDate(startedAt: Date): string {
 }
 
 export function parseIsoUtc(value: unknown, field: string): Date {
-  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(value)) {
-    throw validation(`${field} must be an ISO-8601 UTC timestamp ending with Z`);
+  if (typeof value !== 'string' || !value.endsWith('Z') || !isValidIsoTimestamp(value)) {
+    throw validation(`${field} must be a valid ISO-8601 UTC timestamp ending with Z`);
   }
   const d = new Date(value);
   if (Number.isNaN(d.getTime())) {
