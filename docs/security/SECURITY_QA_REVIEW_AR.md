@@ -813,3 +813,18 @@ python -m unittest discover -s . -p 'test_*.py' -v
 - المخرج المنشور في CI هو Debug APK، وليس Production Release موقّعًا.
 
 **STATUS:** NOTIFICATION_INBOX_LOCK_MERGED / DURABLE_EVENT_WATERMARK_MERGED / ZONE_DOCS_V6_ALIGNED / DUPLICATE_PRS_CLOSED / MAIN_CI_PENDING_AT_LAST_CHECK / PHYSICAL_DEVICE_ACCEPTANCE_PENDING.
+
+
+---
+
+## 20.7 إغلاق تحقق main بعد الدمجين — 2026-12-16
+
+**BASELINE / VERIFIED:** `main` عند `f0db86069ea54bde0eb68b2efdc5cecf104bac84`.
+
+- **CI SUCCESS:** Android Native push run [49877025088](https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/49877025088) اكتمل `completed/success` على SHA `f0db86069ea54bde0eb68b2efdc5cecf104bac84`.
+- **VERIFIED:** Kotlin unit tests، Assemble Debug APK، APK existence verification، وartifact upload كلها `success`.
+- **Artifact:** [17035418324](https://api.github.com/repos/mosabosama2030-oss/Fleet-commander-/actions/artifacts/17035418324) — `fleet-commander-kotlin-native-debug-f0db86069ea54bde0eb68b2efdc5cecf104bac84`، الحجم 12,016,598 bytes، SHA-256 `dfc2ea1865750999fa77c2c15e188237dbd04c18d85b2f4736e250bc1a07c2a1`، تنتهي صلاحيته 2026-12-23.
+- **VERIFIED:** PR #157 يبقى توثيقًا فقط؛ لا يُنسب إليه تشغيل Android CI، لأن workflow لا يراقب `docs/security/**`.
+- **VERIFIED:** لا تزال اختبارات الهاتف الفعلي غير منفذة؛ نجاح CI لا يثبت سلوك Notification Access أو GPS أو AtomicFile/Keystore تحت ظروف OEM/جهاز حقيقي.
+
+**STATUS:** MAIN_ANDROID_CI_SUCCESS_ON_MERGED_SHA / DEBUG_ARTIFACT_UPLOADED / DOCS_QA_READY / PHYSICAL_DEVICE_ACCEPTANCE_PENDING.
