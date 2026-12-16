@@ -195,11 +195,11 @@ class ShiftDecisionCoordinator(
             notification.estimatedDurationMinutes
         )
         val returnDuration = operations.emptyReturnDurationMinutes
-        val totalDuration = if (
+        val totalDuration: SourcedValue<Double> = if (
             duration.value != null && duration.source != null &&
             returnDuration.value != null && returnDuration.source != null
         ) {
-            SourcedValue<Double>(
+            SourcedValue(
                 duration.value + returnDuration.value,
                 ShiftInputSource.DERIVED,
             )
