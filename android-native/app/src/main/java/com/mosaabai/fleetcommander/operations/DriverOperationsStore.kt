@@ -1,0 +1,372 @@
+package com.mosaabai.fleetcommander.operations
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.AtomicFile
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.io.File
+import java.io.FileNotFoundException
+import java.io.IOException
+import java.io.InputStream
+import java.security.GeneralSecurityException
+import java.security.KeyStore
+import javax.crypto.AEADBadTagException
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+/**
+ * Device-local encrypted storage for vehicle assumptions and manually recorded ride outcomes.
+ * Uses its own Keystore key and does not export this data through the chat backup.
+ */
+class DriverOperationsStore(context: Context) {
+    private val atomicFile = AtomicFile(File(context.applicationContext.filesDir, FILE_NAME))
+
+    @Synchronized
+    fun load(): DriverOperationsState {
+        val envelope = try {
+            atomicFile.openRead().use { readBounded(it, MAX_ENVELOPE_BYTES) }
+        } catch (_: FileNotFoundException) {
+            return DriverOperationsState()
+        }
+        val plain = decrypt(envelope)
+        return try {
+            decode(plain).also(DriverOperationsRules::validateState)
+        } finally {
+            plain.fill(0)
+            envelope.fill(0)
+        }
+    }
+
+    @Synchronized
+    fun saveVehicleProfile(profile: VehicleOperatingProfile) {
+        DriverOperationsRules.validateProfile(profile)
+        val state = load().copy(vehicleProfile = profile)
+        write(state)
+    }
+
+    @Synchronized
+    fun appendRide(record: RideHistoryRecord) {
+        write(DriverOperationsRules.append(load(), record))
+    }
+
+    @Synchronized
+    fun appendSnapshot(snapshot: RideDecisionSnapshot) {
+        write(DriverOperationsRules.appendSnapshot(load(), snapshot))
+    }
+
+    @Synchronized
+    fun clear() {
+        atomicFile.delete()
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS)
+    }
+
+    private fun write(state: DriverOperationsState) {
+        DriverOperationsRules.validateState(state)
+        val plain = encode(state)
+        val envelope = try {
+            encrypt(plain)
+        } finally {
+            plain.fill(0)
+        }
+        var output: java.io.FileOutputStream? = null
+        try {
+            output = atomicFile.startWrite()
+            output.write(envelope)
+            output.fd.sync()
+            atomicFile.finishWrite(output)
+        } catch (error: Exception) {
+            output?.let(atomicFile::failWrite)
+            throw IOException("Unable to write encrypted driver operations data", error)
+        } finally {
+            envelope.fill(0)
+        }
+    }
+
+    private fun encode(state: DriverOperationsState): ByteArray =
+        ByteArrayOutputStream().use { bytes ->
+            DataOutputStream(bytes).use { data ->
+                data.writeInt(MAGIC)
+                data.writeInt(FORMAT_VERSION)
+                data.writeBoolean(state.vehicleProfile != null)
+                state.vehicleProfile?.let { profile ->
+                    writeNullableDouble(data, profile.fuelConsumptionLitersPer100Km)
+                    writeNullableDouble(data, profile.fuelPriceEgpPerLiter)
+                    writeNullableDouble(data, profile.maintenanceCostEgpPerKm)
+                    writeNullableDouble(data, profile.minimumNetPerHourEgp)
+                    writeNullableDouble(data, profile.minimumNetPerKmEgp)
+                    data.writeLong(profile.updatedAtEpochMillis)
+                }
+                data.writeInt(state.rideHistory.size)
+                state.rideHistory.forEach { record ->
+                    data.writeUTF(record.id)
+                    data.writeUTF(record.provider.name)
+                    data.writeUTF(record.status.name)
+                    data.writeLong(record.recordedAtEpochMillis)
+                    writeNullableDouble(data, record.estimatedFareEgp)
+                    writeNullableDouble(data, record.estimatedNetEgp)
+                    writeNullableDouble(data, record.actualDriverPayoutEgp)
+                    writeNullableDouble(data, record.actualTotalDistanceKm)
+                    writeNullableDouble(data, record.actualDurationMinutes)
+                    writeNullableDouble(data, record.actualFuelCostEgp)
+                    writeNullableDouble(data, record.actualMaintenanceCostEgp)
+                    writeNullableDouble(data, record.actualOtherCostsEgp)
+                    data.writeBoolean(record.sourceOfferId != null)
+                    record.sourceOfferId?.let(data::writeUTF)
+                    data.writeBoolean(record.zoneId != null)
+                    record.zoneId?.let(data::writeUTF)
+                    writeNullableDouble(data, record.waitBeforeRideMinutes)
+                }
+                data.writeInt(state.decisionSnapshots.size)
+                state.decisionSnapshots.forEach { snapshot ->
+                    data.writeUTF(snapshot.offerId)
+                    data.writeUTF(snapshot.provider)
+                    data.writeLong(snapshot.capturedAtEpochMillis)
+                    data.writeUTF(snapshot.recommendation.name)
+                    writeNullableDouble(data, snapshot.estimatedNetEgp)
+                    writeNullableDouble(data, snapshot.estimatedNetPerHourEgp)
+                    writeNullableDouble(data, snapshot.estimatedNetPerKmEgp)
+                    writeNullableDouble(data, snapshot.totalDistanceKm)
+                    writeNullableDouble(data, snapshot.fareEgp)
+                    writeNullableString(data, snapshot.fareBasis)
+                    writeNullableDouble(data, snapshot.commissionPercent)
+                    writeNullableDouble(data, snapshot.pickupDistanceKm)
+                    writeNullableDouble(data, snapshot.tripDistanceKm)
+                    writeNullableDouble(data, snapshot.emptyReturnDistanceKm)
+                    writeNullableDouble(data, snapshot.durationMinutes)
+                    writeNullableDouble(data, snapshot.fuelConsumptionLitersPer100Km)
+                    writeNullableDouble(data, snapshot.fuelPriceEgpPerLiter)
+                    writeNullableDouble(data, snapshot.maintenanceCostEgpPerKm)
+                    writeNullableDouble(data, snapshot.otherCostEgp)
+                    data.writeInt(snapshot.inputSources.size)
+                    snapshot.inputSources.toSortedMap().forEach { (field, source) ->
+                        data.writeUTF(field)
+                        data.writeUTF(source.name)
+                    }
+                    data.writeBoolean(snapshot.zoneId != null)
+                    snapshot.zoneId?.let(data::writeUTF)
+                    writeNullableDouble(data, snapshot.waitBeforeRideMinutes)
+                }
+            }
+            bytes.toByteArray()
+        }.also {
+            if (it.size > MAX_PLAIN_BYTES) throw IOException("Driver operations data exceeds the size limit")
+        }
+
+    private fun decode(plain: ByteArray): DriverOperationsState =
+        DataInputStream(ByteArrayInputStream(plain)).use { data ->
+            if (data.readInt() != MAGIC) throw IOException("Driver operations data has an invalid header")
+            val dataVersion = data.readInt()
+            if (dataVersion !in LEGACY_FORMAT_VERSION..FORMAT_VERSION) {
+                throw IOException("Unsupported driver operations data version")
+            }
+            val profile = if (data.readBoolean()) {
+                VehicleOperatingProfile(
+                    fuelConsumptionLitersPer100Km = readNullableDouble(data),
+                    fuelPriceEgpPerLiter = readNullableDouble(data),
+                    maintenanceCostEgpPerKm = readNullableDouble(data),
+                    minimumNetPerHourEgp = readNullableDouble(data),
+                    minimumNetPerKmEgp = readNullableDouble(data),
+                    updatedAtEpochMillis = data.readLong(),
+                )
+            } else null
+
+            val count = data.readInt()
+            if (count !in 0..DriverOperationsRules.MAX_RIDE_RECORDS) {
+                throw IOException("Driver operations record count is invalid")
+            }
+            val records = buildList(count) {
+                repeat(count) {
+                    add(
+                        RideHistoryRecord(
+                            id = data.readUTF(),
+                            provider = enumValue<RideLogProvider>(data.readUTF()),
+                            status = enumValue<RideLogStatus>(data.readUTF()),
+                            recordedAtEpochMillis = data.readLong(),
+                            estimatedFareEgp = readNullableDouble(data),
+                            estimatedNetEgp = readNullableDouble(data),
+                            actualDriverPayoutEgp = readNullableDouble(data),
+                            actualTotalDistanceKm = readNullableDouble(data),
+                            actualDurationMinutes = readNullableDouble(data),
+                            actualFuelCostEgp = readNullableDouble(data),
+                            actualMaintenanceCostEgp = readNullableDouble(data),
+                            actualOtherCostsEgp = readNullableDouble(data),
+                            sourceOfferId = if (dataVersion >= 2 && data.readBoolean()) data.readUTF() else null,
+                            zoneId = if (dataVersion >= 4 && data.readBoolean()) data.readUTF() else null,
+                            waitBeforeRideMinutes = if (dataVersion >= 4) readNullableDouble(data) else null,
+                        ),
+                    )
+                }
+            }
+            val snapshots = if (dataVersion >= 3) {
+                val snapshotCount = data.readInt()
+                if (snapshotCount !in 0..DriverOperationsRules.MAX_DECISION_SNAPSHOTS) {
+                    throw IOException("Decision snapshot count is invalid")
+                }
+                buildList(snapshotCount) {
+                    repeat(snapshotCount) {
+                        val offerId = data.readUTF()
+                        val provider = data.readUTF()
+                        val capturedAt = data.readLong()
+                        val recommendation = enumValue<com.mosaabai.fleetcommander.shift.ShiftRecommendation>(data.readUTF())
+                        val estimatedNet = readNullableDouble(data)
+                        val netPerHour = readNullableDouble(data)
+                        val netPerKm = readNullableDouble(data)
+                        val totalDistance = readNullableDouble(data)
+                        val fare = readNullableDouble(data)
+                        val fareBasis = readNullableString(data)
+                        val commission = readNullableDouble(data)
+                        val pickup = readNullableDouble(data)
+                        val trip = readNullableDouble(data)
+                        val emptyReturn = readNullableDouble(data)
+                        val duration = readNullableDouble(data)
+                        val fuelConsumption = readNullableDouble(data)
+                        val fuelPrice = readNullableDouble(data)
+                        val maintenance = readNullableDouble(data)
+                        val otherCost = readNullableDouble(data)
+                        val sourceCount = data.readInt()
+                        if (sourceCount !in 0..32) throw IOException("Decision snapshot source count is invalid")
+                        val sources = buildMap {
+                            repeat(sourceCount) {
+                                val field = data.readUTF()
+                                val source = enumValue<com.mosaabai.fleetcommander.shift.ShiftInputSource>(data.readUTF())
+                                if (put(field, source) != null) throw IOException("Duplicate decision snapshot source field")
+                            }
+                        }
+                        val zoneId = if (dataVersion >= 5 && data.readBoolean()) data.readUTF() else null
+                        val waitBeforeRide = if (dataVersion >= 5) readNullableDouble(data) else null
+                        add(RideDecisionSnapshot(
+                            offerId, provider, capturedAt, recommendation, estimatedNet, netPerHour,
+                            netPerKm, totalDistance, fare, fareBasis, commission, pickup, trip,
+                            emptyReturn, duration, fuelConsumption, fuelPrice, maintenance, otherCost, sources,
+                            zoneId, waitBeforeRide,
+                        ))
+                    }
+                }
+            } else emptyList()
+            if (data.available() != 0) throw IOException("Driver operations data contains trailing bytes")
+            DriverOperationsState(profile, records, snapshots)
+        }
+
+    private fun encrypt(plain: ByteArray): ByteArray {
+        val nonce = ByteArray(NONCE_BYTES).also(java.security.SecureRandom()::nextBytes)
+        val header = header()
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+        cipher.updateAAD(header)
+        val cipherText = cipher.doFinal(plain)
+        return ByteArrayOutputStream(header.size + nonce.size + cipherText.size).use { bytes ->
+            DataOutputStream(bytes).use { out ->
+                out.write(header)
+                out.write(nonce)
+                out.write(cipherText)
+            }
+            bytes.toByteArray()
+        }
+    }
+
+    private fun decrypt(envelope: ByteArray): ByteArray {
+        if (envelope.size !in (HEADER_BYTES + NONCE_BYTES + MIN_TAG_BYTES)..MAX_ENVELOPE_BYTES) {
+            throw IOException("Encrypted driver operations file has an invalid size")
+        }
+        val header = envelope.copyOfRange(0, HEADER_BYTES)
+        val headerMagic = header.copyOfRange(0, 4)
+        val headerVersion = header[4].toInt() and 0xFF
+        if (!headerMagic.contentEquals(MAGIC_BYTES) ||
+            headerVersion !in LEGACY_FORMAT_VERSION..FORMAT_VERSION
+        ) throw IOException("Unsupported driver operations envelope")
+        val nonce = envelope.copyOfRange(HEADER_BYTES, HEADER_BYTES + NONCE_BYTES)
+        val encrypted = envelope.copyOfRange(HEADER_BYTES + NONCE_BYTES, envelope.size)
+        return try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+            cipher.updateAAD(header)
+            cipher.doFinal(encrypted)
+        } catch (error: AEADBadTagException) {
+            throw IOException("Driver operations integrity check failed", error)
+        } catch (error: GeneralSecurityException) {
+            throw IOException("Unable to decrypt driver operations data", error)
+        }
+    }
+
+    private fun getOrCreateKey(): SecretKey {
+        val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
+        val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+        if (existing != null) return existing
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        generator.init(
+            KeyGenParameterSpec.Builder(
+                KEY_ALIAS,
+                KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
+            )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .setRandomizedEncryptionRequired(true)
+                .build(),
+        )
+        return generator.generateKey()
+    }
+
+    private fun readBounded(input: InputStream, maxBytes: Int): ByteArray {
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(8 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            if (count == 0) continue
+            if (output.size() + count > maxBytes) throw IOException("Driver operations file is too large")
+            output.write(buffer, 0, count)
+        }
+        return output.toByteArray()
+    }
+
+    private fun writeNullableDouble(data: DataOutputStream, value: Double?) {
+        data.writeBoolean(value != null)
+        value?.let(data::writeDouble)
+    }
+
+    private fun readNullableDouble(data: DataInputStream): Double? =
+        if (data.readBoolean()) data.readDouble() else null
+
+    private fun writeNullableString(data: DataOutputStream, value: String?) {
+        data.writeBoolean(value != null)
+        value?.let(data::writeUTF)
+    }
+
+    private fun readNullableString(data: DataInputStream): String? =
+        if (data.readBoolean()) data.readUTF() else null
+
+    private inline fun <reified T : Enum<T>> enumValue(value: String): T =
+        try {
+            enumValueOf<T>(value)
+        } catch (error: IllegalArgumentException) {
+            throw IOException("Driver operations file contains an invalid enum", error)
+        }
+
+    private fun header(): ByteArray = byteArrayOf(
+        0x46, 0x43, 0x4F, 0x50, FORMAT_VERSION.toByte(), // FCOP
+    )
+
+    companion object {
+        private const val FILE_NAME = "fleet-commander-driver-operations.enc"
+        private const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        private const val KEY_ALIAS = "fleet_commander_driver_ops_aes_v1"
+        private const val LEGACY_FORMAT_VERSION = 1
+        private const val FORMAT_VERSION = 5
+        private val MAGIC_BYTES = byteArrayOf(0x46, 0x43, 0x4F, 0x50) // FCOP
+        private const val MAGIC = 0x46434F50 // FCOP
+        private const val HEADER_BYTES = 5
+        private const val NONCE_BYTES = 12
+        private const val MIN_TAG_BYTES = 16
+        private const val TAG_BITS = 128
+        private const val MAX_PLAIN_BYTES = 512 * 1024
+        private const val MAX_ENVELOPE_BYTES = MAX_PLAIN_BYTES + 64
+    }
+}

@@ -1,0 +1,337 @@
+package com.mosaabai.fleetcommander.driving
+
+import com.mosaabai.fleetcommander.shift.InMotionAction
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class DrivingTelemetryCoreTest {
+    private fun fakeCellIndexer(
+        latitude: Double,
+        longitude: Double,
+        resolution: Int,
+    ): String = resolution.toString() + "a".repeat(14)
+
+    @Test
+    fun newShiftPreservesH3ResolutionButClearsPreviousCellAndDwell() {
+        val previous = DrivingTelemetrySnapshot(
+            phase = DrivingPhase.SEARCHING_EMPTY,
+            shiftId = "old-shift",
+            zoneCellId = "8" + "a".repeat(14),
+            zoneResolution = 9,
+            zoneEnteredAtEpochMillis = 1_000L,
+        )
+
+        val reset = previous.forNewShift("new-shift", 2_000L)
+
+        assertEquals("new-shift", reset.shiftId)
+        assertEquals(9, reset.zoneResolution)
+        assertEquals(null, reset.zoneCellId)
+        assertEquals(null, reset.zoneEnteredAtEpochMillis)
+        assertEquals(0.0, reset.accumulatedDistanceMeters, 0.0)
+        assertEquals(DrivingPhase.UNKNOWN, reset.phase)
+    }
+
+    @Test
+    fun firstFixEstablishesAnchorWithoutInventingDistance() {
+        val accumulator = LocationAccumulator()
+        val result = accumulator.accept(point(30.0, 31.0, 1_000L))
+
+        assertEquals(LocationFixDisposition.ACCEPTED_FIRST_FIX, result.disposition)
+        assertEquals(0.0, result.snapshot.accumulatedDistanceMeters, 0.0)
+        assertEquals(1_000L, result.snapshot.lastFixEpochMillis)
+    }
+
+    @Test
+    fun accurateSequentialFixesAccumulatePlausibleDistance() {
+        val accumulator = LocationAccumulator()
+        accumulator.accept(point(30.0, 31.0, 1_000L))
+        val result = accumulator.accept(point(30.0, 31.00104, 6_000L))
+
+        assertEquals(LocationFixDisposition.ACCEPTED_WITH_DISTANCE, result.disposition)
+        assertTrue(result.snapshot.accumulatedDistanceMeters in 90.0..110.0)
+        assertEquals(36.0, result.snapshot.speedKmh!!, 0.01)
+    }
+
+    @Test
+    fun poorAccuracyFixIsRejectedWithoutChangingTheDistanceAnchor() {
+        val accumulator = LocationAccumulator()
+        accumulator.accept(point(30.0, 31.0, 1_000L))
+        val inaccurate = accumulator.accept(point(30.0, 31.001, 6_000L, accuracy = 80.0))
+
+        assertEquals(LocationFixDisposition.REJECTED_INACCURATE, inaccurate.disposition)
+        assertEquals(0.0, inaccurate.snapshot.accumulatedDistanceMeters, 0.0)
+        assertEquals(1_000L, inaccurate.snapshot.lastFixEpochMillis)
+    }
+
+    @Test
+    fun nonMonotonicTimestampIsRejected() {
+        val accumulator = LocationAccumulator()
+        accumulator.accept(point(30.0, 31.0, 2_000L))
+        val result = accumulator.accept(point(30.0, 31.0001, 1_500L))
+
+        assertEquals(LocationFixDisposition.REJECTED_NON_MONOTONIC, result.disposition)
+        assertEquals(2_000L, result.snapshot.lastFixEpochMillis)
+    }
+
+    @Test
+    fun implausibleGpsJumpIsRejected() {
+        val accumulator = LocationAccumulator()
+        accumulator.accept(point(30.0, 31.0, 1_000L))
+        val result = accumulator.accept(point(30.1, 31.1, 2_000L))
+
+        assertEquals(LocationFixDisposition.REJECTED_IMPLAUSIBLE_JUMP, result.disposition)
+        assertEquals(0.0, result.snapshot.accumulatedDistanceMeters, 0.0)
+    }
+
+    @Test
+    fun repeatedSlowMovementAccumulatesAcrossSmallGpsSteps() {
+        val accumulator = LocationAccumulator()
+        accumulator.accept(point(30.0, 31.0, 1_000L))
+        accumulator.accept(point(30.0, 31.00005, 6_000L))
+        val result = accumulator.accept(point(30.0, 31.00010, 11_000L))
+
+        assertEquals(LocationFixDisposition.ACCEPTED_WITH_DISTANCE, result.disposition)
+        assertTrue(result.snapshot.accumulatedDistanceMeters in 9.0..12.0)
+    }
+
+    @Test
+    fun derivesSpeedFromGpsWhenProviderDoesNotSupplySpeed() {
+        val accumulator = LocationAccumulator()
+        accumulator.accept(point(30.0, 31.0, 1_000L, speedMetersPerSecond = null))
+        val result = accumulator.accept(
+            point(30.0, 31.00104, 6_000L, speedMetersPerSecond = null)
+        )
+
+        assertTrue(result.snapshot.speedKmh != null)
+        assertTrue(result.snapshot.speedKmh!! in 65.0..80.0)
+    }
+
+    @Test
+    fun smallGpsJitterDoesNotAccumulateDistance() {
+        val accumulator = LocationAccumulator()
+        accumulator.accept(point(30.0, 31.0, 1_000L))
+        val result = accumulator.accept(point(30.0, 31.00003, 6_000L))
+
+        assertEquals(LocationFixDisposition.ACCEPTED_WITHOUT_DISTANCE, result.disposition)
+        assertEquals(0.0, result.snapshot.accumulatedDistanceMeters, 0.0)
+    }
+
+    @Test
+    fun updatedShiftBudgetSurvivesSubsequentGpsFixes() {
+        val accumulator = LocationAccumulator()
+        val budget = DrivingShiftBudget(
+            targetNetEgp = 1_000.0,
+            plannedMinutes = 360.0,
+            maximumShiftKilometers = 180.0,
+            distanceBeforeTrackingKm = 5.0,
+            actualNetOverrideEgp = 250.0
+        )
+        accumulator.setShiftBudget(budget)
+        accumulator.accept(point(30.0, 31.0, 1_000L))
+        val result = accumulator.accept(point(30.0, 31.00104, 6_000L))
+
+        assertEquals(budget, result.snapshot.shiftBudget)
+    }
+
+    @Test
+    fun acceptedGpsFixProducesOnlyAValidH3CellToken() {
+        val accumulator = LocationAccumulator(zoneCellIndexer = ::fakeCellIndexer)
+        val result = accumulator.accept(point(30.0444, 31.2357, System.currentTimeMillis()))
+
+        assertTrue(H3ZoneCellAdapter.isCellAddress(result.snapshot.zoneCellId))
+        assertEquals(H3ZoneCellAdapter.DEFAULT_RESOLUTION, result.snapshot.zoneResolution)
+        assertEquals(null, result.snapshot.zoneEnteredAtEpochMillis)
+    }
+
+    @Test
+    fun searchDwellStartsOnFirstCellFixAndPersistsWhileCellIsUnchanged() {
+        val now = System.currentTimeMillis()
+        val accumulator = LocationAccumulator(zoneCellIndexer = ::fakeCellIndexer)
+        accumulator.setPhase(DrivingPhase.SEARCHING_EMPTY)
+        val first = accumulator.accept(point(30.0444, 31.2357, now))
+        val cell = first.snapshot.zoneCellId
+        assertTrue(H3ZoneCellAdapter.isCellAddress(cell))
+        assertEquals(now, first.snapshot.zoneEnteredAtEpochMillis)
+
+        val second = accumulator.accept(point(30.0444, 31.2357, now + 5_000L))
+        assertEquals(cell, second.snapshot.zoneCellId)
+        assertEquals(now, second.snapshot.zoneEnteredAtEpochMillis)
+    }
+
+    @Test
+    fun changingH3ResolutionRecalculatesCellAndClearsPriorSearchDwell() {
+        val now = System.currentTimeMillis()
+        val accumulator = LocationAccumulator(zoneCellIndexer = ::fakeCellIndexer)
+        accumulator.accept(point(30.0444, 31.2357, now))
+        val changed = accumulator.setZoneResolution(9)
+
+        assertEquals(9, changed.zoneResolution)
+        assertTrue(H3ZoneCellAdapter.isCellAddress(changed.zoneCellId))
+        assertEquals(null, changed.zoneEnteredAtEpochMillis)
+
+        val next = accumulator.accept(point(30.0444, 31.2357, now + 5_000L))
+        assertTrue(H3ZoneCellAdapter.isCellAddress(next.snapshot.zoneCellId))
+        assertEquals(9, next.snapshot.zoneResolution)
+    }
+
+    @Test
+    fun h3AdapterSupportsConfiguredResolutionsSevenThroughNine() {
+        val cells = (7..9).mapNotNull { resolution ->
+            H3ZoneCellAdapter.cellAddress(30.0444, 31.2357, resolution, ::fakeCellIndexer)
+        }
+        assertEquals(3, cells.size)
+        assertTrue(cells.all(H3ZoneCellAdapter::isCellAddress))
+        assertEquals(3, cells.distinct().size)
+    }
+
+    @Test
+    fun h3AdapterRejectsInvalidCoordinatesAndUnsupportedResolutions() {
+        assertEquals(null, H3ZoneCellAdapter.cellAddress(91.0, 31.0, 8, ::fakeCellIndexer))
+        assertEquals(null, H3ZoneCellAdapter.cellAddress(30.0, 181.0, 8, ::fakeCellIndexer))
+        assertEquals(null, H3ZoneCellAdapter.cellAddress(30.0, 31.0, 6, ::fakeCellIndexer))
+    }
+
+    @Test
+    fun passengerPhaseIsExplicitAndAlwaysContinuesCurrentRide() {
+        val telemetry = DrivingTelemetrySnapshot(
+            phase = DrivingPhase.PASSENGER_ONBOARD,
+            speedKmh = 22.0,
+            lastFixEpochMillis = 10_000L
+        )
+        val decision = LiveDrivingDecisionAdapter().evaluate(
+            telemetry,
+            LiveShiftDecisionInputs(
+                targetNetEgp = 1_000.0,
+                actualNetEgp = 400.0,
+                remainingMinutes = 90.0,
+                remainingKilometers = 60.0,
+                vehicleCosts = null
+            ),
+            nowEpochMillis = 15_000L
+        )
+
+        assertEquals(InMotionAction.CONTINUE_PASSENGER_TRIP, decision.action)
+        assertFalse(decision.automaticRideActionPerformed)
+    }
+
+    @Test
+    fun unknownPhaseIsNotGuessedFromSpeed() {
+        val telemetry = DrivingTelemetrySnapshot(
+            phase = DrivingPhase.UNKNOWN,
+            speedKmh = 0.0,
+            lastFixEpochMillis = 10_000L
+        )
+        val decision = LiveDrivingDecisionAdapter().evaluate(
+            telemetry,
+            LiveShiftDecisionInputs(1_000.0, 200.0, 90.0, 60.0, null),
+            nowEpochMillis = 15_000L
+        )
+
+        assertEquals(InMotionAction.NEEDS_DATA, decision.action)
+        assertEquals(DrivingPhase.UNKNOWN.name, decision.phase.name)
+    }
+
+    @Test
+    fun shiftBudgetAcceptsExplicitZeroActualNetAndOptionalValues() {
+        val budget = DrivingShiftBudget(
+            targetNetEgp = 1_000.0,
+            plannedMinutes = 360.0,
+            maximumShiftKilometers = 180.0,
+            distanceBeforeTrackingKm = 0.0,
+            actualNetOverrideEgp = 0.0
+        )
+
+        assertTrue(budget.isValid())
+    }
+
+    @Test
+    fun shiftBudgetAllowsRealizedNetLossButRejectsInvalidTargetsAndValues() {
+        assertTrue(
+            DrivingShiftBudget(
+                targetNetEgp = 1_000.0,
+                plannedMinutes = 360.0,
+                maximumShiftKilometers = 180.0,
+                distanceBeforeTrackingKm = 0.0,
+                actualNetOverrideEgp = -1.0
+            ).isValid()
+        )
+        assertFalse(
+            DrivingShiftBudget(
+                targetNetEgp = -1.0,
+                plannedMinutes = 360.0,
+                maximumShiftKilometers = 180.0,
+                distanceBeforeTrackingKm = 0.0
+            ).isValid()
+        )
+        assertFalse(
+            DrivingShiftBudget(
+                targetNetEgp = Double.NaN,
+                plannedMinutes = 360.0,
+                maximumShiftKilometers = 180.0,
+                distanceBeforeTrackingKm = 0.0
+            ).isValid()
+        )
+        assertFalse(
+            DrivingShiftBudget(
+                targetNetEgp = 1_000.0,
+                plannedMinutes = 0.0,
+                maximumShiftKilometers = 180.0,
+                distanceBeforeTrackingKm = 0.0
+            ).isValid()
+        )
+        assertFalse(
+            DrivingShiftBudget(
+                targetNetEgp = 1_000.0,
+                plannedMinutes = 360.0,
+                maximumShiftKilometers = -2.0,
+                distanceBeforeTrackingKm = 0.0
+            ).isValid()
+        )
+    }
+
+    @Test
+    fun shiftBudgetRejectsNegativeDistanceAndInvalidOptionalTimeOrPickupValues() {
+        assertFalse(
+            DrivingShiftBudget(
+                targetNetEgp = 1_000.0,
+                plannedMinutes = 360.0,
+                maximumShiftKilometers = 180.0,
+                distanceBeforeTrackingKm = -0.1
+            ).isValid()
+        )
+        assertFalse(
+            DrivingShiftBudget(
+                targetNetEgp = 1_000.0,
+                plannedMinutes = 360.0,
+                maximumShiftKilometers = 180.0,
+                distanceBeforeTrackingKm = 0.0,
+                timeValueEgpPerHour = 0.0
+            ).isValid()
+        )
+        assertFalse(
+            DrivingShiftBudget(
+                targetNetEgp = 1_000.0,
+                plannedMinutes = 360.0,
+                maximumShiftKilometers = 180.0,
+                distanceBeforeTrackingKm = 0.0,
+                pickupRemainingKm = -1.0
+            ).isValid()
+        )
+    }
+
+    private fun point(
+        latitude: Double,
+        longitude: Double,
+        timestamp: Long,
+        accuracy: Double = 5.0,
+        speedMetersPerSecond: Double? = 10.0
+    ) = LocationPoint(
+        latitude = latitude,
+        longitude = longitude,
+        accuracyMeters = accuracy,
+        speedMetersPerSecond = speedMetersPerSecond,
+        timestampEpochMillis = timestamp
+    )
+}
