@@ -128,9 +128,13 @@ class DriverOperationsRulesTest {
                 ),
             )
         }
-        val trimmed = DriverOperationsRules.append(filled, completedRide(recordedAtEpochMillis = 10_000L))
-        assertEquals(DriverOperationsRules.MAX_RIDE_RECORDS, trimmed.rideHistory.size)
-        assertFalse(trimmed.rideHistory.any { it.recordedAtEpochMillis == 0L })
+        val rejected = runCatching {
+            DriverOperationsRules.append(filled, completedRide(recordedAtEpochMillis = 10_000L))
+        }.exceptionOrNull()
+        assertTrue(rejected is IllegalStateException)
+        assertEquals(DriverOperationsRules.MAX_RIDE_RECORDS, filled.rideHistory.size)
+        assertTrue(filled.rideHistory.any { it.recordedAtEpochMillis == 0L })
+        assertFalse(filled.rideHistory.any { it.recordedAtEpochMillis == 10_000L })
     }
 
     @Test
