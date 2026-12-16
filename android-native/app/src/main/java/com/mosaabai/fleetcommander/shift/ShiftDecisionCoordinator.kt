@@ -199,7 +199,7 @@ class ShiftDecisionCoordinator(
             duration.value != null && duration.source != null &&
             returnDuration.value != null && returnDuration.source != null
         ) {
-            SourcedValue(
+            SourcedValue<Double>(
                 duration.value + returnDuration.value,
                 ShiftInputSource.DERIVED,
             )
