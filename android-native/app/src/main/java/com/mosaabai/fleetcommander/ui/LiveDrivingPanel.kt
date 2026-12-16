@@ -59,6 +59,9 @@ import com.mosaabai.fleetcommander.shift.InMotionDecision
 import com.mosaabai.fleetcommander.shift.InMotionVehicleCosts
 import com.mosaabai.fleetcommander.shift.InMotionShiftBudget
 import com.mosaabai.fleetcommander.shift.ZonePerformanceIntelligenceEngine
+import com.mosaabai.fleetcommander.shift.OfferFlowIntelligenceEngine
+import com.mosaabai.fleetcommander.shift.ZoneOfferFlowBriefingEngine
+import com.mosaabai.fleetcommander.shift.ZoneOfferFlowBriefingStatus
 import com.mosaabai.fleetcommander.shift.ZoneRepositionRankingEngine
 import com.mosaabai.fleetcommander.shift.ZoneRepositionReport
 import com.mosaabai.fleetcommander.shift.ZoneRepositionRouteInput
@@ -279,6 +282,18 @@ fun LiveDrivingPanel(
     val currentZoneEstimate = ZonePerformanceIntelligenceEngine.toLiveEstimate(
         zoneReport.zones.firstOrNull { it.zoneId == currentZoneKey },
         nowEpochMillis,
+    )
+
+    val currentZoneOfferFlow = remember(operations.decisionSnapshots, currentZoneKey, nowEpochMillis) {
+        OfferFlowIntelligenceEngine.analyze(
+            snapshots = operations.decisionSnapshots,
+            currentZoneId = currentZoneKey,
+            nowEpochMillis = nowEpochMillis,
+        )
+    }
+    val currentZoneOfferFlowBriefing = ZoneOfferFlowBriefingEngine.build(
+        currentZoneId = currentZoneKey,
+        metrics = currentZoneOfferFlow,
     )
     val alternativeZoneEstimate = if (alternativeZoneIdText.isBlank()) {
         ZonePerformanceIntelligenceEngine.bestAlternative(
@@ -547,6 +562,52 @@ fun LiveDrivingPanel(
                         "الرحلات المؤهلة: ${zoneReport.taggedCompletedRideCount} · بدون منطقة: ${zoneReport.untaggedCompletedRideCount} · مناطق متعلمة: ${zoneReport.zones.size}",
                         color = DrivingPanelMuted, fontSize = 9.sp
                     )
+
+                    val offerFlowColor = when (currentZoneOfferFlowBriefing.status) {
+                        ZoneOfferFlowBriefingStatus.LOW_QUALITY,
+                        ZoneOfferFlowBriefingStatus.INVALID_EVIDENCE -> Color(0xFFFFD38A)
+                        ZoneOfferFlowBriefingStatus.PROMISING -> DrivingPanelAccent
+                        else -> DrivingPanelMuted
+                    }
+                    Text(
+                        "إشارة العروض التي قيّمها التطبيق — آخر 30 دقيقة",
+                        color = DrivingPanelText,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                    )
+                    Text(
+                        currentZoneOfferFlowBriefing.headlineArabic,
+                        color = offerFlowColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                    )
+                    Text(
+                        currentZoneOfferFlowBriefing.detailArabic,
+                        color = DrivingPanelMuted,
+                        fontSize = 9.sp,
+                    )
+                    currentZoneOfferFlowBriefing.observedDecisionCount?.let { count ->
+                        Text(
+                            "قبول ${currentZoneOfferFlowBriefing.acceptCount} · انتظار ${currentZoneOfferFlowBriefing.waitCount} · ترك ${currentZoneOfferFlowBriefing.skipCount}" +
+                                (currentZoneOfferFlowBriefing.belowConfiguredFloorsPercent?.let { " · انتظار/ترك ${it}٪" } ?: ""),
+                            color = DrivingPanelText,
+                            fontSize = 9.sp,
+                        )
+                    }
+                    currentZoneOfferFlowBriefing.medianEstimatedNetEgp?.let { medianNet ->
+                        Text(
+                            "وسيط صافي العروض المقدّر في العينة: ${String.format(Locale.US, "%.2f", medianNet)} ج.م",
+                            color = DrivingPanelMuted,
+                            fontSize = 9.sp,
+                        )
+                    }
+                    currentZoneOfferFlowBriefing.medianInterDecisionGapMinutes?.let { medianGap ->
+                        Text(
+                            "الفاصل الوسيط بين التقييمات المسجلة: ${String.format(Locale.US, "%.1f", medianGap)} دقيقة",
+                            color = DrivingPanelMuted,
+                            fontSize = 9.sp,
+                        )
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                         (7..9).forEach { resolution ->
                             TextButton(
