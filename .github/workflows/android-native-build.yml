@@ -26,7 +26,10 @@ on:
       - agent/CHATGPT-1/FC-LIVE-DRIVING-INTELLIGENCE-01
       - agent/CHATGPT-1/FC-DECISION-ORCHESTRATOR-01
       - agent/CHATGPT-1/FC-UNIFIED-ECONOMICS-01
+      - agent/CHATGPT-1/FC-GPS-NOTIFICATION-GATE-01
+      - agent/CHATGPT-1/FC-SEARCH-AREA-BRIEFING-01
       - agent/CHATGPT-1/FC-ADAPTIVE-ZONE-INTELLIGENCE-01
+      - agent/CHATGPT-1/FC-GPS-NOTIFICATION-GATE-01
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"
