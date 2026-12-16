@@ -668,3 +668,35 @@ python -m unittest discover -s . -p 'test_*.py' -v
 7. Debug APK لا يساوي إصدارًا إنتاجيًا موقّعًا؛ لم يتم إنشاء أو نشر Production Release.
 
 **STATUS:** ZONE_EVIDENCE_UNIFIED / ANDROID_CI_SUCCESS_ON_MERGED_MAIN / NOTIFICATION_DECISION_PATH_SOURCE_REVIEWED / DEVICE_ACCEPTANCE_PENDING / BACKEND_WEB_PRODUCTION_INTEGRATION_PENDING / EXTERNAL_LLM_BLOCKED.
+
+---
+
+## 19. تقوية تسليم إشعارات العروض — 2026-12-16
+
+**BASELINE / VERIFIED:** `main` عند `fc859f5d918fcc4b642ab6e64972a51f01cd2b20`. هذه اللقطة أحدث من §18؛ الأقسام السابقة محفوظة كسجل مؤرخ.
+
+### 19.1 PR #152 — منع فقد أحدث عرض عند ضغط المستهلك
+
+**MERGED:** PR #152 دُمج إلى `main` عبر commit `fc859f5d918fcc4b642ab6e64972a51f01cd2b20`.
+
+- كان `RideOfferEventBus.publish()` يستخدم `tryEmit` مع سياسة overflow الافتراضية `SUSPEND` ويتجاهل قيمة Boolean؛ عند امتلاء buffer مع مستهلك متأخر قد يفشل قبول حدث حي رغم حفظه في الصندوق المشفر.
+- أضيفت سياسة `BufferOverflow.DROP_OLDEST` داخل buffer محدود حتى لا يُرفض الحدث الأحدث بسبب بطء الواجهة.
+- يعيد `publish()` الآن قيمة `tryEmit` حتى يستطيع المستدعي/الاختبار معرفة قبول الإشارة.
+- لوحة تاريخ الإشعارات تعيد قراءة أحدث خمسة عروض من `RideOfferInboxStore` المشفر عند وصول إشارة؛ لذلك لا تعتمد على استقبال كل أحداث واجهة المستخدم الوسيطة لعرض التاريخ الدائم.
+- أضيف اختبار مستهلك بطيء يحجب أول حدث، ثم يرسل 100 عرض ويتحقق من أن الأحدث `offer-100` ما زال في replay cache ويصل إلى المستهلك بعد تحريره.
+
+### 19.2 أدلة CI
+
+| الفحص | التشغيل | SHA | النتيجة |
+|---|---:|---|---|
+| PR #152 — Android Native | `49787580420` | `efaa467d33a027069abb978a63a8d6893cbd43b2` | **SUCCESS:** unit tests، assembleDebug، APK verification، artifact upload |
+| main بعد دمج #152 — Android Native | `49787939324` | `fc859f5d918fcc4b642ab6e64972a51f01cd2b20` | **IN_PROGRESS عند كتابة هذا الملحق**؛ لا يُسجل كنجاح حتى ينتهي |
+
+### 19.3 حدود وضمانات
+
+- **VERIFIED:** الصندوق المشفر يظل مصدر التاريخ الدائم؛ EventBus إشارة حية محدودة السعة لا بديل عن التخزين.
+- **VERIFIED:** سياسة `DROP_OLDEST` تحافظ على الأحدث عند بطء المستهلك؛ قد تُسقط إشارات وسيطة من الـstream، لكنها تبقى محفوظة في inbox، وتعيد واجهة التاريخ تحميل أحدث خمسة سجلات.
+- **UNKNOWN / NOT RUN:** لم يُختبر تدفق Notification Access على جهاز فعلي مع إشعارات Uber/DiDi متتابعة أو تغيّر أشكال الإشعارات من الموردين.
+- **UNKNOWN / NOT RUN:** لم يُثبت بعد أداء/زمن خدمة الإشعار على أجهزة منخفضة الذاكرة أو مع قيود Android OEM؛ اختبار الوحدة يختبر سلوك SharedFlow فقط.
+
+**STATUS:** NOTIFICATION_BACKPRESSURE_GUARDED / ENCRYPTED_INBOX_REMAINS_DURABLE_SOURCE / PHYSICAL_DEVICE_NOTIFICATION_ACCEPTANCE_PENDING.
