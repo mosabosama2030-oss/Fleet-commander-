@@ -1,6 +1,10 @@
 package com.mosaabai.fleetcommander.operations
 
 import java.util.UUID
+import java.text.ParsePosition
+import java.text.SimpleDateFormat
+import java.util.Locale
+import java.util.TimeZone
 
 /**
  * Driver-entered local operating assumptions. Null means not configured, never zero.
@@ -64,15 +68,88 @@ data class RideHistoryRecord(
     }
 }
 
+/**
+ * A driver-confirmed, complete operating window in one coarse zone.
+ * observedAtEpochMillis is the real end of the window; recordedAtEpochMillis is when
+ * the driver entered it. They are intentionally separate to prevent backfilled data
+ * from becoming falsely fresh.
+ */
+data class ZoneOperatingSample(
+    val id: String,
+    val zoneId: String,
+    val recordedAtEpochMillis: Long,
+    val observedAtEpochMillis: Long,
+    val actualNetEgp: Double,
+    val operatingMinutes: Double,
+    val operatingKilometers: Double,
+)
+
+object ZoneOperatingSampleRules {
+    const val MAX_ZONE_ID_LENGTH = 64
+    const val MAX_OPERATING_SAMPLES = 500
+    const val MAX_ABSOLUTE_NET_EGP = 1_000_000.0
+    const val MAX_OPERATING_MINUTES = 24.0 * 60.0
+    const val MAX_OPERATING_KILOMETERS = 10_000.0
+    const val MAX_LOOKBACK_MILLIS = 6L * 60L * 60L * 1000L
+    const val MAX_FRESHNESS_MILLIS = 15L * 60L * 1000L
+
+    /** Strict local Cairo clock input: yyyy-MM-dd HH:mm. */
+    fun parseObservedAtEpochMillis(value: String): Long? {
+        val input = value.trim()
+        if (!Regex("\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}").matches(input)) return null
+        val formatter = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.ROOT).apply {
+            isLenient = false
+            timeZone = TimeZone.getTimeZone("Africa/Cairo")
+        }
+        val position = ParsePosition(0)
+        val parsed = formatter.parse(input, position) ?: return null
+        if (position.index != input.length || formatter.format(parsed) != input) return null
+        return parsed.time
+    }
+
+    fun validate(sample: ZoneOperatingSample) {
+        val parsedId = try {
+            UUID.fromString(sample.id)
+        } catch (_: IllegalArgumentException) {
+            throw IllegalArgumentException("Zone operating sample ID must be a canonical UUID")
+        }
+        require(parsedId.toString() == sample.id) { "Zone operating sample ID must be a canonical UUID" }
+        require(sample.zoneId == sample.zoneId.trim() &&
+            sample.zoneId.isNotBlank() &&
+            sample.zoneId.length <= MAX_ZONE_ID_LENGTH
+        ) { "Zone ID must be a non-blank trimmed label of at most $MAX_ZONE_ID_LENGTH characters" }
+        require(sample.recordedAtEpochMillis > 0L && sample.observedAtEpochMillis > 0L) {
+            "Zone sample timestamps must be positive"
+        }
+        require(sample.observedAtEpochMillis <= sample.recordedAtEpochMillis) {
+            "Zone window end cannot be later than the time it was recorded"
+        }
+        require(sample.actualNetEgp.isFinite() &&
+            kotlin.math.abs(sample.actualNetEgp) <= MAX_ABSOLUTE_NET_EGP
+        ) { "Zone sample net must be finite and within the supported range" }
+        require(sample.operatingMinutes.isFinite() &&
+            sample.operatingMinutes in 1.0..MAX_OPERATING_MINUTES
+        ) { "Zone operating time must be between 1 minute and 24 hours" }
+        require(sample.operatingKilometers.isFinite() &&
+            sample.operatingKilometers > 0.0 &&
+            sample.operatingKilometers <= MAX_OPERATING_KILOMETERS
+        ) { "Zone operating distance must be greater than zero and within the supported range" }
+    }
+
+    fun key(zoneId: String): String = zoneId.trim().lowercase(Locale.ROOT)
+}
+
 data class DriverOperationsState(
     val vehicleProfile: VehicleOperatingProfile? = null,
     val rideHistory: List<RideHistoryRecord> = emptyList(),
     val decisionSnapshots: List<RideDecisionSnapshot> = emptyList(),
+    val zoneOperatingSamples: List<ZoneOperatingSample> = emptyList(),
 )
 
 object DriverOperationsRules {
     const val MAX_RIDE_RECORDS = 500
     const val MAX_DECISION_SNAPSHOTS = 500
+    const val MAX_ZONE_OPERATING_SAMPLES = ZoneOperatingSampleRules.MAX_OPERATING_SAMPLES
     private const val MAX_RIDE_AMOUNT_EGP = 1_000_000.0
     private const val MAX_RIDE_DISTANCE_KM = 10_000.0
     private const val MAX_RIDE_DURATION_MINUTES = 10_080.0
@@ -184,6 +261,7 @@ object DriverOperationsRules {
     fun validateState(state: DriverOperationsState) {
         require(state.rideHistory.size <= MAX_RIDE_RECORDS) { "Too many ride-history records" }
         require(state.decisionSnapshots.size <= MAX_DECISION_SNAPSHOTS) { "Too many decision snapshots" }
+        require(state.zoneOperatingSamples.size <= MAX_ZONE_OPERATING_SAMPLES) { "Too many zone operating samples" }
         state.vehicleProfile?.let(::validateProfile)
         val ids = HashSet<String>(state.rideHistory.size)
         state.rideHistory.forEach {
@@ -196,6 +274,11 @@ object DriverOperationsRules {
             require(offerIdentities.add(RideDecisionSnapshotRules.identityKey(it))) {
                 "Duplicate decision snapshot provider/offer identity"
             }
+        }
+        val sampleIds = HashSet<String>(state.zoneOperatingSamples.size)
+        state.zoneOperatingSamples.forEach {
+            ZoneOperatingSampleRules.validate(it)
+            require(sampleIds.add(it.id)) { "Duplicate zone operating sample ID" }
         }
     }
 
@@ -231,6 +314,29 @@ object DriverOperationsRules {
         val updated = (state.decisionSnapshots + snapshot)
             .sortedBy { it.capturedAtEpochMillis }
         return state.copy(decisionSnapshots = updated).also(::validateState)
+    }
+
+ 
+    /**
+     * Keep every driver-confirmed window for auditability. At capacity, reject explicitly;
+     * never evict evidence that may have informed earlier recommendations.
+     */
+    fun appendZoneOperatingSample(
+        state: DriverOperationsState,
+        sample: ZoneOperatingSample,
+    ): DriverOperationsState {
+        validateState(state)
+        ZoneOperatingSampleRules.validate(sample)
+        require(state.zoneOperatingSamples.none { it.id == sample.id }) {
+            "Duplicate zone operating sample ID"
+        }
+        check(state.zoneOperatingSamples.size < MAX_ZONE_OPERATING_SAMPLES) {
+            "سجل نوافذ التشغيل ممتلئ (500). لم تُحذف أي عينة؛ احذف السجلات يدويًا قبل الإضافة."
+        }
+        return state.copy(
+            zoneOperatingSamples = (state.zoneOperatingSamples + sample)
+                .sortedBy { it.observedAtEpochMillis }
+        ).also(::validateState)
     }
 
     fun append(
