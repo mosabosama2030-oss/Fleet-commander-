@@ -33,6 +33,7 @@ class ShiftDecisionSessionTest {
 
     private fun operations(
         emptyReturnKm: Double = 0.0,
+        emptyReturnMinutes: Double? = 0.0,
         otherCostEgp: Double = 0.0
     ) = ShiftOperationalFacts(
         fareManualOverrideEgp = sourced(null),
@@ -43,6 +44,7 @@ class ShiftDecisionSessionTest {
         pickupDistanceManualKm = sourced(2.0),
         tripDistanceManualKm = sourced(null),
         emptyReturnDistanceKm = sourced(emptyReturnKm),
+        emptyReturnDurationMinutes = sourced(emptyReturnMinutes),
         durationManualMinutes = sourced(null),
         fuelConsumptionLitersPer100Km = sourced(
             10.0,
@@ -104,6 +106,32 @@ class ShiftDecisionSessionTest {
         assertEquals(initial.revision + 1L, updated.revision)
         assertEquals(ShiftRecommendation.WAIT, updated.decisionCard!!.recommendation)
         assertEquals("offer-1", updated.offerId)
+    }
+
+    @Test
+    fun changingEmptyReturnTimeRecalculatesTheActiveOfferUsingFullCycle() {
+        val initial = session.onOfferReceived(notification(), operations(), 1000L)
+        val updated = session.onOperatingFactsChanged(
+            operations(emptyReturnMinutes = 15.0),
+        )
+
+        assertEquals(initial.revision + 1L, updated.revision)
+        assertEquals(170.0, updated.decisionCard!!.netEgp!!, 0.0001)
+        assertEquals(136.0, updated.decisionCard.netPerHourEgp!!, 0.0001)
+        assertEquals(ShiftRecommendation.WAIT, updated.decisionCard.recommendation)
+    }
+
+    @Test
+    fun missingEmptyReturnTimeKeepsLiveOfferDecisionBlocked() {
+        val result = session.onOfferReceived(
+            notification(),
+            operations(emptyReturnMinutes = null),
+            receivedAtEpochMillis = 1000L,
+        )
+
+        assertEquals(ShiftRecommendation.NEEDS_DATA, result.decisionCard!!.recommendation)
+        assertTrue(result.decisionCard.missingFields.contains("emptyReturnDurationMinutes"))
+        assertNull(result.decisionCard.netEgp)
     }
 
     @Test
