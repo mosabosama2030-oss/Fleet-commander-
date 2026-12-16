@@ -14,14 +14,20 @@ enum class InMotionAction {
 enum class ShiftGoalRisk { ON_TRACK, AT_RISK, REACHED, UNKNOWN }
 enum class DriverInteractionMode { VOICE_ONLY, SCREEN_ALLOWED }
 
+enum class ZonePerformanceEvidenceSource {
+    COMPLETED_RIDES,
+    OPERATING_WINDOWS,
+}
+
 data class InMotionZoneEstimate(
     val zoneId: String,
-    /** Historical realized net EGP/hour, including typical waiting time. */
+    /** Historical realized net EGP/hour from one evidence cohort, never a mixed denominator. */
     val realizedNetPerHourEgp: Double,
-    /** Historical realized net EGP per total operating kilometre, including deadhead. */
+    /** Historical realized net EGP per total operating kilometre from the same cohort. */
     val realizedNetPerKmEgp: Double,
     val sampleCount: Int,
-    val observedAtEpochMillis: Long
+    val observedAtEpochMillis: Long,
+    val evidenceSource: ZonePerformanceEvidenceSource = ZonePerformanceEvidenceSource.COMPLETED_RIDES,
 )
 
 data class InMotionVehicleCosts(
