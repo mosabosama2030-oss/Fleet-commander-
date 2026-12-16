@@ -588,7 +588,7 @@ fun LiveDrivingPanel(
                     )
                     currentZoneOfferFlowBriefing.observedDecisionCount?.let { count ->
                         Text(
-                            "قبول ${currentZoneOfferFlowBriefing.acceptCount} · انتظار ${currentZoneOfferFlowBriefing.waitCount} · ترك ${currentZoneOfferFlowBriefing.skipCount}" +
+                            "العينة: $count · قبول ${currentZoneOfferFlowBriefing.acceptCount} · انتظار ${currentZoneOfferFlowBriefing.waitCount} · ترك ${currentZoneOfferFlowBriefing.skipCount}" +
                                 (currentZoneOfferFlowBriefing.belowConfiguredFloorsPercent?.let { " · انتظار/ترك ${it}٪" } ?: ""),
                             color = DrivingPanelText,
                             fontSize = 9.sp,
