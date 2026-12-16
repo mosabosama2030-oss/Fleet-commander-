@@ -51,10 +51,17 @@ fun RideOfferNotificationPanel() {
             .onSuccess { events = it }
             .onFailure { status = "تعذر فتح سجل عروض الرحلات المشفر." }
         RideOfferEventBus.events.collect { event ->
-            events = (listOf(event) + events.filterNot { it.id == event.id })
+            val durableLatest = runCatching {
+                withContext(Dispatchers.IO) {
+                    store.load()
+                        .sortedByDescending(RideOfferEvent::receivedAtEpochMillis)
+                        .take(5)
+                }
+            }.getOrNull()
+            events = durableLatest ?: (listOf(event) + events.filterNot { it.id == event.id })
                 .sortedByDescending { it.receivedAtEpochMillis }
                 .take(5)
-            status = "تم رصد إشعار عرض جديد وحفظ بياناته المستخرجة محليًا."
+            status = "تم تحديث أحدث العروض من السجل المشفر المحلي."
         }
     }
 
