@@ -3,6 +3,7 @@ name: Web Prototype CI
 on:
   push:
     branches:
+      - main
       - 'agent/**'
     paths:
       - 'web/**'
