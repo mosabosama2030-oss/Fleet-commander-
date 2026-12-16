@@ -129,18 +129,25 @@ object ZonePerformanceIntelligenceEngine {
         }
 
         val seenOperatingSampleIds = HashSet<String>()
+        val acceptedOperatingWindows = mutableListOf<ZoneOperatingSample>()
         var excludedOperatingSamples = 0
-        val windowSamples = operatingSamples.mapNotNull { sample ->
+        // Defensive import protection: when historical/externally-created rows overlap,
+        // prefer the latest observation and exclude the older interval.
+        operatingSamples.sortedByDescending { it.observedAtEpochMillis }.forEach { sample ->
             val structurallyValid = runCatching {
-                // Validate timestamp ordering and field bounds without treating entry time
-                // as the observation time. Actual freshness is checked in toLiveEstimate.
                 ZoneOperatingSampleRules.validate(sample, sample.recordedAtEpochMillis)
             }.isSuccess
             val unique = structurallyValid && seenOperatingSampleIds.add(sample.id)
-            if (!structurallyValid || !unique) {
-                excludedOperatingSamples++
-                return@mapNotNull null
+            val overlapsExisting = structurallyValid && acceptedOperatingWindows.any { accepted ->
+                runCatching { ZoneOperatingSampleRules.overlaps(accepted, sample) }.getOrDefault(true)
             }
+            if (!structurallyValid || !unique || overlapsExisting) {
+                excludedOperatingSamples++
+            } else {
+                acceptedOperatingWindows += sample
+            }
+        }
+        val windowSamples = acceptedOperatingWindows.mapNotNull { sample ->
             val netPerHour = sample.actualNetEgp / (sample.operatingMinutes / 60.0)
             val netPerKm = sample.actualNetEgp / sample.operatingKilometers
             if (!netPerHour.isFinite() || !netPerKm.isFinite()) {
