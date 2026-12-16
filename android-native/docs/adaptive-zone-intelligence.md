@@ -2,19 +2,21 @@
 
 ## Status and scope
 
-This layer is a deterministic, offline retrospective engine. It learns only from manually confirmed completed rides linked to an exact offer decision snapshot that contains both a stable coarse area key and the recorded search/wait time before that offer. Manual zone-and-wait entry remains a fallback for older or unlinked rides.
+This layer is a deterministic, offline retrospective engine over two distinct, manually confirmed sources: completed-ride outcomes and complete operating windows. Completed rides may use an exact provider-qualified decision snapshot for their original observation time; complete windows are entered separately by the driver. The cohorts are never pooled. The current selection, freshness, V6 persistence, and manual-capture contract is maintained in [unified-zone-evidence.md](./unified-zone-evidence.md), which is the source of truth for current behavior.
 
 It does **not** discover live demand, infer traffic, scrape platform internals, train a model, or claim statistical certainty. Sample maturity is a sample-size label, not a confidence interval.
 
 ## Evidence contract
 
-A usable ride-to-zone sample requires:
+A usable completed-ride sample requires:
 
 - Completed ride status.
 - Actual payout and all actual costs, so actual net is computable.
 - Actual total operating distance greater than zero.
 - Actual duration greater than zero.
 - A stable zoneId key and waitBeforeRideMinutes together.
+
+A separate complete operating-window sample records one driver-confirmed interval in one stable zone. It includes waiting, empty circulation, unpaid pickup, passenger driving, and all actual costs for that same window. It stores the window end (observedAtEpochMillis) separately from entry time (recordedAtEpochMillis). Its interval must not overlap another saved window. See [the unified contract](./unified-zone-evidence.md) for validation limits and exact capture behavior.
 
 Zone keys are identifiers such as nasr-city or an externally generated coarse cell token. The app does not store raw latitude/longitude in this record. Do not enter an address, personal information, or coordinates as a zone key.
 
@@ -30,23 +32,32 @@ observedNetPerHour = actualNet / (observedElapsedMinutes / 60)
 
 observedNetPerKm = actualNet / actualTotalDistanceKm
 
-Each zone is summarized using the median of per-ride rates to reduce the influence of a single unusual fare or long wait. Its latest included completion timestamp is retained as evidence freshness.
+The completed-ride cohort is summarized with separate per-ride medians for net/hour, net/km, pre-ride wait, and net/ride.
 
-The hourly metric includes only the wait explicitly recorded before that offer plus the duration entered for the completed ride. For linked offers, evidence freshness is based on the offer-time snapshot timestamp, not the later time when the driver enters the completed ride in the journal. It does not include unrecorded waiting, repositioning, breaks, or unrelated deadhead travel. Therefore it is an observed sample, not a full-shift profit forecast.
+For each complete operating window:
+
+observedNetPerHour = actualNetForWindow / (operatingMinutes / 60)
+
+observedNetPerKm = actualNetForWindow / operatingKilometers
+
+The operating-window cohort has its own separate net/hour and net/km medians. A full operating window can already contain a completed ride recorded in the journal, so the cohorts are never added together or blended into one median or sample count.
+
+For linked rides, evidence freshness uses the exact offer-time snapshot timestamp (same provider, offer ID, and zone), not the later time when the driver enters the completed ride in the journal. Neither source proves market-wide demand or a full-shift forecast beyond the measured interval.
 
 ## Live guidance contract
 
-The engine emits an InMotionZoneEstimate only when:
+The engine emits an InMotionZoneEstimate from exactly one source cohort:
 
-- At least five eligible completed samples exist.
-- The newest sample is not in the future and is no older than 15 minutes by default.
-- Both median profitability rates are finite. Negative net/hour or net/km values remain eligible because they are real loss evidence, not missing data.
+- **Complete operating windows take precedence** when at least five valid, non-overlapping windows fall within the preceding six hours and the newest window ended no more than 15 minutes ago.
+- Otherwise, **completed rides are the fallback** when at least five individually fresh completed-ride observations fall within the preceding 15 minutes.
+- The two cohorts are never combined to reach five samples.
+- Both median profitability rates must be finite. Negative net/hour or net/km values remain eligible because they are real loss evidence, not missing data.
 
 The live decision engine retains negative current-zone rates as the stay baseline, so a loss-making area is not silently converted to zero when comparing an alternative. Positive earning capacity remains capped at the remaining goal; any non-finite derived result fails closed. The engine also applies phase, GPS freshness, shift-time, remaining-kilometre, vehicle-cost, and reposition-cost gates. The driver must supply/confirm current area, alternative area when not using the best evidence-backed alternative, and route distance/time. No repositioning or ride acceptance occurs automatically.
 
 ## Persistence and migration
 
-Driver operation storage format v5 adds decision-snapshot zone and wait metadata; format v4 introduced nullable zone metadata on ride records. Versions 1–3 decode with older fields absent, and older ride history is not retroactively assigned a zone. The existing Android Keystore AES-GCM encrypted file remains the storage boundary.
+Driver operation storage format **V6** appends complete operating-window samples after decision snapshots. V5 introduced decision-snapshot zone and wait metadata; V4 introduced nullable zone metadata on ride records; V2 and V3 introduced earlier offer/snapshot fields. The V6 decoder retains the V1–V5 read paths, does not retroactively assign zones to old rides, rejects unsupported versions and trailing bytes, and keeps the existing Android Keystore AES-GCM encrypted file as the storage boundary. Plaintext fixture tests cover all V1–V6 decode paths; encrypted-file/Keystore migration still requires physical-device verification.
 
 ## Automatic H3 capture and privacy boundary
 
@@ -70,7 +81,7 @@ This is historical driver-outcome intelligence, not live demand estimation. H3 c
 
 ## Multi-destination reposition ranking
 
-`ZoneRepositionRankingEngine` ranks any supplied set of destination zones using the same completed-ride evidence. It requires a fresh route observation for each destination (2-minute default route freshness), a current zone with enough fresh samples, and valid vehicle/shift inputs.
+`ZoneRepositionRankingEngine` ranks supplied destination zones using the same source-selected estimate returned by ZonePerformanceIntelligenceEngine: either the eligible operating-window cohort or the eligible completed-ride cohort. It does not pool their rates. It requires a fresh route observation for each destination (2-minute default route freshness), a current zone with enough fresh samples, and valid vehicle/shift inputs.
 
 For the current area, expected earnings are capped by the smallest of:
 - Remaining net goal gap.
@@ -89,7 +100,7 @@ While stopped in SEARCHING_EMPTY, the live panel accepts up to 12 destination ro
 
 ## Live-evidence freshness contract
 
-Historical reports retain every valid tagged outcome for retrospective comparison. A live zone estimate is stricter: the engine evaluates each observation timestamp independently, retains only finite, non-negative outcomes inside the configured freshness window, and recomputes the median from that fresh subset. A single recent ride cannot refresh a cohort made mostly of old rides; the minimum live sample count must be met by the fresh subset itself. Snapshot timestamps are borrowed only for an exact offer-ID, same-provider, same-zone match.
+Historical reports retain valid tagged outcomes for retrospective comparison. A live zone estimate is stricter: it evaluates each observation timestamp independently, rejects malformed, non-finite, overlapping, stale, and future evidence, then selects one eligible source cohort under the five-sample rules above. Negative actual outcomes are not filtered out; losses remain in the cohort and in the median calculation. A single recent ride cannot refresh a cohort made mostly of old rides; each selected sample must independently meet its source-specific freshness window. Snapshot timestamps are borrowed only for an exact offer-ID, same-provider, same-zone match.
 
 The selected H3 resolution is a driver preference and survives shift resets. A new shift clears the previous cell and dwell timer, then waits for a fresh GPS fix to establish the new shift's search area. Raw coordinates remain transient inputs to H3 bucketing and are not persisted.
 
