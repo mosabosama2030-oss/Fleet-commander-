@@ -40,13 +40,13 @@ The engine emits an InMotionZoneEstimate only when:
 
 - At least five eligible completed samples exist.
 - The newest sample is not in the future and is no older than 15 minutes by default.
-- Both median profitability rates are finite and non-negative.
+- Both median profitability rates are finite. Negative net/hour or net/km values remain eligible because they are real loss evidence, not missing data.
 
-The live decision engine still applies its own phase, GPS freshness, shift-time, remaining-kilometre, vehicle-cost, and reposition-cost gates. The driver must supply/confirm current area, alternative area when not using the best evidence-backed alternative, and route distance/time. No repositioning or ride acceptance occurs automatically.
+The live decision engine retains negative current-zone rates as the stay baseline, so a loss-making area is not silently converted to zero when comparing an alternative. Positive earning capacity remains capped at the remaining goal; any non-finite derived result fails closed. The engine also applies phase, GPS freshness, shift-time, remaining-kilometre, vehicle-cost, and reposition-cost gates. The driver must supply/confirm current area, alternative area when not using the best evidence-backed alternative, and route distance/time. No repositioning or ride acceptance occurs automatically.
 
 ## Persistence and migration
 
-Driver operation storage format v4 adds nullable zone metadata to each ride. Versions 1–3 decode with both fields as null; existing ride history is retained without being retroactively assigned to a zone. The existing Android Keystore AES-GCM encrypted file remains the storage boundary.
+Driver operation storage format v5 adds decision-snapshot zone and wait metadata; format v4 introduced nullable zone metadata on ride records. Versions 1–3 decode with older fields absent, and older ride history is not retroactively assigned a zone. The existing Android Keystore AES-GCM encrypted file remains the storage boundary.
 
 ## Automatic H3 capture and privacy boundary
 
