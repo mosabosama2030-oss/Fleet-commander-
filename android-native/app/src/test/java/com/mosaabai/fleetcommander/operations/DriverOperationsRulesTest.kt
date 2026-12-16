@@ -162,6 +162,39 @@ class DriverOperationsRulesTest {
     }
 
     @Test
+    fun nonCompletedStatusesNeverCarryActualTripFinancialsAndExpiredIsCounted() {
+        val statuses = listOf(
+            RideLogStatus.ACCEPTED,
+            RideLogStatus.SKIPPED,
+            RideLogStatus.CANCELLED,
+            RideLogStatus.EXPIRED,
+        )
+        val records = statuses.mapIndexed { index, status ->
+            RideHistoryRecord(
+                id = "non-completed-$index",
+                provider = RideLogProvider.DIDI,
+                status = status,
+                recordedAtEpochMillis = 400L + index,
+                estimatedFareEgp = 100.0,
+                estimatedNetEgp = 60.0,
+            )
+        }
+        records.forEach(DriverOperationsRules::validateRecord)
+        val invalidExpired = runCatching {
+            DriverOperationsRules.validateRecord(
+                records.last().copy(actualDriverPayoutEgp = 90.0),
+            )
+        }.exceptionOrNull()
+        assertTrue(invalidExpired is IllegalArgumentException)
+
+        val summary = RideHistoryAnalytics.summarize(records)
+        assertEquals(1, summary.acceptedCount)
+        assertEquals(1, summary.skippedCount)
+        assertEquals(1, summary.cancelledCount)
+        assertEquals(1, summary.expiredCount)
+    }
+
+    @Test
     fun summaryIncludesOnlyCompletedActualRideOutcomes() {
         val records = listOf(
             completedRide(),
