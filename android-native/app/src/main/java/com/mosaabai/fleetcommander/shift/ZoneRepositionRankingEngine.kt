@@ -71,6 +71,7 @@ class ZoneRepositionRankingEngine(
         shift: InMotionShiftBudget,
         vehicle: InMotionVehicleCosts?,
         nowEpochMillis: Long,
+        evidenceSource: ZonePerformanceEvidenceSource = ZonePerformanceEvidenceSource.COMPLETED_RIDE,
     ): ZoneRepositionReport {
         if (nowEpochMillis < 0L) return blocked("وقت التقييم غير صالح.")
         if (!shift.targetNetEgp.isFinite() || shift.targetNetEgp < 0.0 ||
@@ -96,6 +97,7 @@ class ZoneRepositionRankingEngine(
             nowEpochMillis = nowEpochMillis,
             minimumSamples = minimumSamples,
             maximumAgeMillis = maximumZoneEvidenceAgeMillis,
+            evidenceSource = evidenceSource,
         ) ?: return blocked("دليل أداء المنطقة الحالية قديم أو غير كافٍ أو غير ربحي.")
 
         val stayCapacityByTime = current.realizedNetPerHourEgp * shift.remainingMinutes / 60.0
@@ -115,6 +117,7 @@ class ZoneRepositionRankingEngine(
                 vehicle = vehicle,
                 nowEpochMillis = nowEpochMillis,
                 stayExpected = stayExpected,
+                evidenceSource = evidenceSource,
             )
         }.sortedWith(
             compareByDescending<ZoneRepositionAssessment> {
@@ -145,6 +148,7 @@ class ZoneRepositionRankingEngine(
         vehicle: InMotionVehicleCosts,
         nowEpochMillis: Long,
         stayExpected: Double,
+        evidenceSource: ZonePerformanceEvidenceSource,
     ): ZoneRepositionAssessment {
         val metrics = zoneReport.zones.singleOrNull { it.zoneId == destination.zoneId }
         val zone = ZonePerformanceIntelligenceEngine.toLiveEstimate(
@@ -152,6 +156,7 @@ class ZoneRepositionRankingEngine(
             nowEpochMillis = nowEpochMillis,
             minimumSamples = minimumSamples,
             maximumAgeMillis = maximumZoneEvidenceAgeMillis,
+            evidenceSource = evidenceSource,
         ) ?: return assessment(
             destination.zoneId,
             ZoneRepositionStatus.UNUSABLE_ZONE_EVIDENCE,
