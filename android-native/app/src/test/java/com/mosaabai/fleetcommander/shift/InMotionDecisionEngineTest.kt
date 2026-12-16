@@ -374,6 +374,22 @@ class InMotionDecisionEngineTest {
     }
 
     @Test
+    fun negativeCurrentZoneYieldIsComparedAsAnActualLossAgainstAlternative() {
+        val result = engine.evaluate(
+            context(
+                current = zone("loss-making", -20.0, netPerKm = -2.0),
+                alternative = zone("stronger", 150.0, netPerKm = 20.0),
+                travelKm = 1.0,
+                travelMinutes = 5.0,
+            ),
+        )
+
+        assertEquals(InMotionAction.REPOSITION_TO_BETTER_ZONE, result.action)
+        assertTrue(result.expectedAdvantageEgp!! > 20.0)
+        assertTrue(result.repositionCostEgp!! > 0.0)
+    }
+
+    @Test
     fun repositionsOnlyWhenAlternativeYieldCoversUnpaidTravelCostsAndRequiredMargin() {
         val result = engine.evaluate(
             context(
