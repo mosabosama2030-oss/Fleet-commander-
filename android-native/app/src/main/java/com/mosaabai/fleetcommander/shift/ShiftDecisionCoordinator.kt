@@ -36,6 +36,7 @@ data class ShiftOperationalFacts(
     val pickupDistanceManualKm: SourcedValue<Double>,
     val tripDistanceManualKm: SourcedValue<Double>,
     val emptyReturnDistanceKm: SourcedValue<Double>,
+    val emptyReturnDurationMinutes: SourcedValue<Double>,
     val durationManualMinutes: SourcedValue<Double>,
     val fuelConsumptionLitersPer100Km: SourcedValue<Double>,
     val fuelPriceEgpPerLiter: SourcedValue<Double>,
@@ -74,7 +75,7 @@ class ShiftDecisionCoordinator(
         operations: ShiftOperationalFacts
     ): ShiftDecisionCard {
         val input = resolveInput(notification, operations)
-        return engine.assess(input).toCard(notification.offerId.value)
+        return assess(notification, operations, input).toCard(notification.offerId.value)
     }
 
     /**
@@ -90,7 +91,7 @@ class ShiftDecisionCoordinator(
         waitBeforeRideMinutes: Double? = null,
     ): com.mosaabai.fleetcommander.operations.RideDecisionSnapshot? {
         val input = resolveInput(notification, operations)
-        val assessment = engine.assess(input)
+        val assessment = assess(notification, operations, input)
         if (assessment.status != ShiftDecisionStatus.READY ||
             assessment.recommendation !in setOf(
                 ShiftRecommendation.ACCEPT, ShiftRecommendation.WAIT, ShiftRecommendation.SKIP
@@ -105,6 +106,71 @@ class ShiftDecisionCoordinator(
             zoneId = zoneId,
             waitBeforeRideMinutes = waitBeforeRideMinutes,
         )
+    }
+
+    private fun assess(
+        notification: NotificationRideOfferFacts,
+        operations: ShiftOperationalFacts,
+        input: ShiftDecisionInput,
+    ): ShiftDecisionAssessment {
+        val assessment = engine.assess(input)
+        val rideDuration = preferExplicit(
+            operations.durationManualMinutes,
+            notification.estimatedDurationMinutes
+        )
+        val returnDuration = operations.emptyReturnDurationMinutes
+
+        val missingDurationFields = buildList {
+            if (rideDuration.value == null || rideDuration.source == null) add("rideDurationMinutes")
+            if (returnDuration.value == null || returnDuration.source == null) {
+                add("emptyReturnDurationMinutes")
+            }
+        }
+        val invalidDurationFields = buildList {
+            rideDuration.value?.let {
+                if (!it.isFinite() || it <= 0.0) add("rideDurationMinutes")
+            }
+            returnDuration.value?.let {
+                if (!it.isFinite() || it < 0.0) add("emptyReturnDurationMinutes")
+            }
+        }
+
+        val missing = (assessment.missingFields - "totalDurationMinutes") +
+            missingDurationFields
+        val invalid = assessment.invalidFields + invalidDurationFields
+        val durationProvenance = buildMap<String, ShiftInputSource> {
+            rideDuration.source?.let { put("rideDurationMinutes", it) }
+            returnDuration.source?.let { put("emptyReturnDurationMinutes", it) }
+        }
+        val enriched = assessment.copy(
+            missingFields = missing.distinct(),
+            invalidFields = invalid.distinct(),
+            provenance = assessment.provenance + durationProvenance,
+        )
+
+        return when {
+            missing.isNotEmpty() -> enriched.copy(
+                status = ShiftDecisionStatus.NEEDS_DATA,
+                recommendation = ShiftRecommendation.NEEDS_DATA,
+                driverPayoutEgp = null,
+                operatingCostEgp = null,
+                netEgp = null,
+                totalDistanceKm = null,
+                netPerHourEgp = null,
+                netPerKmEgp = null,
+            )
+            invalid.isNotEmpty() -> enriched.copy(
+                status = ShiftDecisionStatus.INVALID_INPUT,
+                recommendation = ShiftRecommendation.INVALID_INPUT,
+                driverPayoutEgp = null,
+                operatingCostEgp = null,
+                netEgp = null,
+                totalDistanceKm = null,
+                netPerHourEgp = null,
+                netPerKmEgp = null,
+            )
+            else -> enriched
+        }
     }
 
     private fun resolveInput(
@@ -123,6 +189,18 @@ class ShiftDecisionCoordinator(
             operations.durationManualMinutes,
             notification.estimatedDurationMinutes
         )
+        val returnDuration = operations.emptyReturnDurationMinutes
+        val totalDuration = if (
+            duration.value != null && duration.source != null &&
+            returnDuration.value != null && returnDuration.source != null
+        ) {
+            SourcedValue(
+                duration.value + returnDuration.value,
+                ShiftInputSource.DERIVED,
+            )
+        } else {
+            SourcedValue(null, null)
+        }
         return ShiftDecisionInput(
             fareEgp = fare,
             fareBasis = operations.fareBasis,
@@ -130,7 +208,7 @@ class ShiftDecisionCoordinator(
             pickupDistanceKm = preferExplicit(operations.pickupDistanceManualKm, pickupFromNotification),
             tripDistanceKm = preferExplicit(operations.tripDistanceManualKm, tripFromNotification),
             emptyReturnDistanceKm = operations.emptyReturnDistanceKm,
-            totalDurationMinutes = duration,
+            totalDurationMinutes = totalDuration,
             fuelConsumptionLitersPer100Km = operations.fuelConsumptionLitersPer100Km,
             fuelPriceEgpPerLiter = operations.fuelPriceEgpPerLiter,
             maintenanceCostEgpPerKm = operations.maintenanceCostEgpPerKm,
