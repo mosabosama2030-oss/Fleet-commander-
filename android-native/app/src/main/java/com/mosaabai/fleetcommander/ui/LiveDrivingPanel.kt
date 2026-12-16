@@ -57,10 +57,13 @@ import com.mosaabai.fleetcommander.driving.LocationTrackingPermissionPolicy
 import com.mosaabai.fleetcommander.operations.DriverOperationsState
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.operations.RideLogStatus
+import com.mosaabai.fleetcommander.operations.ZoneOperatingSample
+import com.mosaabai.fleetcommander.operations.ZoneOperatingSampleRules
 import com.mosaabai.fleetcommander.shift.DriverInteractionMode
 import com.mosaabai.fleetcommander.shift.InMotionDecision
 import com.mosaabai.fleetcommander.shift.InMotionVehicleCosts
 import com.mosaabai.fleetcommander.shift.InMotionShiftBudget
+import com.mosaabai.fleetcommander.shift.ZonePerformanceEvidenceSource
 import com.mosaabai.fleetcommander.shift.ZonePerformanceIntelligenceEngine
 import com.mosaabai.fleetcommander.shift.OfferFlowIntelligenceEngine
 import com.mosaabai.fleetcommander.shift.ZoneOfferFlowBriefingEngine
@@ -75,6 +78,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.util.UUID
 
 private val DrivingPanelBackground = Color(0xFF10212D)
 private val DrivingPanelText = Color(0xFFEAF4F7)
@@ -116,6 +120,13 @@ fun LiveDrivingPanel(
     var destinationRoutesText by remember { mutableStateOf("") }
     var confirmedDestinationRoutes by remember { mutableStateOf<List<ZoneRepositionRouteInput>>(emptyList()) }
     var destinationRouteStatus by remember { mutableStateOf("أدخل وجهات ومسارات ثم اعتمد تحديثها.") }
+    var operatingSampleZoneIdText by remember { mutableStateOf("") }
+    var operatingSampleNetText by remember { mutableStateOf("") }
+    var operatingSampleMinutesText by remember { mutableStateOf("") }
+    var operatingSampleKilometersText by remember { mutableStateOf("") }
+    var operatingSampleAgeMinutesText by remember { mutableStateOf("") }
+    var operatingSampleSaving by remember { mutableStateOf(false) }
+    var operatingSampleStatus by remember { mutableStateOf("سجّل نافذة مكتملة فقط؛ لا تُدخل تقديرات أو نافذة ما زالت جارية.") }
     var nowEpochMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     val inMotionVoiceAnnouncementGate = remember { InMotionVoiceAnnouncementGate() }
 
@@ -273,10 +284,15 @@ fun LiveDrivingPanel(
         )
     } else null
 
-    val zoneReport = remember(operations.rideHistory, operations.decisionSnapshots) {
+    val zoneReport = remember(
+        operations.rideHistory,
+        operations.decisionSnapshots,
+        operations.zoneOperatingSamples,
+    ) {
         ZonePerformanceIntelligenceEngine.analyze(
             records = operations.rideHistory,
             decisionSnapshots = operations.decisionSnapshots,
+            operatingSamples = operations.zoneOperatingSamples,
         )
     }
     val currentZoneKey = currentZoneIdText.trim().takeIf { it.isNotEmpty() }
@@ -413,6 +429,64 @@ fun LiveDrivingPanel(
                     storeStatus = "تم تسجيل حالة التشغيل يدويًا: ${phaseLabel(phase)}."
                 }
                 .onFailure { storeStatus = "تعذر حفظ حالة التشغيل؛ راجع الذاكرة المحلية." }
+        }
+    }
+
+    fun saveZoneOperatingSample() {
+        if (operatingSampleSaving) return
+        val zoneId = operatingSampleZoneIdText.trim()
+        val net = operatingSampleNetText.toLocalizedDoubleOrNull()
+        val minutes = operatingSampleMinutesText.toLocalizedDoubleOrNull()
+        val kilometers = operatingSampleKilometersText.toLocalizedDoubleOrNull()
+        val ageMinutes = operatingSampleAgeMinutesText.toLocalizedDoubleOrNull()
+        if (activeShiftSession == null || activeShiftSession.pauseStartedAtEpochMillis != null) {
+            operatingSampleStatus = "يلزم شيفت نشط وغير متوقف لتسجيل نافذة التشغيل."
+            return
+        }
+        if (zoneId.isBlank() || net == null || minutes == null || kilometers == null ||
+            ageMinutes == null || !ageMinutes.isFinite() || ageMinutes !in 0.0..360.0 ||
+            ageMinutes % 1.0 != 0.0
+        ) {
+            operatingSampleStatus = "أدخل رمز منطقة ثابتًا، وصافيًا فعليًا، ووقتًا ومسافة صالحين، وعمر النافذة بالدقائق الصحيحة بين 0 و360."
+            return
+        }
+        val recordedAt = System.currentTimeMillis()
+        val observedAt = recordedAt - ageMinutes.toLong() * 60_000L
+        val sample = ZoneOperatingSample(
+            id = UUID.randomUUID().toString(),
+            zoneId = zoneId,
+            observedAtEpochMillis = observedAt,
+            recordedAtEpochMillis = recordedAt,
+            actualNetEgp = net,
+            operatingMinutes = minutes,
+            operatingKilometers = kilometers,
+        )
+        val validation = runCatching {
+            ZoneOperatingSampleRules.validate(sample, recordedAt)
+        }.exceptionOrNull()
+        if (validation != null) {
+            operatingSampleStatus = validation.message ?: "بيانات نافذة التشغيل غير صالحة."
+            return
+        }
+        operatingSampleSaving = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) {
+                    driverOperationsStore.appendZoneOperatingSample(sample)
+                }
+                operations = withContext(Dispatchers.IO) { driverOperationsStore.load() }
+                nowEpochMillis = System.currentTimeMillis()
+                operatingSampleNetText = ""
+                operatingSampleMinutesText = ""
+                operatingSampleKilometersText = ""
+                operatingSampleAgeMinutesText = ""
+                operatingSampleStatus = "تم حفظ نافذة التشغيل كاملة محليًا. وقت انتهائها منفصل عن وقت إدخالها."
+                storeStatus = "تم حفظ دليل نافذة تشغيل مشفر على الجهاز."
+            } catch (error: Exception) {
+                operatingSampleStatus = error.message ?: "تعذر حفظ نافذة التشغيل؛ لم نغيّر السجل."
+            } finally {
+                operatingSampleSaving = false
+            }
         }
     }
 
@@ -640,6 +714,32 @@ fun LiveDrivingPanel(
                         "خلية GPS الحالية: ${telemetry.zoneCellId ?: "غير متاحة"} · الدقة R${telemetry.zoneResolution}",
                         color = DrivingPanelMuted, fontSize = 9.sp
                     )
+                    Text("تسجيل نافذة تشغيل مكتملة", color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    Text(
+                        "سجّل منطقة واحدة وفترة مكتملة، تشمل الانتظار والدوران والوصول والرحلات وكل التكاليف الفعلية. لا تستخدم التقديرات.",
+                        color = DrivingPanelMuted, fontSize = 9.sp
+                    )
+                    OutlinedTextField(
+                        value = operatingSampleZoneIdText,
+                        onValueChange = { operatingSampleZoneIdText = it.take(ZoneOperatingSampleRules.MAX_ZONE_ID_LENGTH) },
+                        label = { Text("رمز المنطقة الثابت (مثل nasr-city)", fontSize = 10.sp) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    NumberField("الصافي الفعلي للنافذة بالجنيه (السالب مسموح)", operatingSampleNetText, allowNegative = true) { operatingSampleNetText = it }
+                    NumberField("المدة الكاملة بالدقائق", operatingSampleMinutesText) { operatingSampleMinutesText = it }
+                    NumberField("إجمالي كيلومترات التشغيل", operatingSampleKilometersText) { operatingSampleKilometersText = it }
+                    NumberField("منذ كم دقيقة انتهت النافذة؟ (0–360)", operatingSampleAgeMinutesText) { operatingSampleAgeMinutesText = it }
+                    Button(
+                        onClick = ::saveZoneOperatingSample,
+                        enabled = !operatingSampleSaving && activeShiftSession != null && activeShiftSession.pauseStartedAtEpochMillis == null,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B746E)),
+                    ) { Text(if (operatingSampleSaving) "جارٍ الحفظ…" else "حفظ نافذة التشغيل المكتملة") }
+                    Text(
+                        "${operatingSampleStatus} · المحفوظ: ${operations.zoneOperatingSamples.size}/500",
+                        color = DrivingPanelMuted, fontSize = 9.sp
+                    )
                     OutlinedTextField(
                         value = currentZoneIdText,
                         onValueChange = { currentZoneIdText = it.take(64) },
@@ -656,12 +756,30 @@ fun LiveDrivingPanel(
                     )
                     NumberField("مسافة الانتقال للبديل (كم)", alternativeTravelKmText) { alternativeTravelKmText = it }
                     NumberField("زمن الانتقال (دقيقة)", alternativeTravelMinutesText) { alternativeTravelMinutesText = it }
+                    Text(
+                        "مصادر الدليل منفصلة: 5 نوافذ تشغيل مؤهلة تفضّل على الرحلات؛ وإلا يُستخدم سجل الرحلات المكتملة إذا استوفى الحد الأدنى.",
+                        color = DrivingPanelMuted, fontSize = 9.sp
+                    )
                     zoneReport.zones.take(4).forEach { zone ->
+                        val rideRate = zone.medianNetPerHourEgp?.let {
+                            String.format(Locale.US, "%.0f ج/س", it)
+                        } ?: "غير متاح"
+                        val windowRate = zone.medianOperatingWindowNetPerHourEgp?.let {
+                            String.format(Locale.US, "%.0f ج/س", it)
+                        } ?: "غير متاح"
                         Text(
-                            "${zone.zoneId} · ${zone.completedSampleCount} عينة · ${String.format(Locale.US, "%.0f", zone.medianNetPerHourEgp)} ج.م/س · ${String.format(Locale.US, "%.1f", zone.medianNetPerKmEgp)} ج.م/كم · انتظار ${String.format(Locale.US, "%.0f", zone.medianWaitBeforeRideMinutes)} د",
+                            "${zone.zoneId} · رحلات: ${zone.completedSampleCount} ($rideRate) · نوافذ: ${zone.operatingWindowSampleCount} ($windowRate)",
                             color = DrivingPanelMuted, fontSize = 9.sp
                         )
                     }
+                    Text(
+                        "أساس تقدير المنطقة الحالية: " + when (currentZoneEstimate?.evidenceSource) {
+                            ZonePerformanceEvidenceSource.OPERATING_WINDOWS -> "نوافذ تشغيل كاملة"
+                            ZonePerformanceEvidenceSource.COMPLETED_RIDES -> "رحلات مكتملة"
+                            null -> "لا توجد عينة حديثة كافية"
+                        },
+                        color = DrivingPanelAccent, fontSize = 9.sp
+                    )
                     Text(
                         "ترتيب عدة وجهات — سطر لكل منطقة: zoneId|المسافة_كم|الوقت_دقيقة",
                         color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 11.sp

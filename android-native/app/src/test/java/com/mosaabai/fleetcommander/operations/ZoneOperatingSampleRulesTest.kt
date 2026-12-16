@@ -52,4 +52,26 @@ class ZoneOperatingSampleRulesTest {
         ZoneOperatingSampleRules.validate(value, nowEpochMillis = 100_000L)
         assertTrue(100_000L - value.observedAtEpochMillis > 15_000L)
     }
+
+    @Test fun identifiesOverlappingIntervalsButAllowsAdjacentWindows() {
+        val first = sample(observed = 3_600_000L, recorded = 3_601_000L)
+        val overlapping = sample(observed = 5_400_000L, recorded = 5_401_000L)
+        val adjacent = sample(observed = 7_200_000L, recorded = 7_201_000L)
+
+        assertTrue(ZoneOperatingSampleRules.overlaps(first, overlapping))
+        assertTrue(!ZoneOperatingSampleRules.overlaps(first, adjacent))
+    }
+
+    @Test fun appendRejectsOverlappingOperatingWindow() {
+        val first = sample(observed = 3_600_000L, recorded = 3_601_000L)
+        val overlapping = sample(observed = 5_400_000L, recorded = 5_401_000L)
+        val state = DriverOperationsRules.appendZoneOperatingSample(DriverOperationsState(), first)
+
+        val error = runCatching {
+            DriverOperationsRules.appendZoneOperatingSample(state, overlapping)
+        }.exceptionOrNull()
+
+        assertTrue(error is IllegalArgumentException)
+        assertEquals(1, state.zoneOperatingSamples.size)
+    }
 }

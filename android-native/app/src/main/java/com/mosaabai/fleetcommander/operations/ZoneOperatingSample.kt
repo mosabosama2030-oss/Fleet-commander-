@@ -58,5 +58,21 @@ object ZoneOperatingSampleRules {
         ) { "Zone operating distance must be between 0.1 km and 10,000 km" }
     }
 
+    /**
+     * Detects intersecting measured time intervals. End time is observedAtEpochMillis;
+     * start time is derived from the window's full operating duration. Adjacent windows
+     * that meet at one endpoint are allowed.
+     */
+    fun overlaps(first: ZoneOperatingSample, second: ZoneOperatingSample): Boolean {
+        validate(first, first.recordedAtEpochMillis)
+        validate(second, second.recordedAtEpochMillis)
+        val firstDuration = kotlin.math.ceil(first.operatingMinutes * 60_000.0).toLong()
+        val secondDuration = kotlin.math.ceil(second.operatingMinutes * 60_000.0).toLong()
+        val firstStart = first.observedAtEpochMillis - firstDuration
+        val secondStart = second.observedAtEpochMillis - secondDuration
+        return firstStart < second.observedAtEpochMillis &&
+            secondStart < first.observedAtEpochMillis
+    }
+
     fun key(zoneId: String): String = zoneId.trim().lowercase(java.util.Locale.ROOT)
 }

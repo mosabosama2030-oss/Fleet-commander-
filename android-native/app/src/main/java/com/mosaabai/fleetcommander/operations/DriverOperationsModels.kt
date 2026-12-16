@@ -217,6 +217,9 @@ object DriverOperationsRules {
         require(state.zoneOperatingSamples.none { it.id == sample.id }) {
             "Duplicate zone operating sample ID"
         }
+        require(state.zoneOperatingSamples.none { ZoneOperatingSampleRules.overlaps(it, sample) }) {
+            "Operating window overlaps an existing sample; do not double count time or distance"
+        }
         require(state.zoneOperatingSamples.size < MAX_ZONE_OPERATING_SAMPLES) {
             "Zone operating sample history is full; explicitly archive records before adding more"
         }
