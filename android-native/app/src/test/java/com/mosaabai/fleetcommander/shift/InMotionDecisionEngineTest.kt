@@ -57,6 +57,19 @@ class InMotionDecisionEngineTest {
         ageMinutes: Long = 2,
     ) = InMotionZoneEstimate(id, rate, netPerKm, samples, now - ageMinutes * 60_000L)
 
+    private fun candidateSources() = mapOf(
+        "fareEgp" to ShiftInputSource.NOTIFICATION,
+        "fareBasis" to ShiftInputSource.MANUAL_ENTRY,
+        "pickupDistanceKm" to ShiftInputSource.NOTIFICATION,
+        "tripDistanceKm" to ShiftInputSource.NOTIFICATION,
+        "estimatedMinutes" to ShiftInputSource.NOTIFICATION,
+        "emptyReturnDistanceKm" to ShiftInputSource.MANUAL_ENTRY,
+        "emptyReturnDurationMinutes" to ShiftInputSource.MANUAL_ENTRY,
+        "otherCostEgp" to ShiftInputSource.MANUAL_ENTRY,
+        "minimumNetPerHourEgp" to ShiftInputSource.VEHICLE_PROFILE,
+        "minimumNetPerKmEgp" to ShiftInputSource.VEHICLE_PROFILE,
+    )
+
     private fun offer(
         fare: Double = 200.0,
         pickupKm: Double = 2.0,
@@ -65,20 +78,26 @@ class InMotionDecisionEngineTest {
         minimumPerHour: Double = 150.0,
         minimumPerKm: Double = 15.0,
         emptyReturnKm: Double? = 0.0,
-    ) = RideOfferEconomicsInput(
-        fareEgp = fare,
-        fareBasis = RideOfferFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE,
-        pickupDistanceKm = pickupKm,
-        tripDistanceKm = tripKm,
-        emptyReturnDistanceKm = emptyReturnKm,
-        estimatedMinutes = minutes,
-        fuelConsumptionLitersPer100Km = 10.0,
-        fuelPriceEgpPerLiter = 20.0,
-        platformFeePercent = null,
-        maintenanceCostEgpPerKm = 1.0,
-        otherCostsEgp = 0.0,
-        minimumNetPerHourEgp = minimumPerHour,
-        minimumNetPerKmEgp = minimumPerKm
+        emptyReturnMinutes: Double? = 0.0,
+        inputSources: Map<String, ShiftInputSource> = candidateSources(),
+    ) = InMotionOfferCandidate(
+        economics = RideOfferEconomicsInput(
+            fareEgp = fare,
+            fareBasis = RideOfferFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE,
+            pickupDistanceKm = pickupKm,
+            tripDistanceKm = tripKm,
+            emptyReturnDistanceKm = emptyReturnKm,
+            estimatedMinutes = minutes,
+            fuelConsumptionLitersPer100Km = 10.0,
+            fuelPriceEgpPerLiter = 20.0,
+            platformFeePercent = null,
+            maintenanceCostEgpPerKm = 1.0,
+            otherCostsEgp = 0.0,
+            minimumNetPerHourEgp = minimumPerHour,
+            minimumNetPerKmEgp = minimumPerKm,
+        ),
+        emptyReturnDurationMinutes = emptyReturnMinutes,
+        inputSources = inputSources,
     )
 
     @Test
@@ -194,6 +213,64 @@ class InMotionDecisionEngineTest {
 
         assertEquals(InMotionAction.NEEDS_DATA, result.action)
         assertTrue(result.missingFields.contains("emptyReturnDistanceKm"))
+    }
+
+    @Test
+    fun missingEmptyReturnDurationBlocksOfferAssessment() {
+        val result = engine.evaluate(
+            context(),
+            offer(emptyReturnMinutes = null),
+        )
+
+        assertEquals(InMotionAction.NEEDS_DATA, result.action)
+        assertTrue(result.missingFields.contains("emptyReturnDurationMinutes"))
+        assertEquals(null, result.estimatedNetEgp)
+        assertEquals(null, result.estimatedNetPerHourEgp)
+    }
+
+    @Test
+    fun fullCycleTimeAndDistanceAreUsedByTheUnifiedEconomicsKernel() {
+        val result = engine.evaluate(
+            context(target = 800.0, actual = 500.0, remainingMinutes = 120.0),
+            offer(
+                fare = 200.0,
+                pickupKm = 2.0,
+                tripKm = 8.0,
+                minutes = 60.0,
+                emptyReturnKm = 5.0,
+                emptyReturnMinutes = 15.0,
+                minimumPerHour = 100.0,
+                minimumPerKm = 5.0,
+            ),
+        )
+
+        assertEquals(InMotionAction.WAIT_FOR_BETTER_OFFER, result.action)
+        assertEquals(155.0, result.estimatedNetEgp!!, 0.0001)
+        assertEquals(124.0, result.estimatedNetPerHourEgp!!, 0.0001)
+        assertEquals(155.0 / 15.0, result.estimatedNetPerKmEgp!!, 0.0001)
+    }
+
+    @Test
+    fun fullCycleTimeConsumesRemainingShiftMinutes() {
+        val result = engine.evaluate(
+            context(remainingMinutes = 70.0),
+            offer(emptyReturnMinutes = 15.0),
+        )
+
+        assertEquals(InMotionAction.SKIP_UNPROFITABLE_OFFER, result.action)
+        assertEquals(null, result.estimatedNetEgp)
+    }
+
+    @Test
+    fun offerWithoutFareProvenanceFailsClosed() {
+        val result = engine.evaluate(
+            context(),
+            offer(inputSources = candidateSources() - "fareEgp"),
+        )
+
+        assertEquals(InMotionAction.NEEDS_DATA, result.action)
+        assertTrue(result.missingFields.contains("fareEgp"))
+        assertEquals(null, result.estimatedNetEgp)
     }
 
     @Test
