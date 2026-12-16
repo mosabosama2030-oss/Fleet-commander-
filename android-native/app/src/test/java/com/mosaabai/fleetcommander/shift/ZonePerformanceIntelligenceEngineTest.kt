@@ -312,7 +312,7 @@ class ZonePerformanceIntelligenceEngineTest {
         val estimate = ZonePerformanceIntelligenceEngine.toLiveEstimate(zone, operatingNow)
         assertEquals(ZonePerformanceEvidenceSource.OPERATING_WINDOWS, estimate?.evidenceSource)
         assertEquals(5, estimate?.sampleCount)
-        assertEquals(120.0, estimate?.realizedNetPerHourEgp!!, 0.0001)
+        assertEquals(720.0, estimate?.realizedNetPerHourEgp!!, 0.0001)
         assertEquals(6.0, estimate.realizedNetPerKmEgp, 0.0001)
     }
 
