@@ -235,7 +235,7 @@ class RideDecisionSnapshotTest {
     }
 
     @Test
-    fun snapshotAppendKeepsOnlyTheConfiguredHistoryWindow() {
+    fun snapshotAppendRejectsCapacityOverflowWithoutEvictingOlderDecisions() {
         val state = (0 until DriverOperationsRules.MAX_DECISION_SNAPSHOTS).fold(
             DriverOperationsState(),
         ) { currentState, index ->
@@ -244,12 +244,16 @@ class RideDecisionSnapshotTest {
                 snapshot(offerId = "offer-$index").copy(capturedAtEpochMillis = index.toLong()),
             )
         }
-        val trimmed = DriverOperationsRules.appendSnapshot(
-            state,
-            snapshot(offerId = "offer-new").copy(capturedAtEpochMillis = 10_000L),
-        )
-        assertEquals(DriverOperationsRules.MAX_DECISION_SNAPSHOTS, trimmed.decisionSnapshots.size)
-        assertFalse(trimmed.decisionSnapshots.any { it.offerId == "offer-0" })
+        val rejected = runCatching {
+            DriverOperationsRules.appendSnapshot(
+                state,
+                snapshot(offerId = "offer-new").copy(capturedAtEpochMillis = 10_000L),
+            )
+        }.exceptionOrNull()
+        assertTrue(rejected is IllegalStateException)
+        assertEquals(DriverOperationsRules.MAX_DECISION_SNAPSHOTS, state.decisionSnapshots.size)
+        assertTrue(state.decisionSnapshots.any { it.offerId == "offer-0" })
+        assertFalse(state.decisionSnapshots.any { it.offerId == "offer-new" })
     }
 
 }
