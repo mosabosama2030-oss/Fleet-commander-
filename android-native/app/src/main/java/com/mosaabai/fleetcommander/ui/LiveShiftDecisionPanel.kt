@@ -29,6 +29,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mosaabai.fleetcommander.core.LocalizedDecimalInput
 import com.mosaabai.fleetcommander.driving.DrivingDecisionVoiceGate
 import com.mosaabai.fleetcommander.driving.DrivingOfferVoiceInput
 import com.mosaabai.fleetcommander.driving.DrivingPhase
@@ -635,7 +636,7 @@ private fun DecisionNumberField(
 
 private fun manualNumber(text: String): SourcedValue<Double> {
     if (text.isBlank()) return SourcedValue(null, null)
-    val parsed = text.trim().replace(',', '.').toDoubleOrNull() ?: Double.NaN
+    val parsed = LocalizedDecimalInput.parse(text) ?: Double.NaN
     return SourcedValue(parsed, ShiftInputSource.MANUAL_ENTRY)
 }
 
