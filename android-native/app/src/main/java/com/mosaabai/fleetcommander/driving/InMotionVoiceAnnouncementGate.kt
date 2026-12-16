@@ -82,7 +82,9 @@ class InMotionVoiceAnnouncementGate(
         val telemetryAgeMillis = input.nowEpochMillis - fixAt
         val staleWarning = decision.action == InMotionAction.STALE_TELEMETRY
         if (staleWarning) {
-            if (telemetryAgeMillis !in (maximumTelemetryAgeMillis + 1)..maximumStaleWarningAgeMillis) {
+            if (telemetryAgeMillis <= maximumTelemetryAgeMillis ||
+                telemetryAgeMillis > maximumStaleWarningAgeMillis
+            ) {
                 clearPending()
                 return null
             }
@@ -97,14 +99,21 @@ class InMotionVoiceAnnouncementGate(
             return null
         }
 
+        val lastSpeechAt = lastSpokenAtEpochMillis
+        if (lastSpeechAt > 0L && input.nowEpochMillis < lastSpeechAt) {
+            clearPending()
+            return null
+        }
+
         val key = "${decision.phase.name}:${decision.action.name}"
         if (key == lastSpokenKey) {
             clearPending()
             return null
         }
-
-        val lastSpeechAt = lastSpokenAtEpochMillis
-        if (lastSpeechAt > 0L && input.nowEpochMillis < lastSpeechAt) {
+        if (pendingKey != null &&
+            (input.nowEpochMillis < pendingSinceEpochMillis ||
+                input.nowEpochMillis < pendingLastObservedAtEpochMillis)
+        ) {
             clearPending()
             return null
         }
