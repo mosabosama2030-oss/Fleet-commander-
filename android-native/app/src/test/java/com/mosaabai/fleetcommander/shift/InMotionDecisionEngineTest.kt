@@ -374,6 +374,29 @@ class InMotionDecisionEngineTest {
     }
 
     @Test
+    fun zeroDistanceOrTimeCannotAuthorizeAReposition() {
+        val zeroDistance = engine.evaluate(
+            context(
+                current = zone("current", 100.0),
+                alternative = zone("better", 250.0),
+                travelKm = 0.0,
+                travelMinutes = 10.0,
+            ),
+        )
+        val zeroTime = engine.evaluate(
+            context(
+                current = zone("current", 100.0),
+                alternative = zone("better", 250.0),
+                travelKm = 3.0,
+                travelMinutes = 0.0,
+            ),
+        )
+
+        assertEquals(InMotionAction.WAIT_IN_CURRENT_ZONE, zeroDistance.action)
+        assertEquals(InMotionAction.WAIT_IN_CURRENT_ZONE, zeroTime.action)
+    }
+
+    @Test
     fun negativeCurrentZoneYieldIsComparedAsAnActualLossAgainstAlternative() {
         val result = engine.evaluate(
             context(
