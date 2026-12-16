@@ -38,6 +38,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mosaabai.fleetcommander.core.LocalizedDecimalInput
 import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.core.ShiftSessionPolicy
 import com.mosaabai.fleetcommander.driving.DrivingPhase
@@ -238,15 +239,15 @@ fun LiveDrivingPanel(
         }
     }
 
-    val manualActualNetEgp = actualNetText.toDoubleOrNull()?.takeIf { it.isFinite() }
+    val manualActualNetEgp = actualNetText.toLocalizedDoubleOrNull()?.takeIf { it.isFinite() }
     // Complete ride records become authoritative as soon as their net values are complete.
     val actualNetEgp = recordedActualNetEgp ?: manualActualNetEgp
 
-    val targetNet = targetNetText.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
-    val plannedMinutes = plannedMinutesText.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
-    val maximumShiftKm = shiftKilometersText.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
-    val distanceBeforeTrackingKm = beforeTrackingKmText.toDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
-    val timeValue = timeValueText.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+    val targetNet = targetNetText.toLocalizedDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+    val plannedMinutes = plannedMinutesText.toLocalizedDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+    val maximumShiftKm = shiftKilometersText.toLocalizedDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
+    val distanceBeforeTrackingKm = beforeTrackingKmText.toLocalizedDoubleOrNull()?.takeIf { it.isFinite() && it >= 0.0 }
+    val timeValue = timeValueText.toLocalizedDoubleOrNull()?.takeIf { it.isFinite() && it > 0.0 }
     val elapsedMinutes = activeShiftSession?.let {
         ShiftSessionPolicy.activeElapsedMillis(it, nowEpochMillis) / 60_000.0
     }
@@ -350,10 +351,10 @@ fun LiveDrivingPanel(
     } else alternativeZoneEstimate
     val decisionAlternativeTravelKm = if (confirmedDestinationRoutes.isNotEmpty()) {
         rankedDecisionRoute?.travelDistanceKm
-    } else alternativeTravelKmText.toDoubleOrNull()
+    } else alternativeTravelKmText.toLocalizedDoubleOrNull()
     val decisionAlternativeTravelMinutes = if (confirmedDestinationRoutes.isNotEmpty()) {
         rankedDecisionRoute?.travelDurationMinutes
-    } else alternativeTravelMinutesText.toDoubleOrNull()
+    } else alternativeTravelMinutesText.toLocalizedDoubleOrNull()
 
     val decision: InMotionDecision? = remember(
         inputsReady, telemetry, targetNet, actualNetEgp, remainingMinutes,
@@ -374,8 +375,8 @@ fun LiveDrivingPanel(
                 alternativeZone = decisionAlternativeZone,
                 alternativeTravelKm = decisionAlternativeTravelKm,
                 alternativeTravelMinutes = decisionAlternativeTravelMinutes,
-                pickupRemainingKm = pickupKmText.toDoubleOrNull(),
-                pickupRemainingMinutes = pickupMinutesText.toDoubleOrNull()
+                pickupRemainingKm = pickupKmText.toLocalizedDoubleOrNull(),
+                pickupRemainingMinutes = pickupMinutesText.toLocalizedDoubleOrNull()
             ),
             nowEpochMillis = nowEpochMillis
         )
@@ -416,20 +417,20 @@ fun LiveDrivingPanel(
     }
 
     fun saveShiftBudget() {
-        val target = targetNetText.toDoubleOrNull()
-        val planned = plannedMinutesText.toDoubleOrNull()
-        val maximumKm = shiftKilometersText.toDoubleOrNull()
-        val beforeKm = beforeTrackingKmText.toDoubleOrNull()
-        val timeValue = timeValueText.toDoubleOrNull()
+        val target = targetNetText.toLocalizedDoubleOrNull()
+        val planned = plannedMinutesText.toLocalizedDoubleOrNull()
+        val maximumKm = shiftKilometersText.toLocalizedDoubleOrNull()
+        val beforeKm = beforeTrackingKmText.toLocalizedDoubleOrNull()
+        val timeValue = timeValueText.toLocalizedDoubleOrNull()
         val budget = DrivingShiftBudget(
             targetNetEgp = target,
-            actualNetOverrideEgp = actualNetText.toDoubleOrNull(),
+            actualNetOverrideEgp = actualNetText.toLocalizedDoubleOrNull(),
             plannedMinutes = planned,
             maximumShiftKilometers = maximumKm,
             distanceBeforeTrackingKm = beforeKm,
             timeValueEgpPerHour = timeValue,
-            pickupRemainingKm = pickupKmText.toDoubleOrNull(),
-            pickupRemainingMinutes = pickupMinutesText.toDoubleOrNull()
+            pickupRemainingKm = pickupKmText.toLocalizedDoubleOrNull(),
+            pickupRemainingMinutes = pickupMinutesText.toLocalizedDoubleOrNull()
         )
         if (target == null || planned == null || maximumKm == null || beforeKm == null ||
             !budget.isValid()
@@ -876,3 +877,6 @@ private fun phaseLabel(phase: DrivingPhase): String = when (phase) {
     DrivingPhase.APPROACHING_PICKUP_UNPAID -> "في الطريق إلى الراكب"
     DrivingPhase.PASSENGER_ONBOARD -> "يوجد راكب والرحلة جارية"
 }
+
+
+private fun String.toLocalizedDoubleOrNull(): Double? = LocalizedDecimalInput.parse(this)
