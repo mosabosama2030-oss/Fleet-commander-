@@ -34,6 +34,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mosaabai.fleetcommander.ai.ExternalProviderAccessPolicy
 import com.mosaabai.fleetcommander.ai.LlmProvider
 import com.mosaabai.fleetcommander.ai.ModelKind
 import com.mosaabai.fleetcommander.ai.ModelRecommendation
@@ -69,7 +70,7 @@ fun ProviderSettingsPanel(
     var catalog by remember { mutableStateOf<ProviderCatalog?>(null) }
     var savedKey by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
-    var status by remember { mutableStateOf("أدخل مفتاح المزود ثم اختبره لجلب النماذج المتاحة لحسابك.") }
+    var status by remember { mutableStateOf(if (ExternalProviderAccessPolicy.isApproved) "أدخل مفتاح المزود ثم اختبره لجلب النماذج المتاحة لحسابك." else "الاتصال الخارجي مغلق حاليًا. يمكنك حفظ المفتاح مشفرًا على الهاتف دون اختباره أو إرساله.") }
     var activeModelId by remember { mutableStateOf<String?>(null) }
     var activeProvider by remember { mutableStateOf<LlmProvider?>(null) }
 
@@ -93,10 +94,15 @@ fun ProviderSettingsPanel(
             activeProvider = snapshot.activeProvider
             onActiveConfigurationChanged(snapshot.toActiveConfiguration())
             onConfigurationReady()
-            status = if (snapshot.activeModelId != null) {
-                "النموذج المحفوظ: ${snapshot.activeModelName ?: snapshot.activeModelId}. أعد الاختبار لتحديث الكتالوج."
-            } else {
-                "يمكن حفظ مفتاح Groq وGemini كلٌ على حدة. المفاتيح لا تدخل في النسخ الاحتياطية."
+            status = when {
+                !ExternalProviderAccessPolicy.isApproved && snapshot.activeModelId != null ->
+                    "يوجد نموذج محفوظ، لكن تشغيل مزودي LLM الخارجيين متوقف حاليًا؛ سيستخدم القائد المساعد المحلي."
+                !ExternalProviderAccessPolicy.isApproved ->
+                    "يمكن حفظ مفتاح Groq وGemini مشفرًا محليًا. لا يجري اختبار المفتاح أو جلب الكتالوج قبل اعتماد الاتصال الخارجي."
+                snapshot.activeModelId != null ->
+                    "النموذج المحفوظ: ${snapshot.activeModelName ?: snapshot.activeModelId}. أعد الاختبار لتحديث الكتالوج."
+                else ->
+                    "يمكن حفظ مفتاح Groq وGemini كلٌ على حدة. المفاتيح لا تدخل في النسخ الاحتياطية."
             }
         } catch (_: Exception) {
             savedKey = false
@@ -144,7 +150,7 @@ fun ProviderSettingsPanel(
                                 apiKeyInput = ""
                                 catalog = null
                                 scope.launch { savedKey = withContext(Dispatchers.IO) { !vault.load().groqApiKey.isNullOrBlank() } }
-                                status = "أدخل مفتاح Groq أو اختبر المفتاح المحفوظ."
+                                status = if (ExternalProviderAccessPolicy.isApproved) "أدخل مفتاح Groq أو اختبر المفتاح المحفوظ." else "أدخل مفتاح Groq لحفظه محليًا فقط؛ الاتصال الخارجي متوقف."
                             },
                             modifier = Modifier.weight(1f),
                         ) { Text("Groq") }
@@ -155,7 +161,7 @@ fun ProviderSettingsPanel(
                                 apiKeyInput = ""
                                 catalog = null
                                 scope.launch { savedKey = withContext(Dispatchers.IO) { !vault.load().geminiApiKey.isNullOrBlank() } }
-                                status = "أدخل مفتاح Gemini أو اختبر المفتاح المحفوظ."
+                                status = if (ExternalProviderAccessPolicy.isApproved) "أدخل مفتاح Gemini أو اختبر المفتاح المحفوظ." else "أدخل مفتاح Gemini لحفظه محليًا فقط؛ الاتصال الخارجي متوقف."
                             },
                             modifier = Modifier.weight(1f),
                         ) { Text("Gemini") }
@@ -176,63 +182,103 @@ fun ProviderSettingsPanel(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         enabled = !busy,
                     )
-                    Button(
-                        onClick = {
-                            scope.launch {
-                                busy = true
-                                try {
-                                    val typed = apiKeyInput.trim()
-                                    val key = if (typed.isNotEmpty()) typed else {
-                                        withContext(Dispatchers.IO) { vault.load().keyFor(provider) }.orEmpty()
-                                    }
-                                    if (key.isBlank()) {
-                                        status = "أدخل مفتاحًا أو اختر مزودًا لديه مفتاح محفوظ."
-                                    } else {
-                                        status = "جارٍ اختبار المفتاح وجلب كتالوج النماذج من المزود…"
-                                        val found = withContext(Dispatchers.IO) {
-                                            ProviderApiClient.listModels(provider, key)
-                                        }
-                                        val previousKey = withContext(Dispatchers.IO) { vault.load().keyFor(provider) }
-                                        if (typed.isNotEmpty()) {
-                                            withContext(Dispatchers.IO) { vault.saveApiKey(provider, key) }
-                                            savedKey = true
-                                            apiKeyInput = ""
-                                            if (previousKey != null && previousKey != key) {
-                                                val updatedVault = withContext(Dispatchers.IO) { vault.load() }
-                                                activeModelId = updatedVault.activeModelId
-                                                activeProvider = updatedVault.activeProvider
-                                                onActiveConfigurationChanged(updatedVault.toActiveConfiguration())
-                                            }
+                    if (!ExternalProviderAccessPolicy.isApproved) {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    busy = true
+                                    try {
+                                        val key = apiKeyInput.trim()
+                                        if (key.isBlank()) {
+                                            status = "أدخل مفتاح المزود قبل الحفظ."
                                         } else {
-                                            savedKey = true
+                                            withContext(Dispatchers.IO) { vault.saveApiKey(provider, key) }
+                                            val updatedVault = withContext(Dispatchers.IO) { vault.load() }
+                                            savedKey = !updatedVault.keyFor(provider).isNullOrBlank()
+                                            apiKeyInput = ""
+                                            catalog = null
+                                            activeModelId = updatedVault.activeModelId
+                                            activeProvider = updatedVault.activeProvider
+                                            onActiveConfigurationChanged(updatedVault.toActiveConfiguration())
+                                            status = "تم حفظ المفتاح مشفرًا على هذا الهاتف فقط. لم يُختبر ولم يُرسل إلى أي مزود؛ الاتصال الخارجي ما زال محجوبًا."
                                         }
-                                        catalog = found
-                                        val chatCount = ModelRecommendation.rank(found.models).size
-                                        status = when {
-                                            found.models.isEmpty() -> "نجح التحقق، لكن المزود لم يُرجع نماذج في الكتالوج لهذا المفتاح."
-                                            else -> "نجح التحقق. عُثر على ${found.totalListed} نموذجًا؛ منها ${chatCount} مرشحًا للمحادثة، والباقي وظائف متخصصة أو غير نشط."
-                                        }
+                                    } catch (error: Exception) {
+                                        status = error.message ?: "تعذر حفظ المفتاح في الخزنة المشفرة."
+                                    } finally {
+                                        busy = false
                                     }
-                                } catch (error: ProviderApiException) {
-                                    status = error.message ?: "فشل اختبار المفتاح."
-                                } catch (error: Exception) {
-                                    status = error.message ?: "تعذر اختبار المفتاح."
-                                } finally {
-                                    busy = false
                                 }
-                            }
-                        },
-                        enabled = !busy && apiKeyInput.isNotBlank() || (!busy && savedKey),
-                        modifier = Modifier.fillMaxWidth(),
-                    ) {
-                        Text(if (busy) "جارٍ الاتصال…" else "اختبر المفتاح واجلب الموديلات")
+                            },
+                            enabled = !busy && apiKeyInput.isNotBlank(),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (busy) "جارٍ الحفظ…" else "احفظ المفتاح محليًا فقط")
+                        }
+                        Text(
+                            "سيُحفظ المفتاح داخل خزنة Android Keystore المشفرة. لن نختبره أو نجلب الموديلات أو نرسل محادثة إلى Groq/Gemini حتى يتم توثيق المعالجة داخل مصر وضمان التكلفة الصفرية وموافقة Human Director.",
+                            color = Color(0xFFFFD38A),
+                            fontSize = 10.sp,
+                            lineHeight = 15.sp,
+                        )
+                    } else {
+                        Button(
+                            onClick = {
+                                scope.launch {
+                                    busy = true
+                                    try {
+                                        val typed = apiKeyInput.trim()
+                                        val key = if (typed.isNotEmpty()) typed else {
+                                            withContext(Dispatchers.IO) { vault.load().keyFor(provider) }.orEmpty()
+                                        }
+                                        if (key.isBlank()) {
+                                            status = "أدخل مفتاحًا أو اختر مزودًا لديه مفتاح محفوظ."
+                                        } else {
+                                            status = "جارٍ اختبار المفتاح وجلب كتالوج النماذج من المزود…"
+                                            val found = withContext(Dispatchers.IO) {
+                                                ProviderApiClient.listModels(provider, key)
+                                            }
+                                            val previousKey = withContext(Dispatchers.IO) { vault.load().keyFor(provider) }
+                                            if (typed.isNotEmpty()) {
+                                                withContext(Dispatchers.IO) { vault.saveApiKey(provider, key) }
+                                                savedKey = true
+                                                apiKeyInput = ""
+                                                if (previousKey != null && previousKey != key) {
+                                                    val updatedVault = withContext(Dispatchers.IO) { vault.load() }
+                                                    activeModelId = updatedVault.activeModelId
+                                                    activeProvider = updatedVault.activeProvider
+                                                    onActiveConfigurationChanged(updatedVault.toActiveConfiguration())
+                                                }
+                                            } else {
+                                                savedKey = true
+                                            }
+                                            catalog = found
+                                            val chatCount = ModelRecommendation.rank(found.models).size
+                                            status = when {
+                                                found.models.isEmpty() -> "نجح التحقق، لكن المزود لم يُرجع نماذج في الكتالوج لهذا المفتاح."
+                                                else -> "نجح التحقق. عُثر على ${found.totalListed} نموذجًا؛ منها ${chatCount} مرشحًا للمحادثة، والباقي وظائف متخصصة أو غير نشط."
+                                            }
+                                        }
+                                    } catch (error: ProviderApiException) {
+                                        status = error.message ?: "فشل اختبار المفتاح."
+                                    } catch (error: Exception) {
+                                        status = error.message ?: "تعذر اختبار المفتاح."
+                                    } finally {
+                                        busy = false
+                                    }
+                                }
+                            },
+                            enabled = !busy && apiKeyInput.isNotBlank() || (!busy && savedKey),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(if (busy) "جارٍ الاتصال…" else "اختبر المفتاح واجلب الموديلات")
+                        }
+                        Text(
+                            "تظهر هنا النماذج التي يعيدها المفتاح. يُميّز التطبيق نماذج المحادثة عن الصوت والتضمين والوظائف الأخرى؛ اختبار نموذج محادثة بعينه يرسل طلبًا قصيرًا وقد يستهلك من الحصة.",
+                            color = Color(0xFFFFD38A),
+                            fontSize = 10.sp,
+                            lineHeight = 15.sp,
+                        )
                     }
-                    Text(
-                        "تظهر هنا كل النماذج التي أعادها المفتاح. يُميّز التطبيق نماذج المحادثة عن الصوت والتضمين والوظائف الأخرى؛ لا يمكن تفعيل نموذج غير محادثة في نافذة الدردشة. اختبار نموذج محادثة بعينه يرسل طلبًا قصيرًا وقد يستهلك من الحصة.",
-                        color = Color(0xFFFFD38A),
-                        fontSize = 10.sp,
-                        lineHeight = 15.sp,
-                    )
                     catalog?.let { result ->
                         val chatModels = ModelRecommendation.rank(result.models)
                         val recommended = chatModels.firstOrNull()
@@ -298,7 +344,11 @@ fun ProviderSettingsPanel(
                         }
                     }
                     Text(
-                        "تنبيه خصوصية وتكلفة: اختبار المفتاح يرسل الطلب إلى Groq أو Google Gemini. عند تفعيل نموذج خارجي، تُرسل رسالتك الحالية وآخر 8 رسائل محادثة إليه؛ لا تُرسل بيانات GPS أو سجل الرحلات تلقائيًا عبر هذا المسار. لا نضمن مجانية كل نموذج أو معالجة البيانات داخل مصر؛ راجع شروط المزود وحدوده قبل التفعيل.",
+                        if (ExternalProviderAccessPolicy.isApproved) {
+                            "تنبيه خصوصية وتكلفة: اتصال المزود الخارجي معتمد وفق سياسة التشغيل الحالية. راجع سياسة المزود والتكلفة ونطاق البيانات قبل كل استخدام."
+                        } else {
+                            "الحالة الحالية: لا تُرسل المحادثات أو المفاتيح إلى Groq/Gemini. حفظ المفتاح محلي فقط؛ اكتشاف النماذج والاختبار والدردشة الخارجية محجوبة."
+                        },
                         color = Color(0xFF9CB0BC),
                         fontSize = 9.sp,
                         lineHeight = 14.sp,
