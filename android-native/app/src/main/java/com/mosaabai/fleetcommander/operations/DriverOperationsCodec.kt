@@ -82,7 +82,6 @@ fun encode(state: DriverOperationsState): ByteArray =
                     snapshot.zoneId?.let(data::writeUTF)
                     writeNullableDouble(data, snapshot.waitBeforeRideMinutes)
                 }
-            }
                 data.writeInt(state.zoneOperatingSamples.size)
                 state.zoneOperatingSamples.forEach { sample ->
                     data.writeUTF(sample.id)
@@ -93,6 +92,7 @@ fun encode(state: DriverOperationsState): ByteArray =
                     data.writeDouble(sample.operatingMinutes)
                     data.writeDouble(sample.operatingKilometers)
                 }
+            }
             bytes.toByteArray()
         }.also {
             if (it.size > MAX_PLAIN_BYTES) throw IOException("Driver operations data exceeds the size limit")
