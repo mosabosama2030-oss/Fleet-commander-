@@ -305,7 +305,7 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         ) return result(
             InMotionAction.SKIP_UNPROFITABLE_OFFER, c, interaction, ShiftGoalRisk.AT_RISK,
             "سيب العرض — يتجاوز ميزانية الوردية",
-            "الدورة الكاملة، بما فيها الوصول والرحلة والعودة الفارغة، تتجاوز الوقت أو الكيلومترات المتبقية في ورديتك.",
+            "الدورة الكاملة، بما فيها الوصول والرحلة والرجوع الفارغ، تتجاوز الوقت أو الكيلومترات المتبقية في ورديتك.",
             "تم احتساب كل مراحل المسافة والزمن ضمن سعة الوردية.",
             requiredNetPerHourEgp = requiredPace,
             requiredNetPerKmEgp = requiredNetPerKm
