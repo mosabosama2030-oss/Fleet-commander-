@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -90,6 +91,7 @@ fun LiveDrivingPanel(
     val telemetry by DrivingTelemetryEventBus.snapshots.collectAsState()
     var operations by remember { mutableStateOf(DriverOperationsState()) }
     var storeStatus by remember { mutableStateOf("جارٍ تحميل بيانات السيارة والوردية…") }
+    var notificationPermissionMissing by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf(true) }
     var targetNetText by remember { mutableStateOf("") }
     var actualNetText by remember { mutableStateOf("") }
@@ -113,26 +115,53 @@ fun LiveDrivingPanel(
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { grants ->
-        val granted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
-            grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
-            context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+        val fineLocationGranted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+            context.checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarseLocationGranted = grants[Manifest.permission.ACCESS_COARSE_LOCATION] == true ||
             context.checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (granted) {
-            runCatching {
-                val shiftId = activeShiftSession?.id
-                    ?: throw IllegalStateException("No active shift")
-                val intent = Intent(context, LocationForegroundService::class.java)
-                    .setAction(LocationForegroundService.ACTION_START)
-                    .putExtra(LocationForegroundService.EXTRA_SHIFT_ID, shiftId)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
-                else context.startService(intent)
-            }.onSuccess {
-                storeStatus = "بدأ طلب تتبع الموقع. اسمح بخدمات الموقع على الهاتف."
-            }.onFailure {
-                storeStatus = "تعذر بدء تتبع الموقع. افتح التطبيق وراجع صلاحيات الموقع وإعدادات النظام."
+        val notificationGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            grants[Manifest.permission.POST_NOTIFICATIONS] == true ||
+            context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+        when (
+            LocationTrackingPermissionPolicy.evaluate(
+                apiLevel = Build.VERSION.SDK_INT,
+                fineLocationGranted = fineLocationGranted,
+                coarseLocationGranted = coarseLocationGranted,
+                notificationsGranted = notificationGranted,
+            )
+        ) {
+            LocationTrackingPermissionBlockReason.ALLOWED -> {
+                notificationPermissionMissing = false
+                runCatching {
+                    val shiftId = activeShiftSession?.id
+                        ?: throw IllegalStateException("No active shift")
+                    val intent = Intent(context, LocationForegroundService::class.java)
+                        .setAction(LocationForegroundService.ACTION_START)
+                        .putExtra(LocationForegroundService.EXTRA_SHIFT_ID, shiftId)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
+                    else context.startService(intent)
+                }.onSuccess {
+                    storeStatus = "بدأ طلب تتبع الموقع. إشعار التتبع وزر الإيقاف متاحان."
+                }.onFailure {
+                    storeStatus = "تعذر بدء تتبع الموقع. افتح التطبيق وراجع صلاحيات الموقع وإعدادات النظام."
+                }
             }
-        } else {
-            storeStatus = "لم تُمنح صلاحية الموقع؛ لم يبدأ التتبع."
+
+            LocationTrackingPermissionBlockReason.LOCATION_PERMISSION_REQUIRED -> {
+                notificationPermissionMissing = false
+                storeStatus = "لم تُمنح صلاحية الموقع؛ لم يبدأ التتبع."
+            }
+
+            LocationTrackingPermissionBlockReason.NOTIFICATION_PERMISSION_REQUIRED -> {
+                notificationPermissionMissing = true
+                storeStatus = "إذن الإشعارات غير مفعّل. لم يبدأ GPS حتى يظهر إشعار التتبع وزر الإيقاف في درج الإشعارات."
+            }
+
+            LocationTrackingPermissionBlockReason.INVALID_API_LEVEL -> {
+                notificationPermissionMissing = false
+                storeStatus = "تعذر التحقق من إصدار Android؛ لم يبدأ التتبع."
+            }
         }
     }
 
@@ -711,6 +740,24 @@ fun LiveDrivingPanel(
                 }
             }
             Text(storeStatus, color = DrivingPanelMuted, fontSize = 9.sp)
+            if (notificationPermissionMissing) {
+                TextButton(
+                    onClick = {
+                        runCatching {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                    putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                }
+                            )
+                        }.onFailure {
+                            storeStatus = "تعذر فتح إعدادات الإشعارات؛ افتح إعدادات التطبيق يدويًا."
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("فتح إعدادات إشعارات التطبيق")
+                }
+            }
             Text(
                 "الخصوصية: تُحفظ المسافة والسرعة والتوقيت فقط بتشفير محلي؛ إحداثيات GPS الخام لا تُحفظ ولا تُرسل.",
                 color = DrivingPanelMuted, fontSize = 9.sp
