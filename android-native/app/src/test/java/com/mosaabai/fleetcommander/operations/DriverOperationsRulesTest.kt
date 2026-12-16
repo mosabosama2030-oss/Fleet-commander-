@@ -171,7 +171,7 @@ class DriverOperationsRulesTest {
         )
         val records = statuses.mapIndexed { index, status ->
             RideHistoryRecord(
-                id = "non-completed-$index",
+                id = UUID.randomUUID().toString(),
                 provider = RideLogProvider.DIDI,
                 status = status,
                 recordedAtEpochMillis = 400L + index,
