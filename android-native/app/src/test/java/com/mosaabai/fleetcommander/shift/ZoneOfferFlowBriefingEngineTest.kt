@@ -94,9 +94,14 @@ class ZoneOfferFlowBriefingEngineTest {
     fun mismatchedOrInternallyInconsistentMetricsFailClosed() {
         val wrongZone = ZoneOfferFlowBriefingEngine.build(zoneId, metrics(zone = "another-cell"))
         val wrongShare = ZoneOfferFlowBriefingEngine.build(zoneId, metrics(share = 0.5))
+        val wrongStatus = ZoneOfferFlowBriefingEngine.build(
+            zoneId,
+            metrics(accept = 3, wait = 1, skip = 0, share = 0.25, status = OfferFlowEvidenceStatus.LOW_QUALITY),
+        )
 
         assertEquals(ZoneOfferFlowBriefingStatus.INVALID_EVIDENCE, wrongZone.status)
         assertEquals(ZoneOfferFlowBriefingStatus.INVALID_EVIDENCE, wrongShare.status)
+        assertEquals(ZoneOfferFlowBriefingStatus.INVALID_EVIDENCE, wrongStatus.status)
         assertNull(wrongShare.observedDecisionCount)
     }
 }
