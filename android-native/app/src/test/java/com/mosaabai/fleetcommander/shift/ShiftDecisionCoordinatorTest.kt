@@ -31,6 +31,7 @@ class ShiftDecisionCoordinatorTest {
         pickup: SourcedValue<Double> = sourced(2.0),
         trip: SourcedValue<Double> = sourced(null),
         emptyReturn: SourcedValue<Double> = sourced(0.0),
+        returnDuration: SourcedValue<Double> = sourced(0.0),
         duration: SourcedValue<Double> = sourced(null)
     ) = ShiftOperationalFacts(
         fareManualOverrideEgp = fareOverride,
@@ -39,6 +40,7 @@ class ShiftDecisionCoordinatorTest {
         pickupDistanceManualKm = pickup,
         tripDistanceManualKm = trip,
         emptyReturnDistanceKm = emptyReturn,
+        emptyReturnDurationMinutes = returnDuration,
         durationManualMinutes = duration,
         fuelConsumptionLitersPer100Km = sourced(10.0, ShiftInputSource.VEHICLE_PROFILE),
         fuelPriceEgpPerLiter = sourced(20.0, ShiftInputSource.VEHICLE_PROFILE),
@@ -127,6 +129,50 @@ class ShiftDecisionCoordinatorTest {
     }
 
     @Test
+    fun missingEmptyReturnDurationBlocksLiveOfferDecision() {
+        val result = coordinator.evaluate(
+            notification(),
+            operations(returnDuration = sourced(null)),
+        )
+
+        assertEquals(ShiftRecommendation.NEEDS_DATA, result.recommendation)
+        assertTrue(result.missingFields.contains("emptyReturnDurationMinutes"))
+        assertNull(result.netEgp)
+    }
+
+    @Test
+    fun liveOfferMetricsUseRideAndEmptyReturnDurationAsOneOperatingCycle() {
+        val result = coordinator.evaluate(
+            notification(),
+            operations(returnDuration = sourced(15.0)),
+        )
+
+        assertEquals(ShiftRecommendation.WAIT, result.recommendation)
+        assertEquals(170.0, result.netEgp!!, 0.0001)
+        assertEquals(136.0, result.netPerHourEgp!!, 0.0001)
+        assertEquals(ShiftInputSource.NOTIFICATION, result.provenance["rideDurationMinutes"])
+        assertEquals(ShiftInputSource.MANUAL_ENTRY, result.provenance["emptyReturnDurationMinutes"])
+        assertEquals(ShiftInputSource.DERIVED, result.provenance["totalDurationMinutes"])
+    }
+
+    @Test
+    fun negativeOrNonFiniteEmptyReturnDurationIsInvalid() {
+        val negative = coordinator.evaluate(
+            notification(),
+            operations(returnDuration = sourced(-1.0)),
+        )
+        val nonFinite = coordinator.evaluate(
+            notification(),
+            operations(returnDuration = sourced(Double.POSITIVE_INFINITY)),
+        )
+
+        assertEquals(ShiftRecommendation.INVALID_INPUT, negative.recommendation)
+        assertEquals(listOf("emptyReturnDurationMinutes"), negative.invalidFields)
+        assertEquals(ShiftRecommendation.INVALID_INPUT, nonFinite.recommendation)
+        assertEquals(listOf("emptyReturnDurationMinutes"), nonFinite.invalidFields)
+    }
+
+    @Test
     fun cardAlwaysRequiresDriverConfirmationAndNeverPerformsAutomaticAction() {
         val result = coordinator.evaluate(notification(), operations())
 
@@ -143,6 +189,8 @@ class ShiftDecisionCoordinatorTest {
         )
 
         assertEquals(10.0, result.totalDistanceKm!!, 0.0001)
-        assertEquals(ShiftInputSource.MANUAL_ENTRY, result.provenance["totalDurationMinutes"])
+        assertEquals(ShiftInputSource.DERIVED, result.provenance["totalDurationMinutes"])
+        assertEquals(ShiftInputSource.MANUAL_ENTRY, result.provenance["rideDurationMinutes"])
+        assertEquals(ShiftInputSource.MANUAL_ENTRY, result.provenance["emptyReturnDurationMinutes"])
     }
 }
