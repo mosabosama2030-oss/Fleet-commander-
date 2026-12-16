@@ -55,6 +55,8 @@ import com.mosaabai.fleetcommander.driving.LocationForegroundService
 import com.mosaabai.fleetcommander.driving.LocationTrackingPermissionBlockReason
 import com.mosaabai.fleetcommander.driving.LocationTrackingPermissionPolicy
 import com.mosaabai.fleetcommander.operations.DriverOperationsState
+import com.mosaabai.fleetcommander.operations.ZoneOperatingSample
+import com.mosaabai.fleetcommander.operations.ZoneOperatingSampleRules
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.operations.RideLogStatus
 import com.mosaabai.fleetcommander.shift.DriverInteractionMode
@@ -62,6 +64,7 @@ import com.mosaabai.fleetcommander.shift.InMotionDecision
 import com.mosaabai.fleetcommander.shift.InMotionVehicleCosts
 import com.mosaabai.fleetcommander.shift.InMotionShiftBudget
 import com.mosaabai.fleetcommander.shift.ZonePerformanceIntelligenceEngine
+import com.mosaabai.fleetcommander.shift.ZonePerformanceEvidenceSource
 import com.mosaabai.fleetcommander.shift.OfferFlowIntelligenceEngine
 import com.mosaabai.fleetcommander.shift.ZoneOfferFlowBriefingEngine
 import com.mosaabai.fleetcommander.shift.ZoneOfferFlowBriefingStatus
@@ -75,6 +78,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.util.UUID
 
 private val DrivingPanelBackground = Color(0xFF10212D)
 private val DrivingPanelText = Color(0xFFEAF4F7)
@@ -116,6 +120,11 @@ fun LiveDrivingPanel(
     var destinationRoutesText by remember { mutableStateOf("") }
     var confirmedDestinationRoutes by remember { mutableStateOf<List<ZoneRepositionRouteInput>>(emptyList()) }
     var destinationRouteStatus by remember { mutableStateOf("أدخل وجهات ومسارات ثم اعتمد تحديثها.") }
+    var zoneSampleIdText by remember { mutableStateOf("") }
+    var zoneSampleEndTimeText by remember { mutableStateOf("") }
+    var zoneSampleNetText by remember { mutableStateOf("") }
+    var zoneSampleMinutesText by remember { mutableStateOf("") }
+    var zoneSampleKilometersText by remember { mutableStateOf("") }
     var nowEpochMillis by remember { mutableStateOf(System.currentTimeMillis()) }
     val inMotionVoiceAnnouncementGate = remember { InMotionVoiceAnnouncementGate() }
 
@@ -273,17 +282,28 @@ fun LiveDrivingPanel(
         )
     } else null
 
-    val zoneReport = remember(operations.rideHistory, operations.decisionSnapshots) {
+    val zoneReport = remember(
+        operations.rideHistory,
+        operations.decisionSnapshots,
+        operations.zoneOperatingSamples,
+    ) {
         ZonePerformanceIntelligenceEngine.analyze(
             records = operations.rideHistory,
             decisionSnapshots = operations.decisionSnapshots,
+            operatingSamples = operations.zoneOperatingSamples,
         )
     }
     val currentZoneKey = currentZoneIdText.trim().takeIf { it.isNotEmpty() }
         ?: telemetry.zoneCellId
+    val currentZoneMetrics = zoneReport.zones.firstOrNull { it.zoneId == currentZoneKey }
+    val zoneEvidenceSource = ZonePerformanceIntelligenceEngine.preferredLiveEvidenceSource(
+        metrics = currentZoneMetrics,
+        nowEpochMillis = nowEpochMillis,
+    )
     val currentZoneEstimate = ZonePerformanceIntelligenceEngine.toLiveEstimate(
-        zoneReport.zones.firstOrNull { it.zoneId == currentZoneKey },
+        currentZoneMetrics,
         nowEpochMillis,
+        evidenceSource = zoneEvidenceSource,
     )
 
     val currentZoneOfferFlow = remember(operations.decisionSnapshots, currentZoneKey, nowEpochMillis) {
@@ -302,11 +322,13 @@ fun LiveDrivingPanel(
             report = zoneReport,
             currentZoneId = currentZoneEstimate?.zoneId ?: currentZoneKey,
             nowEpochMillis = nowEpochMillis,
+            evidenceSource = zoneEvidenceSource,
         )
     } else {
         ZonePerformanceIntelligenceEngine.toLiveEstimate(
             zoneReport.zones.firstOrNull { it.zoneId == alternativeZoneIdText.trim() },
             nowEpochMillis,
+            evidenceSource = zoneEvidenceSource,
         )
     }
 
@@ -317,7 +339,7 @@ fun LiveDrivingPanel(
 
     val zoneRepositionReport: ZoneRepositionReport? = remember(
         zoneReport, currentZoneKey, confirmedDestinationRoutes, targetNet, actualNetEgp,
-        remainingMinutes, remainingKilometers, vehicleCosts, nowEpochMillis, telemetry.phase
+        remainingMinutes, remainingKilometers, vehicleCosts, nowEpochMillis, telemetry.phase, zoneEvidenceSource
     ) {
         if (telemetry.phase != DrivingPhase.SEARCHING_EMPTY ||
             targetNet == null || actualNetEgp == null ||
@@ -335,12 +357,14 @@ fun LiveDrivingPanel(
             ),
             vehicle = vehicleCosts,
             nowEpochMillis = nowEpochMillis,
+            evidenceSource = zoneEvidenceSource,
         )
     }
     val rankedDecisionZone = zoneRepositionReport?.recommendedZoneId?.let { zoneId ->
         ZonePerformanceIntelligenceEngine.toLiveEstimate(
             zoneReport.zones.firstOrNull { it.zoneId == zoneId },
             nowEpochMillis,
+            evidenceSource = zoneEvidenceSource,
         )
     }
     val rankedDecisionRoute = zoneRepositionReport?.recommendedZoneId?.let { zoneId ->
@@ -413,6 +437,65 @@ fun LiveDrivingPanel(
                     storeStatus = "تم تسجيل حالة التشغيل يدويًا: ${phaseLabel(phase)}."
                 }
                 .onFailure { storeStatus = "تعذر حفظ حالة التشغيل؛ راجع الذاكرة المحلية." }
+        }
+    }
+
+    fun saveZoneOperatingSample() {
+        val zoneId = zoneSampleIdText.trim()
+        val observedAt = ZoneOperatingSampleRules.parseObservedAtEpochMillis(zoneSampleEndTimeText)
+        val net = zoneSampleNetText.toLocalizedDoubleOrNull()
+        val minutes = zoneSampleMinutesText.toLocalizedDoubleOrNull()
+        val kilometers = zoneSampleKilometersText.toLocalizedDoubleOrNull()
+        val recordedAt = System.currentTimeMillis()
+
+        if (activeShiftSession == null || activeShiftSession.pauseStartedAtEpochMillis != null) {
+            storeStatus = "سجّل نافذة التشغيل أثناء شيفت نشط فقط."
+            return
+        }
+        if (zoneId.isBlank() || observedAt == null || net == null || minutes == null || kilometers == null) {
+            storeStatus = "أدخل المنطقة ووقت نهاية النافذة بصيغة YYYY-MM-DD HH:mm وصافيها ووقتها وكيلومترات تشغيلها."
+            return
+        }
+        if (observedAt > recordedAt) {
+            storeStatus = "وقت نهاية نافذة التشغيل لا يمكن أن يكون في المستقبل."
+            return
+        }
+        if (recordedAt - observedAt > ZoneOperatingSampleRules.MAX_LOOKBACK_MILLIS) {
+            storeStatus = "العينة أقدم من نافذة التسجيل المسموحة (6 ساعات)؛ لا تُسجّلها كدليل حديث."
+            return
+        }
+
+        val sample = ZoneOperatingSample(
+            id = UUID.randomUUID().toString(),
+            zoneId = zoneId,
+            recordedAtEpochMillis = recordedAt,
+            observedAtEpochMillis = observedAt,
+            actualNetEgp = net,
+            operatingMinutes = minutes,
+            operatingKilometers = kilometers,
+        )
+        val validation = runCatching { ZoneOperatingSampleRules.validate(sample) }
+        if (validation.isFailure) {
+            storeStatus = validation.exceptionOrNull()?.message ?: "بيانات نافذة التشغيل غير صالحة."
+            return
+        }
+
+        scope.launch {
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    driverOperationsStore.appendZoneOperatingSample(sample)
+                    driverOperationsStore.load()
+                }
+            }.onSuccess { loaded ->
+                operations = loaded
+                zoneSampleEndTimeText = ""
+                zoneSampleNetText = ""
+                zoneSampleMinutesText = ""
+                zoneSampleKilometersText = ""
+                storeStatus = "تم حفظ نافذة التشغيل المشفّرة. حداثة الدليل تُحسب من وقت نهاية النافذة لا من وقت الإدخال."
+            }.onFailure { error ->
+                storeStatus = error.message ?: "تعذر حفظ نافذة التشغيل؛ لم نحذف أو نستبدل بيانات سابقة."
+            }
         }
     }
 
@@ -561,9 +644,30 @@ fun LiveDrivingPanel(
                 if (telemetry.phase == DrivingPhase.SEARCHING_EMPTY) {
                     Text("ذكاء المناطق — من نتائج رحلاتك المكتملة", color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     Text(
-                        "الرحلات المؤهلة: ${zoneReport.taggedCompletedRideCount} · بدون منطقة: ${zoneReport.untaggedCompletedRideCount} · مناطق متعلمة: ${zoneReport.zones.size}",
+                        "الرحلات المكتملة ذات المنطقة: ${zoneReport.taggedCompletedRideCount} · بلا منطقة: ${zoneReport.untaggedCompletedRideCount} · نوافذ التشغيل الكاملة: ${zoneReport.operatingWindowSampleCount} · مناطق متعلمة: ${zoneReport.zones.size}",
                         color = DrivingPanelMuted, fontSize = 9.sp
                     )
+                    Text(
+                        if (zoneEvidenceSource == ZonePerformanceEvidenceSource.OPERATING_WINDOW) {
+                            "مصدر قرار المناطق الحالي: نوافذ تشغيل كاملة مؤكدة، من آخر 6 ساعات مع نافذة حديثة خلال 15 دقيقة."
+                        } else {
+                            "مصدر قرار المناطق الحالي: نتائج رحلات مكتملة مع وقت البحث المسجل. لا تُخلط نوافذ التشغيل والرحلات في مقارنة واحدة."
+                        },
+                        color = DrivingPanelMuted,
+                        fontSize = 9.sp,
+                    )
+                    Text("تسجيل نافذة تشغيل مكتملة — أدخل وقت انتهائها الفعلي بتوقيت القاهرة", color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                    TextEntryField("اسم/رمز المنطقة", zoneSampleIdText) { zoneSampleIdText = it }
+                    TextEntryField("نهاية النافذة: YYYY-MM-DD HH:mm", zoneSampleEndTimeText) { zoneSampleEndTimeText = it.take(16) }
+                    NumberField("صافي النافذة الفعلي بالجنيه (يسمح بالخسارة)", zoneSampleNetText, allowNegative = true) { zoneSampleNetText = it }
+                    NumberField("إجمالي وقت التشغيل بالدقائق", zoneSampleMinutesText) { zoneSampleMinutesText = it }
+                    NumberField("إجمالي كيلومترات التشغيل", zoneSampleKilometersText) { zoneSampleKilometersText = it }
+                    Button(
+                        onClick = ::saveZoneOperatingSample,
+                        enabled = activeShiftSession != null && activeShiftSession.pauseStartedAtEpochMillis == null,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1B746E)),
+                    ) { Text("حفظ نافذة التشغيل المكتملة") }
 
                     val offerFlowColor = when (currentZoneOfferFlowBriefing.status) {
                         ZoneOfferFlowBriefingStatus.LOW_QUALITY,
@@ -746,7 +850,7 @@ fun LiveDrivingPanel(
                         fontSize = 9.sp
                     )
                     Text(
-                        "القرار الحي يحتاج 5 رحلات مكتملة حديثة على الأقل لكل منطقة، وقياسًا صالحًا لمسافة وزمن الانتقال. ترك المنطقة البديلة فارغًا يجعل النظام يختار أعلى بديل مؤهل من سجلّك.",
+                        "القرار الحي يحتاج خمس عينات حديثة من نفس مصدر الدليل لكل منطقة، وقياسًا صالحًا لمسافة وزمن الانتقال. ترك المنطقة البديلة فارغًا يجعل النظام يختار أعلى بديل مؤهل من سجلّك.",
                         color = DrivingPanelMuted, fontSize = 9.sp
                     )
                 }
@@ -787,7 +891,7 @@ fun LiveDrivingPanel(
                     }
                     if (telemetry.phase == DrivingPhase.SEARCHING_EMPTY && currentZoneEstimate == null) {
                         Text(
-                            "لا توجد منطقة حالية مؤهلة: أدخل رمزًا مرتبطًا بخمس رحلات مكتملة حديثة على الأقل، مع صافي وتكاليف ووقت انتظار موثق.",
+                            "لا توجد منطقة حالية مؤهلة: يلزم خمس عينات حديثة من مصدر واحد فقط؛ إما رحلات مكتملة موثقة أو نوافذ تشغيل مكتملة.",
                             color = DrivingPanelMuted, fontSize = 10.sp
                         )
                     } else if (telemetry.phase == DrivingPhase.SEARCHING_EMPTY && alternativeZoneEstimate == null) {
