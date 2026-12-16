@@ -105,12 +105,24 @@ object ZoneOfferFlowBriefingEngine {
         if (metrics.zoneId != zoneId) return false
         if (metrics.observedDecisionCount <= 0) return false
         if (metrics.acceptCount < 0 || metrics.waitCount < 0 || metrics.skipCount < 0) return false
-        if (metrics.acceptCount + metrics.waitCount + metrics.skipCount != metrics.observedDecisionCount) return false
+        val total = metrics.acceptCount.toLong() + metrics.waitCount.toLong() + metrics.skipCount.toLong()
+        if (total != metrics.observedDecisionCount.toLong()) return false
         if (!metrics.belowConfiguredFloorsShare.isFinite() || metrics.belowConfiguredFloorsShare !in 0.0..1.0) return false
 
-        val calculatedShare = (metrics.waitCount + metrics.skipCount).toDouble() /
-            metrics.observedDecisionCount.toDouble()
+        val belowFloorsCount = metrics.waitCount.toLong() + metrics.skipCount.toLong()
+        val calculatedShare = belowFloorsCount.toDouble() / metrics.observedDecisionCount.toDouble()
         if (abs(calculatedShare - metrics.belowConfiguredFloorsShare) > SHARE_TOLERANCE) return false
+
+        val expectedStatus = when {
+            metrics.observedDecisionCount < OfferFlowIntelligenceEngine.MINIMUM_SAMPLES_FOR_QUALITY_SIGNAL ->
+                OfferFlowEvidenceStatus.INSUFFICIENT
+            calculatedShare >= OfferFlowIntelligenceEngine.DEFAULT_LOW_QUALITY_SHARE ->
+                OfferFlowEvidenceStatus.LOW_QUALITY
+            metrics.acceptCount.toDouble() / metrics.observedDecisionCount.toDouble() >= 0.5 ->
+                OfferFlowEvidenceStatus.PROMISING
+            else -> OfferFlowEvidenceStatus.MIXED
+        }
+        if (metrics.evidenceStatus != expectedStatus) return false
 
         if (metrics.windowStartEpochMillis < 0L ||
             metrics.windowEndEpochMillis < metrics.windowStartEpochMillis ||
