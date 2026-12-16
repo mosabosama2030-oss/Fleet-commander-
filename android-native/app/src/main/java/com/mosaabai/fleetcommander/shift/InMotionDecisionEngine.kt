@@ -199,6 +199,15 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         val wear = distance * v.maintenanceCostEgpPerKm
         val cost = fuel + wear
         val timeCost = duration / 60.0 * v.timeValueEgpPerHour
+        if (!listOf(fuel, wear, cost, timeCost).all(Double::isFinite)) {
+            return result(
+                InMotionAction.CONTINUE_TO_PICKUP, c, interaction, goalRisk(c.shift, null),
+                "تعذر حساب تكلفة الوصول بدقة",
+                "تجاوز حساب تكلفة الوقود أو الوقت النطاق الرقمي. أكمل التوجه إلى الراكب بأمان؛ لم أعرض رقمًا غير موثوق.",
+                "الرحلة مقبولة بالفعل؛ فشل تقدير التكلفة لا يلغيها ولا يوصي بترك نقطة الالتقاء.",
+                validationErrors = listOf("pickupEconomicsOverflow")
+            )
+        }
         return result(
             InMotionAction.CONTINUE_TO_PICKUP, c, interaction, goalRisk(c.shift, null),
             "الوصول إلى الراكب تكلفة غير مدفوعة",
