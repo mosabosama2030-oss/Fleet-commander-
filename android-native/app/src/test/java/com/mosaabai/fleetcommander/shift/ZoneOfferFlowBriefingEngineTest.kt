@@ -82,12 +82,19 @@ class ZoneOfferFlowBriefingEngineTest {
         )
         val mixed = ZoneOfferFlowBriefingEngine.build(
             zoneId,
-            metrics(accept = 1, wait = 2, skip = 1, share = 0.75, status = OfferFlowEvidenceStatus.MIXED),
+            metrics(
+                count = 5,
+                accept = 2,
+                wait = 2,
+                skip = 1,
+                share = 0.6,
+                status = OfferFlowEvidenceStatus.MIXED,
+            ),
         )
 
         assertEquals(ZoneOfferFlowBriefingStatus.PROMISING, promising.status)
         assertEquals(ZoneOfferFlowBriefingStatus.MIXED, mixed.status)
-        assertEquals(4, mixed.observedDecisionCount)
+        assertEquals(5, mixed.observedDecisionCount)
     }
 
     @Test
