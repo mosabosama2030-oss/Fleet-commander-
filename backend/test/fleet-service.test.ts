@@ -182,6 +182,13 @@ describe('trips (DEC-02: trip by trip)', () => {
     rejects(() => env.svc.recordTrip(trip(s.id, { fare: 99.5 })), 'VALIDATION_FAILED');
     rejects(() => env.svc.recordTrip(trip(s.id, { fare: -5 })), 'VALIDATION_FAILED');
     rejects(() => env.svc.recordTrip(trip(s.id, { at: '2026-11-14 09:00' })), 'VALIDATION_FAILED');
+    rejects(() => env.svc.recordTrip(trip(s.id, { at: '2026-02-30T09:00:00Z' })), 'VALIDATION_FAILED');
+    rejects(() => env.svc.recordTrip(trip(s.id, { at: '2025-02-29T09:00:00Z' })), 'VALIDATION_FAILED');
+    rejects(() => env.svc.recordTrip(trip(s.id, { at: '2026-11-14T24:00:00Z' })), 'VALIDATION_FAILED');
+    assert.equal(
+      env.svc.recordTrip(trip(s.id, { key: 'key-0000000000002', at: '2024-02-29T09:00:00Z' })).trip.occurredAt,
+      '2024-02-29T09:00:00.000Z',
+    );
     rejects(() => env.svc.recordTrip({ ...trip(s.id), idempotencyKey: '' }), 'VALIDATION_FAILED');
   });
 
