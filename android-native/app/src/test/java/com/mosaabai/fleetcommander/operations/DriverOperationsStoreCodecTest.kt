@@ -4,6 +4,7 @@ import java.io.ByteArrayOutputStream
 import java.io.DataOutputStream
 import java.io.IOException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -17,9 +18,21 @@ class DriverOperationsStoreCodecTest {
                 data.writeInt(1) // One preserved ride record.
                 data.writeUTF("00000000-0000-4000-8000-000000000001")
                 data.writeUTF("DIDI")
-                data.writeUTF("SKIPPED")
+                data.writeUTF(if (version >= 4) "COMPLETED" else "SKIPPED")
                 data.writeLong(1_700_000_000_000L)
-                repeat(8) { data.writeBoolean(false) } // All optional amounts are absent.
+                if (version >= 4) {
+                    // Completed-ride data must satisfy the current domain contract.
+                    data.writeBoolean(true); data.writeDouble(100.0) // Estimated fare.
+                    data.writeBoolean(true); data.writeDouble(75.0) // Estimated net.
+                    data.writeBoolean(true); data.writeDouble(90.0) // Actual payout.
+                    data.writeBoolean(true); data.writeDouble(8.0) // Actual distance.
+                    data.writeBoolean(true); data.writeDouble(30.0) // Actual duration.
+                    data.writeBoolean(true); data.writeDouble(12.0) // Fuel.
+                    data.writeBoolean(true); data.writeDouble(5.0) // Maintenance.
+                    data.writeBoolean(true); data.writeDouble(0.0) // Other costs.
+                } else {
+                    repeat(8) { data.writeBoolean(false) } // No actual-trip values on skipped records.
+                }
                 if (version >= 2) {
                     data.writeBoolean(true)
                     data.writeUTF("offer-v2")
@@ -30,7 +43,23 @@ class DriverOperationsStoreCodecTest {
                     data.writeBoolean(true)
                     data.writeDouble(12.5)
                 }
-                if (version >= 3) data.writeInt(0) // No decision snapshots.
+                if (version >= 3) {
+                    data.writeInt(1) // One preserved decision snapshot.
+                    data.writeUTF("offer-snapshot")
+                    data.writeUTF("DIDI")
+                    data.writeLong(1_700_000_000_000L)
+                    data.writeUTF("NEEDS_DATA")
+                    repeat(5) { data.writeBoolean(false) } // Estimated net/rates, distance, fare.
+                    data.writeBoolean(false) // Fare basis.
+                    repeat(9) { data.writeBoolean(false) } // Commission through other cost.
+                    data.writeInt(0) // No provenance fields.
+                    if (version >= 5) {
+                        data.writeBoolean(true)
+                        data.writeUTF("nasr-city")
+                        data.writeBoolean(true)
+                        data.writeDouble(7.5)
+                    }
+                }
                 if (version >= 6) {
                     data.writeInt(1)
                     data.writeUTF("00000000-0000-4000-8000-000000000002")
@@ -47,19 +76,29 @@ class DriverOperationsStoreCodecTest {
         }
 
     @Test
-    fun decodesEveryLegacyVersionWithoutDroppingRideHistory() {
+    fun decodesEveryLegacyVersionWithoutDroppingHistoryOrSnapshots() {
         for (version in 1..5) {
             val decoded = decodeDriverOperationsData(fixture(version))
-            val ride = decoded.rideHistory.single()
+            DriverOperationsRules.validateState(decoded)
 
+            val ride = decoded.rideHistory.single()
             assertEquals("00000000-0000-4000-8000-000000000001", ride.id)
             assertEquals(RideLogProvider.DIDI, ride.provider)
-            assertEquals(RideLogStatus.SKIPPED, ride.status)
+            assertEquals(if (version >= 4) RideLogStatus.COMPLETED else RideLogStatus.SKIPPED, ride.status)
             assertEquals(1_700_000_000_000L, ride.recordedAtEpochMillis)
             assertEquals(if (version >= 2) "offer-v2" else null, ride.sourceOfferId)
             assertEquals(if (version >= 4) "nasr-city" else null, ride.zoneId)
-            assertEquals(if (version >= 4) 12.5, ride.waitBeforeRideMinutes)
-            assertTrue(decoded.decisionSnapshots.isEmpty())
+            assertEquals(if (version >= 4) 12.5 else null, ride.waitBeforeRideMinutes)
+
+            if (version < 3) {
+                assertTrue(decoded.decisionSnapshots.isEmpty())
+            } else {
+                val snapshot = decoded.decisionSnapshots.single()
+                assertEquals("offer-snapshot", snapshot.offerId)
+                assertEquals(if (version >= 5) "nasr-city" else null, snapshot.zoneId)
+                if (version >= 5) assertEquals(7.5, snapshot.waitBeforeRideMinutes!!, 0.0001)
+                else assertNull(snapshot.waitBeforeRideMinutes)
+            }
             assertTrue(decoded.zoneOperatingSamples.isEmpty())
         }
     }
@@ -67,6 +106,7 @@ class DriverOperationsStoreCodecTest {
     @Test
     fun decodesV6ZoneEvidenceAfterExistingSnapshotSection() {
         val decoded = decodeDriverOperationsData(fixture(6))
+        DriverOperationsRules.validateState(decoded)
         val sample = decoded.zoneOperatingSamples.single()
 
         assertEquals("nasr-city", sample.zoneId)
