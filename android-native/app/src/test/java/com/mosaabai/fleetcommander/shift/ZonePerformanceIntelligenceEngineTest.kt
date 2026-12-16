@@ -201,17 +201,18 @@ class ZonePerformanceIntelligenceEngineTest {
     }
 
     @Test
-    fun negativeIndividualSamplesDoNotCountTowardLiveMinimum() {
+    fun negativeIndividualSamplesCountTowardLiveMinimumAsActualOutcomes() {
         val rides = (1..4).map { ride(net = 120.0, recordedAt = it * 1_000L) } +
             ride(net = -20.0, recordedAt = 5_000L)
         val report = ZonePerformanceIntelligenceEngine.analyze(rides)
 
-        assertNull(
-            ZonePerformanceIntelligenceEngine.toLiveEstimate(
-                report.zones.single(),
-                nowEpochMillis = 5_000L,
-            ),
+        val estimate = ZonePerformanceIntelligenceEngine.toLiveEstimate(
+            report.zones.single(),
+            nowEpochMillis = 5_000L,
         )
+        assertEquals(5, estimate?.sampleCount)
+        // Median remains 120, but the loss is retained in the eligible evidence cohort.
+        assertEquals(120.0, estimate?.realizedNetPerHourEgp!!, 0.0001)
     }
 
     @Test
@@ -242,16 +243,17 @@ class ZonePerformanceIntelligenceEngineTest {
     }
 
     @Test
-    fun negativeZoneProfitabilityIsVisibleButNotPassedIntoLiveDecisionEngine() {
+    fun negativeZoneProfitabilityIsPassedIntoLiveDecisionEngineAsLossEvidence() {
         val report = ZonePerformanceIntelligenceEngine.analyze(
             (1..5).map { ride(net = -20.0, recordedAt = it * 1_000L) },
         )
         assertTrue(report.zones.single().medianNetPerHourEgp < 0.0)
-        assertNull(
-            ZonePerformanceIntelligenceEngine.toLiveEstimate(
-                report.zones.single(), nowEpochMillis = 5_000L,
-            ),
+        val estimate = ZonePerformanceIntelligenceEngine.toLiveEstimate(
+            report.zones.single(), nowEpochMillis = 5_000L,
         )
+        assertEquals(5, estimate?.sampleCount)
+        assertEquals(-20.0, estimate?.realizedNetPerHourEgp!!, 0.0001)
+        assertEquals(-2.0, estimate.realizedNetPerKmEgp, 0.0001)
     }
 
     @Test
