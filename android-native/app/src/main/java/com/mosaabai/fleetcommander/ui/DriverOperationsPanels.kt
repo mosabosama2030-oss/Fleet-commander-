@@ -196,7 +196,7 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                 }
             }
             Text(
-                "مكتملة: ${summary.completedCount} · متروكة: ${summary.skippedCount} · صافي فعلي: ${summary.actualNetTotalEgp?.money() ?: "غير متاح"} جنيه · موثقة بمنطقة: ${state.rideHistory.count { it.zoneId != null }}",
+                "مكتملة: ${summary.completedCount} · مقبولة: ${summary.acceptedCount} · متروكة: ${summary.skippedCount} · ملغاة: ${summary.cancelledCount} · منتهية: ${summary.expiredCount} · صافي فعلي: ${summary.actualNetTotalEgp?.money() ?: "غير متاح"} جنيه · موثقة بمنطقة: ${state.rideHistory.count { it.zoneId != null }}",
                 color = OperationsMuted,
                 fontSize = 9.sp,
             )
@@ -408,6 +408,7 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                     RideLogStatus.ACCEPTED -> "مقبولة ولم تسجل كمكتملة"
                     RideLogStatus.SKIPPED -> "متروكة"
                     RideLogStatus.CANCELLED -> "ملغاة"
+                    RideLogStatus.EXPIRED -> "انتهت صلاحية العرض"
                 }
                 Text(
                     "${record.provider.label()} · $label · ${record.actualNetEgpOrNull()?.money()?.plus(" جنيه") ?: "لا يوجد صافي فعلي"}",
