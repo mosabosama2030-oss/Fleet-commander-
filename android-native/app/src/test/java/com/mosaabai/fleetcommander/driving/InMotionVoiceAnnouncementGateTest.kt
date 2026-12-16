@@ -150,8 +150,8 @@ class InMotionVoiceAnnouncementGateTest {
             currentDecision = decision(InMotionAction.REPOSITION_TO_BETTER_ZONE, message = "تحرك الآن."),
         )
         assertNull(gate.nextMessage(changed))
-        assertNull(gate.nextMessage(changed.copy(timestamp = now + 15_000L)))
-        assertEquals("تحرك الآن.", gate.nextMessage(changed.copy(timestamp = now + 25_000L)))
+        assertNull(gate.nextMessage(changed.copy(nowEpochMillis = now + 15_000L)))
+        assertEquals("تحرك الآن.", gate.nextMessage(changed.copy(nowEpochMillis = now + 25_000L)))
     }
 
     @Test
