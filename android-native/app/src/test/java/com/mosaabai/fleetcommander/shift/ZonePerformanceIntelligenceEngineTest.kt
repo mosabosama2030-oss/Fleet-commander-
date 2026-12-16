@@ -212,7 +212,7 @@ class ZonePerformanceIntelligenceEngineTest {
         )
         assertEquals(5, estimate?.sampleCount)
         // Median remains 120, but the loss is retained in the eligible evidence cohort.
-        assertEquals(120.0, estimate?.realizedNetPerHourEgp!!, 0.0001)
+        assertEquals(720.0, estimate?.realizedNetPerHourEgp!!, 0.0001)
     }
 
     @Test
@@ -274,7 +274,7 @@ class ZonePerformanceIntelligenceEngineTest {
     private fun operatingWindow(
         zone: String = "nasr-city",
         net: Double = 120.0,
-        minutes: Double = 60.0,
+        minutes: Double = 1.0,
         kilometers: Double = 20.0,
         ageMinutes: Long = 5L,
         id: String = UUID.randomUUID().toString(),
@@ -291,11 +291,11 @@ class ZonePerformanceIntelligenceEngineTest {
     @Test
     fun operatingWindowsCanFeedTheExistingLiveEstimateWithoutRideMetrics() {
         val windows = listOf(
-            operatingWindow(net = 80.0, ageMinutes = 45L),
-            operatingWindow(net = 100.0, ageMinutes = 35L),
-            operatingWindow(net = 120.0, ageMinutes = 25L),
-            operatingWindow(net = 140.0, ageMinutes = 15L),
-            operatingWindow(net = 160.0, ageMinutes = 5L),
+            operatingWindow(net = 80.0, minutes = 10.0, ageMinutes = 46L),
+            operatingWindow(net = 100.0, minutes = 10.0, ageMinutes = 36L),
+            operatingWindow(net = 120.0, minutes = 10.0, ageMinutes = 26L),
+            operatingWindow(net = 140.0, minutes = 10.0, ageMinutes = 16L),
+            operatingWindow(net = 160.0, minutes = 10.0, ageMinutes = 6L),
         )
         val report = ZonePerformanceIntelligenceEngine.analyze(
             records = emptyList(),
@@ -307,7 +307,7 @@ class ZonePerformanceIntelligenceEngineTest {
         assertEquals(5, zone.operatingWindowSampleCount)
         assertNull(zone.medianNetPerHourEgp)
         assertNull(zone.medianWaitBeforeRideMinutes)
-        assertEquals(120.0, zone.medianOperatingWindowNetPerHourEgp!!, 0.0001)
+        assertEquals(720.0, zone.medianOperatingWindowNetPerHourEgp!!, 0.0001)
 
         val estimate = ZonePerformanceIntelligenceEngine.toLiveEstimate(zone, operatingNow)
         assertEquals(ZonePerformanceEvidenceSource.OPERATING_WINDOWS, estimate?.evidenceSource)
@@ -360,4 +360,22 @@ class ZonePerformanceIntelligenceEngineTest {
         assertNull(ZonePerformanceIntelligenceEngine.toLiveEstimate(report.zones.single(), operatingNow))
     }
 
+    @Test
+    fun overlappingLegacyWindowsAreExcludedBeforeTheFiveSampleMinimum() {
+        val newestLongWindow = operatingWindow(minutes = 60.0, ageMinutes = 1L)
+        val olderOverlappingWindow = operatingWindow(minutes = 60.0, ageMinutes = 10L)
+        val disjointOlderWindows = listOf(
+            operatingWindow(ageMinutes = 62L),
+            operatingWindow(ageMinutes = 64L),
+            operatingWindow(ageMinutes = 66L),
+        )
+        val report = ZonePerformanceIntelligenceEngine.analyze(
+            records = emptyList(),
+            operatingSamples = listOf(olderOverlappingWindow, newestLongWindow) + disjointOlderWindows,
+        )
+
+        assertEquals(4, report.acceptedOperatingWindowSampleCount)
+        assertEquals(1, report.excludedOperatingWindowSampleCount)
+        assertNull(ZonePerformanceIntelligenceEngine.toLiveEstimate(report.zones.single(), operatingNow))
+    }
 }
