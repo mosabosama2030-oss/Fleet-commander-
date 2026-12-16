@@ -143,7 +143,7 @@ object ZonePerformanceIntelligenceEngine {
 
     /**
      * Converts a historical aggregate into the live engine's contract only when it has
-     * enough observations, is recent, and both profitability rates are non-negative.
+     * enough observations and is recent. Negative realized yields are valid evidence.
      */
     fun toLiveEstimate(
         metrics: ZonePerformanceMetrics?,
@@ -159,10 +159,10 @@ object ZonePerformanceIntelligenceEngine {
         val oldestUsableAt = (nowEpochMillis - maximumAgeMillis).coerceAtLeast(0L)
         val freshObservations = metrics.observations.filter { sample ->
             sample.observedAtEpochMillis in oldestUsableAt..nowEpochMillis &&
-                sample.netPerHourEgp.isFinite() && sample.netPerHourEgp >= 0.0 &&
-                sample.netPerKmEgp.isFinite() && sample.netPerKmEgp >= 0.0 &&
+                sample.netPerHourEgp.isFinite() &&
+                sample.netPerKmEgp.isFinite() &&
                 sample.waitBeforeRideMinutes.isFinite() && sample.waitBeforeRideMinutes >= 0.0 &&
-                sample.netPerRideEgp.isFinite() && sample.netPerRideEgp >= 0.0
+                sample.netPerRideEgp.isFinite()
         }
         if (freshObservations.size < minimumSamples) return null
 
