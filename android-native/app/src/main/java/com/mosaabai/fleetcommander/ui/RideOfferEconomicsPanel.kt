@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mosaabai.fleetcommander.core.LocalizedDecimalInput
 import com.mosaabai.fleetcommander.economics.RideOfferDecision
 import com.mosaabai.fleetcommander.economics.RideOfferEconomicsEngine
 import com.mosaabai.fleetcommander.economics.RideOfferEconomicsInput
@@ -268,16 +269,6 @@ private fun EconomicsResultView(result: RideOfferEconomicsResult) {
     }
 }
 
-private fun String.toFiniteDouble(): Double? {
-    val normalized = map { char ->
-        when (char) {
-            in '٠'..'٩' -> '0' + (char - '٠')
-            in '۰'..'۹' -> '0' + (char - '۰')
-            '٫', ',' -> '.'
-            else -> char
-        }
-    }.joinToString("").trim()
-    return normalized.toDoubleOrNull()?.takeIf { it.isFinite() }
-}
+private fun String.toFiniteDouble(): Double? = LocalizedDecimalInput.parse(this)
 
 private fun Double.money(): String = String.format(Locale.US, "%.2f", this)
