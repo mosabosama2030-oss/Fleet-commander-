@@ -700,3 +700,131 @@ python -m unittest discover -s . -p 'test_*.py' -v
 - **UNKNOWN / NOT RUN:** لم يُثبت بعد أداء/زمن خدمة الإشعار على أجهزة منخفضة الذاكرة أو مع قيود Android OEM؛ اختبار الوحدة يختبر سلوك SharedFlow فقط.
 
 **STATUS:** NOTIFICATION_BACKPRESSURE_GUARDED / ENCRYPTED_INBOX_REMAINS_DURABLE_SOURCE / PHYSICAL_DEVICE_NOTIFICATION_ACCEPTANCE_PENDING.
+
+
+---
+
+## 20. مراجعة تزامن صندوق الإشعارات وترتيب العرض الحي — 2026-12-16
+
+**BASELINE / VERIFIED:** `main` عند `a217b1db07c78079dc512013475bbc0b3e93f6dc`. هذا الملحق يحدّث §19؛ الأقسام السابقة محفوظة كسجل زمني.
+
+### 20.1 PR #154 — قفل مشترك لمخزن العروض المشفر
+
+**OPEN / READY FOR REVIEW — NOT MERGED.**
+
+- أضيف قفل JVM مشترك على مستوى العملية لكل نسخ `RideOfferInboxStore`.
+- القفل يغطي `load` و`append` (قراءة/تعديل/كتابة كاملة) و`clear`.
+- خدمة الإشعارات تعيد استخدام نسخة مخزن واحدة عبر lazy initialization.
+- **CI SUCCESS:** run `49788443851` على الرأس `951cc27301147e2a3086d9562819d6e40049ed44`: unit tests، assembleDebug، APK verification، artifact upload.
+- اختبار التزامن يستخدم 8 عمال و2,000 عملية على critical section مشترك؛ لا يختبر AtomicFile/Android Keystore فعليًا تحت تزامن جهاز حقيقي.
+- القفل داخل العملية فقط. لا يوجد إعداد process منفصل للخدمة حاليًا؛ أي نقل مستقبلي إلى process آخر يتطلب قفلًا بين العمليات أو FileLock.
+
+### 20.2 PR #155 — منع رجوع العرض الحي إلى إشعار أقدم
+
+**OPEN / NOT MERGED.**
+
+- ثبت الفحص أن `RideOfferNotificationListenerService` يطلق coroutine مستقلة لكل إشعار، وأن اكتمال عمليات الحفظ لا يضمن ترتيب نشرها.
+- المستهلكان `LiveShiftDecisionPanel` و`RideOfferEconomicsPanel` يستهلكان حدث EventBus مباشرة؛ لذلك كان من الممكن أن يستبدل إشعار أقدم العرض الأحدث.
+- أضيف `MonotonicRideOfferPublisher` متزامن: لا ينشر timestamp أقدم، ولا حدثًا ذا timestamp مساوٍ ملتبسًا. الأحداث نفسها تبقى في الصندوق المشفر؛ القيد يخص الإشارة الحية فقط.
+- **CI SUCCESS:** run `49831589495` على الرأس `a6adcea95fb4cce8e181f59646a6d2b1ed9403ea`: unit tests، assembleDebug، APK verification، artifact upload.
+- الاختبارات تغطي أحداثًا قديمة/متساوية الوقت و8 ناشرين متزامنين على 2,000 حدث؛ لا تختبر صيغ إشعارات Uber/DiDi الحقيقية أو callbacks على هاتف فعلي.
+- الحد المحافظ: عند تساوي millisecond، أول حدث منشور فقط يصل للمسار الحي؛ الحدث الآخر لا يُحذف من السجل المشفر، لكنه لا يستبدل العرض الحي لغياب ترتيب موثوق.
+
+### 20.3 PR #156 — تصحيح وثيقة Adaptive Zone القديمة
+
+**OPEN / NOT MERGED — CI IN PROGRESS AT LAST CHECK.**
+
+- صحّح وصف مصدر البيانات من completed rides فقط إلى مصدرين منفصلين: completed rides وcomplete operating windows.
+- صحّح سياسة اختيار العينة: نوافذ التشغيل الخمس خلال lookback ست ساعات مع أحدث نافذة بعمر لا يزيد على 15 دقيقة لها الأولوية؛ وإلا يلزم خمس رحلات مكتملة حديثة كل واحدة على حدة.
+- أكد عدم جمع المجموعتين، وعدم حذف الخسائر من الأدلة.
+- حدّث وصف التخزين من V5 إلى V6، وصحح KDoc واسم اختبار مضلل. لا تغيير في runtime logic.
+- **CI SUCCESS:** run `49832303984` على الرأس `9a4fee81bb8244ae14fc429e9535582eb714394f`: unit tests، `assembleDebug`، APK verification، artifact upload كلها ناجحة. Artifact: `fleet-commander-kotlin-native-debug-6e7f5839493a5c1b23a143f792e7205bde80aa84`؛ SHA-256 `a6a47fd3bfc8740c6a2a9a2e770c3abbad19d644f7f9814cb6f8ccb10d82ffb2`؛ انتهاء الاحتفاظ 2026-12-23.
+
+### 20.4 الحالة المفتوحة والقبول
+
+| PR | الحالة | CI على الرأس |
+|---|---|---|
+| #154 | مفتوح، Ready for review | SUCCESS |
+| #155 | مفتوح، Ready for review | SUCCESS |
+| #156 | مفتوح، توثيق/اختبار | IN PROGRESS عند آخر قراءة |
+
+- **NOT MERGED:** لم يُدمج أي من #154 أو #155 أو #156 في هذه اللقطة.
+- **UNKNOWN / NOT RUN:** لا يوجد اختبار فعلي على جهاز Android للإشعارات المتتابعة، أو مشاركة AtomicFile/Keystore تحت ضغط حقيقي، أو ترتيب الإشعارات بين Uber وDiDi.
+- **VERIFIED:** لا يتغير مسار قبول/رفض الرحلات؛ هذه التعديلات تضبط التخزين وترتيب الإشارات ولا تنفذ تفاعلًا مع تطبيقات المنصات.
+- **REMAINING:** اختبار Notification Access واقعي على الهاتف، إعادة تشغيل التطبيق أثناء استقبال العروض، التكرار، وصول إشعارات متقاربة/متساوية الوقت، وفشل التخزين/إعادة المحاولة.
+
+**STATUS:** ENCRYPTED_INBOX_PROCESS_LOCK_CI_SUCCESS / MONOTONIC_LIVE_EVENT_ORDER_CI_SUCCESS / ZONE_DOC_RECONCILIATION_PENDING_CI / PHYSICAL_DEVICE_NOTIFICATION_ACCEPTANCE_PENDING / HUMAN_REVIEW_AND_MERGE_REQUIRED.
+
+
+### 20.5 تحديث الرؤوس الحالية وسلسلة التبعية — 2026-12-16
+
+**VERIFIED:** `main` ما زال عند `a217b1db07c78079dc512013475bbc0b3e93f6dc`. لم يتم دمج أي من الطلبات #154–#158.
+
+| PR | Base → Head الحالي | CI على الرأس الحالي | الحالة |
+|---|---|---|---|
+| #154 | `main` → `266899420318c902d2d4143acd2c3cb6b00e7d28` | SUCCESS — run `49833287033` | مفتوح، جاهز للمراجعة |
+| #155 | `main` → `a6adcea95fb4cce8e181f59646a6d2b1ed9403ea` | SUCCESS — run `49831589495` | مفتوح؛ يغطي ترتيب الأحداث داخل العملية بعد أول نشر |
+| #156 | `main` → `9a4fee81bb8244ae14fc429e9535582eb714394f` | SUCCESS — run `49832303984` | مفتوح، توثيق توافق V6 |
+| #157 | `main` → `63cddcf4582e5e3c125b3a308245d1a51adc014a` | Documentation-only; لا workflow مطابق لمساراته | مفتوح، تحديث QA |
+| #158 | #154 branch `266899420318c902d2d4143acd2c3cb6b00e7d28` → `77dbea2ea7b0b2b9400ff6b4553f77bb4ca2fab2` | run `49833902736` IN PROGRESS عند آخر قراءة | مفتوح، فرع تابع لـ#154 |
+
+- **PR #158 supersedes the partial ordering behavior in #155:** it contains the same monotonic event gate and extends it by hydrating the timestamp floor from the encrypted inbox on `onListenerConnected` and immediately before event persistence/publication. Its first CI run (`49833519190`) failed at Kotlin test compilation because two trailing lambdas bound to the Boolean constructor parameter; the calls were corrected with named `emit` arguments. The corrected head is `77dbea2`, and its new run is `49833902736`. Do not treat the failed first attempt as a failure of the corrected head.
+- **Dependency order:** #154 provides the process-wide inbox lock and cached store. #158 is built on that exact branch. If the changes are kept stacked, #154 must be merged first, then #158 must be retargeted to `main` or otherwise reconciled. An alternative is to retarget #158 to `main` after its CI passes; that makes it a consolidated PR containing #154's changes plus the durable watermark change. Human Director decides the merge path.
+- #155 remains open only as the earlier standalone version; close it as superseded only after #158's corrected head has passed CI and the consolidated PR diff has been checked.
+- #154's latest CI success is on head `2668994`, not the earlier `951cc273`; the QA history above preserves both run records.
+- The remaining physical-device tests are unchanged: real Uber/DiDi notification callbacks, notification shade active-notification replay, Android Keystore/AtomicFile under interruption, and app/service restart ordering.
+
+**STATUS:** INBOX_LOCK_CI_SUCCESS_ON_CURRENT_HEAD / ZONE_DOCS_CI_SUCCESS_ON_CURRENT_HEAD / QA_REPORT_CURRENT_HEAD_UPDATED / DURABLE_WATERMARK_FIX_CI_PENDING / NO_MERGE_OR_DEPLOY.
+
+
+---
+
+## 20.6 الحالة النهائية بعد مراجعة ودمج التداخلات — 2026-12-16
+
+**BASELINE / VERIFIED:** `main` عند `f0db86069ea54bde0eb68b2efdc5cecf104bac84`. هذا الملحق هو الحالة الأحدث ويصحح حالة الطلبات في §20.4–§20.5؛ تبقى تلك الفقرات سجلًا زمنيًا لما كان صحيحًا وقت كتابتها.
+
+### PRs والدمج
+
+| PR | النتيجة | الدليل |
+|---|---|---|
+| #158 | **MERGED** عبر squash commit `2a09e414daab24caed29410d417a023a657d122e` | Android CI run [49833902736](https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/49833902736) SUCCESS على exact head `77dbea2ea7b0b2b9400ff6b4553f77bb4ca2fab2` |
+| #156 | **MERGED** عبر squash commit `f0db86069ea54bde0eb68b2efdc5cecf104bac84` | Android CI run [49832303984](https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/49832303984) SUCCESS على exact head `9a4fee81bb8244ae14fc429e9535582eb714394f` |
+| #154 | **CLOSED — SUPERSEDED, NOT MERGED** | تغييرات القفل المشترك مضمنة في #158 |
+| #155 | **CLOSED — SUPERSEDED, NOT MERGED** | بوابة monotonic داخل العملية أصبحت جزءًا من الحل المتين في #158 |
+| #157 | **OPEN — QA REPORT UPDATE** | هذا التحديث؛ توثيق فقط، ومساراته لا تطلق Android Native workflow |
+
+### ما دخل إلى main من #158
+
+- قفل JVM مشترك يغطي `load` و`append` كاملةً و`clear` لكل نسخ مخزن الصندوق المشفر.
+- إعادة استخدام مخزن واحد داخل Notification Listener.
+- رفض الحدث الأقدم أو المساوي زمنيًا من مجرى القرار الحي، مع إبقاء الحدث المسجل في الصندوق المشفر.
+- استعادة حد الترتيب الزمني من `StatusBarNotification.postTime` المحفوظ قبل النشر الحي، بما في ذلك بعد إعادة تشغيل العملية.
+- لا يجري تنفيذ قبول/رفض للرحلات، ولا اتصال API خاص بـUber/DiDi، ولا حفظ لنص الإشعار الخام.
+
+### نتائج CI وحدودها
+
+- **VERIFIED:** run `49833902736` نجح على الرأس `77dbea2`، بعد تضمين commit القفل #154 كقاعدة للفرع. نجحت Kotlin unit tests و`assembleDebug` والتحقق من وجود APK ورفع artifact.
+- **VERIFIED:** run `49833287033` نجح بصورة مستقلة على رأس #154 `2668994`.
+- **VERIFIED:** run `49832303984` نجح على رأس #156 `9a4fee8` بعد اختبارات Kotlin وبناء Debug APK والتحقق ورفع artifact.
+- **VERIFIED:** الدمج الأول #158 أدى إلى push workflow run `49876941370` على main SHA `2a09e41`، لكنه أُلغي عند وصول تحديث main اللاحق.
+- **IN PROGRESS AT LAST CHECK:** Android Native main push run `49877025088` على SHA `f0db86069ea54bde0eb68b2efdc5cecf104bac84`. لا يُسجل نجاحه حتى يصبح `completed/success`.
+- **UNKNOWN / NOT RUN:** لا يوجد قبول على هاتف Android فعلي لإذن Notification Access، أو إعادة تشغيل الخدمة مع إشعارات Uber/DiDi، أو سلامة AtomicFile/Keystore تحت انقطاع/ضغط حقيقي.
+- القفل من نوع JVM process-wide؛ إذا نُقلت الخدمة مستقبلًا إلى process آخر فستلزم آلية inter-process lock.
+- المخرج المنشور في CI هو Debug APK، وليس Production Release موقّعًا.
+
+**STATUS:** NOTIFICATION_INBOX_LOCK_MERGED / DURABLE_EVENT_WATERMARK_MERGED / ZONE_DOCS_V6_ALIGNED / DUPLICATE_PRS_CLOSED / MAIN_CI_PENDING_AT_LAST_CHECK / PHYSICAL_DEVICE_ACCEPTANCE_PENDING.
+
+
+---
+
+## 20.7 إغلاق تحقق main بعد الدمجين — 2026-12-16
+
+**BASELINE / VERIFIED:** `main` عند `f0db86069ea54bde0eb68b2efdc5cecf104bac84`.
+
+- **CI SUCCESS:** Android Native push run [49877025088](https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/49877025088) اكتمل `completed/success` على SHA `f0db86069ea54bde0eb68b2efdc5cecf104bac84`.
+- **VERIFIED:** Kotlin unit tests، Assemble Debug APK، APK existence verification، وartifact upload كلها `success`.
+- **Artifact:** [17035418324](https://api.github.com/repos/mosabosama2030-oss/Fleet-commander-/actions/artifacts/17035418324) — `fleet-commander-kotlin-native-debug-f0db86069ea54bde0eb68b2efdc5cecf104bac84`، الحجم 12,016,598 bytes، SHA-256 `dfc2ea1865750999fa77c2c15e188237dbd04c18d85b2f4736e250bc1a07c2a1`، تنتهي صلاحيته 2026-12-23.
+- **VERIFIED:** PR #157 يبقى توثيقًا فقط؛ لا يُنسب إليه تشغيل Android CI، لأن workflow لا يراقب `docs/security/**`.
+- **VERIFIED:** لا تزال اختبارات الهاتف الفعلي غير منفذة؛ نجاح CI لا يثبت سلوك Notification Access أو GPS أو AtomicFile/Keystore تحت ظروف OEM/جهاز حقيقي.
+
+**STATUS:** MAIN_ANDROID_CI_SUCCESS_ON_MERGED_SHA / DEBUG_ARTIFACT_UPLOADED / DOCS_QA_READY / PHYSICAL_DEVICE_ACCEPTANCE_PENDING.
