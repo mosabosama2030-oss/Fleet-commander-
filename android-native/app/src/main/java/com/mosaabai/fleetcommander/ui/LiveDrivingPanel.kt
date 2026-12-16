@@ -49,6 +49,8 @@ import com.mosaabai.fleetcommander.driving.DrivingTelemetryStore
 import com.mosaabai.fleetcommander.driving.LiveDrivingDecisionAdapter
 import com.mosaabai.fleetcommander.driving.LiveShiftDecisionInputs
 import com.mosaabai.fleetcommander.driving.LocationForegroundService
+import com.mosaabai.fleetcommander.driving.LocationTrackingPermissionBlockReason
+import com.mosaabai.fleetcommander.driving.LocationTrackingPermissionPolicy
 import com.mosaabai.fleetcommander.operations.DriverOperationsState
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.operations.RideLogStatus
