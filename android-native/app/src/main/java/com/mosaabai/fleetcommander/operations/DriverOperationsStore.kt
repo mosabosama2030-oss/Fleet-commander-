@@ -57,6 +57,11 @@ class DriverOperationsStore(context: Context) {
     }
 
     @Synchronized
+    fun appendZoneOperatingSample(sample: ZoneOperatingSample) {
+        write(DriverOperationsRules.appendZoneOperatingSample(load(), sample))
+    }
+
+    @Synchronized
     fun clear() {
         atomicFile.delete()
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
@@ -159,29 +164,6 @@ class DriverOperationsStore(context: Context) {
         }
         return output.toByteArray()
     }
-
-    private fun writeNullableDouble(data: DataOutputStream, value: Double?) {
-        data.writeBoolean(value != null)
-        value?.let(data::writeDouble)
-    }
-
-    private fun readNullableDouble(data: DataInputStream): Double? =
-        if (data.readBoolean()) data.readDouble() else null
-
-    private fun writeNullableString(data: DataOutputStream, value: String?) {
-        data.writeBoolean(value != null)
-        value?.let(data::writeUTF)
-    }
-
-    private fun readNullableString(data: DataInputStream): String? =
-        if (data.readBoolean()) data.readUTF() else null
-
-    private inline fun <reified T : Enum<T>> enumValue(value: String): T =
-        try {
-            enumValueOf<T>(value)
-        } catch (error: IllegalArgumentException) {
-            throw IOException("Driver operations file contains an invalid enum", error)
-        }
 
     private fun header(): ByteArray = byteArrayOf(
         0x46, 0x43, 0x4F, 0x50, FORMAT_VERSION.toByte(), // FCOP
