@@ -60,7 +60,7 @@ class ZonePerformanceIntelligenceEngineTest {
     }
 
     @Test
-    fun onlyFiveRecentNonNegativeSamplesCanBecomeLiveEstimate() {
+    fun onlyFiveRecentSamplesCanBecomeLiveEstimate() {
         val four = ZonePerformanceIntelligenceEngine.analyze(
             (1..4).map { ride(recordedAt = it * 1_000L) },
         )
