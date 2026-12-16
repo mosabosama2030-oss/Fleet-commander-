@@ -212,7 +212,7 @@ class ZonePerformanceIntelligenceEngineTest {
         )
         assertEquals(5, estimate?.sampleCount)
         // Median remains 120, but the loss is retained in the eligible evidence cohort.
-        assertEquals(720.0, estimate?.realizedNetPerHourEgp!!, 0.0001)
+        assertEquals(120.0, estimate?.realizedNetPerHourEgp!!, 0.0001)
     }
 
     @Test
@@ -332,13 +332,19 @@ class ZonePerformanceIntelligenceEngineTest {
     @Test
     fun freshCompleteWindowsTakePrecedenceAndStaleWindowsFallBackToFreshRides() {
         val rides = (1..5).map { ride(recordedAt = operatingNow - it * 1_000L) }
-        val windows = (1..5).map { operatingWindow(net = 240.0, ageMinutes = it.toLong()) }
+        val recentWindowAges = listOf(245L, 185L, 125L, 65L, 5L)
+        val windows = recentWindowAges.map { age ->
+            operatingWindow(net = 240.0, minutes = 60.0, ageMinutes = age)
+        }
         val report = ZonePerformanceIntelligenceEngine.analyze(rides, operatingSamples = windows)
         val preferred = ZonePerformanceIntelligenceEngine.toLiveEstimate(report.zones.single(), operatingNow)
         assertEquals(ZonePerformanceEvidenceSource.OPERATING_WINDOWS, preferred?.evidenceSource)
         assertEquals(240.0, preferred?.realizedNetPerHourEgp!!, 0.0001)
 
-        val staleWindows = (1..5).map { operatingWindow(net = 400.0, ageMinutes = 30L + it) }
+        val staleWindowAges = listOf(270L, 210L, 150L, 90L, 30L)
+        val staleWindows = staleWindowAges.map { age ->
+            operatingWindow(net = 400.0, minutes = 60.0, ageMinutes = age)
+        }
         val fallbackReport = ZonePerformanceIntelligenceEngine.analyze(rides, operatingSamples = staleWindows)
         val fallback = ZonePerformanceIntelligenceEngine.toLiveEstimate(fallbackReport.zones.single(), operatingNow)
         assertEquals(ZonePerformanceEvidenceSource.COMPLETED_RIDES, fallback?.evidenceSource)
