@@ -738,7 +738,7 @@ python -m unittest discover -s . -p 'test_*.py' -v
 - صحّح سياسة اختيار العينة: نوافذ التشغيل الخمس خلال lookback ست ساعات مع أحدث نافذة بعمر لا يزيد على 15 دقيقة لها الأولوية؛ وإلا يلزم خمس رحلات مكتملة حديثة كل واحدة على حدة.
 - أكد عدم جمع المجموعتين، وعدم حذف الخسائر من الأدلة.
 - حدّث وصف التخزين من V5 إلى V6، وصحح KDoc واسم اختبار مضلل. لا تغيير في runtime logic.
-- **CI:** run `49832303984` على الرأس `9a4fee81bb8244ae14fc429e9535582eb714394f` كان `in_progress` عند آخر قراءة؛ لا يُسجل نجاحًا قبل اكتماله.
+- **CI SUCCESS:** run `49832303984` على الرأس `9a4fee81bb8244ae14fc429e9535582eb714394f`: unit tests، `assembleDebug`، APK verification، artifact upload كلها ناجحة. Artifact: `fleet-commander-kotlin-native-debug-6e7f5839493a5c1b23a143f792e7205bde80aa84`؛ SHA-256 `a6a47fd3bfc8740c6a2a9a2e770c3abbad19d644f7f9814cb6f8ccb10d82ffb2`؛ انتهاء الاحتفاظ 2026-12-23.
 
 ### 20.4 الحالة المفتوحة والقبول
 
