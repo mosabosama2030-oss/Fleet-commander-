@@ -16,6 +16,9 @@ import java.security.MessageDigest
  */
 class RideOfferNotificationListenerService : NotificationListenerService() {
     private var serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val inboxStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        RideOfferInboxStore(applicationContext)
+    }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         super.onNotificationPosted(sbn)
@@ -47,7 +50,7 @@ class RideOfferNotificationListenerService : NotificationListenerService() {
 
         serviceScope.launch {
             runCatching {
-                RideOfferInboxStore(applicationContext).append(event)
+                inboxStore.append(event)
             }.onSuccess {
                 RideOfferEventBus.publish(event)
             }
