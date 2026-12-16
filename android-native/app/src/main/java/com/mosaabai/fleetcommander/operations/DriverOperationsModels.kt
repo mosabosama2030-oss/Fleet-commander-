@@ -214,7 +214,7 @@ object DriverOperationsRules {
             return state
         }
         check(state.decisionSnapshots.size < MAX_DECISION_SNAPSHOTS) {
-            "سجل قرارات العروض ممتلئ (500). أرشف أو صدّر السجل قبل إضافة قرار جديد؛ لم تُحذف أي لقطات سابقة."
+            "سجل قرارات العروض ممتلئ (500). أوقفنا حفظ قرارات جديدة لحماية السجل الحالي؛ لم تُحذف أي لقطات سابقة، ولا تتوفر أداة أرشفة داخل التطبيق حاليًا."
         }
         val updated = (state.decisionSnapshots + snapshot)
             .sortedBy { it.capturedAtEpochMillis }
@@ -235,7 +235,7 @@ object DriverOperationsRules {
             return state.copy(rideHistory = updated).also(::validateState)
         }
         check(state.rideHistory.size < MAX_RIDE_RECORDS) {
-            "دفتر الرحلات ممتلئ (500). أرشف أو صدّر السجل قبل إضافة رحلة جديدة؛ لم تُحذف أي سجلات سابقة."
+            "دفتر الرحلات ممتلئ (500). أوقفنا إضافة رحلات جديدة لحماية السجل الحالي؛ لم تُحذف أي سجلات سابقة، ولا تتوفر أداة أرشفة داخل التطبيق حاليًا."
         }
         val updated = (state.rideHistory + record).sortedBy { it.recordedAtEpochMillis }
         return state.copy(rideHistory = updated).also(::validateState)
