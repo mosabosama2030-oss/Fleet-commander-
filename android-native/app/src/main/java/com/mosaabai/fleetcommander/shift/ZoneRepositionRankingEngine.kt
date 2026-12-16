@@ -38,7 +38,7 @@ data class ZoneRepositionReport(
 )
 
 /**
- * Deterministic multi-destination ranker built on verified completed-ride zone cohorts.
+ * Deterministic multi-destination ranker built on one source-selected, non-pooled zone-evidence cohort.
  *
  * It requires:
  * - A usable, fresh current-zone estimate and fresh zone evidence for each destination.
