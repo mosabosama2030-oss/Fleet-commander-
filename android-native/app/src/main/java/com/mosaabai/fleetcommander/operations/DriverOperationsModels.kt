@@ -68,11 +68,13 @@ data class DriverOperationsState(
     val vehicleProfile: VehicleOperatingProfile? = null,
     val rideHistory: List<RideHistoryRecord> = emptyList(),
     val decisionSnapshots: List<RideDecisionSnapshot> = emptyList(),
+    val zoneOperatingSamples: List<ZoneOperatingSample> = emptyList(),
 )
 
 object DriverOperationsRules {
     const val MAX_RIDE_RECORDS = 500
     const val MAX_DECISION_SNAPSHOTS = 500
+    const val MAX_ZONE_OPERATING_SAMPLES = 500
     private const val MAX_RIDE_AMOUNT_EGP = 1_000_000.0
     private const val MAX_RIDE_DISTANCE_KM = 10_000.0
     private const val MAX_RIDE_DURATION_MINUTES = 10_080.0
@@ -184,6 +186,7 @@ object DriverOperationsRules {
     fun validateState(state: DriverOperationsState) {
         require(state.rideHistory.size <= MAX_RIDE_RECORDS) { "Too many ride-history records" }
         require(state.decisionSnapshots.size <= MAX_DECISION_SNAPSHOTS) { "Too many decision snapshots" }
+        require(state.zoneOperatingSamples.size <= MAX_ZONE_OPERATING_SAMPLES) { "Too many zone operating samples" }
         state.vehicleProfile?.let(::validateProfile)
         val ids = HashSet<String>(state.rideHistory.size)
         state.rideHistory.forEach {
@@ -197,6 +200,30 @@ object DriverOperationsRules {
                 "Duplicate decision snapshot provider/offer identity"
             }
         }
+        val zoneSampleIds = HashSet<String>(state.zoneOperatingSamples.size)
+        state.zoneOperatingSamples.forEach {
+            ZoneOperatingSampleRules.validate(it)
+            require(zoneSampleIds.add(it.id)) { "Duplicate zone operating sample ID" }
+        }
+    }
+
+    /** Preserve all observations; refuse overflow instead of silently evicting evidence. */
+    fun appendZoneOperatingSample(
+        state: DriverOperationsState,
+        sample: ZoneOperatingSample,
+    ): DriverOperationsState {
+        validateState(state)
+        ZoneOperatingSampleRules.validate(sample)
+        require(state.zoneOperatingSamples.none { it.id == sample.id }) {
+            "Duplicate zone operating sample ID"
+        }
+        require(state.zoneOperatingSamples.size < MAX_ZONE_OPERATING_SAMPLES) {
+            "Zone operating sample history is full; explicitly archive records before adding more"
+        }
+        return state.copy(
+            zoneOperatingSamples = (state.zoneOperatingSamples + sample)
+                .sortedBy { it.observedAtEpochMillis },
+        ).also(::validateState)
     }
 
     /** Preserve the first decision captured for an offer; repeated delivery is idempotent. */
