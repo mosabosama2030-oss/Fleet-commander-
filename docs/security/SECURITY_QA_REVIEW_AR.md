@@ -700,3 +700,57 @@ python -m unittest discover -s . -p 'test_*.py' -v
 - **UNKNOWN / NOT RUN:** لم يُثبت بعد أداء/زمن خدمة الإشعار على أجهزة منخفضة الذاكرة أو مع قيود Android OEM؛ اختبار الوحدة يختبر سلوك SharedFlow فقط.
 
 **STATUS:** NOTIFICATION_BACKPRESSURE_GUARDED / ENCRYPTED_INBOX_REMAINS_DURABLE_SOURCE / PHYSICAL_DEVICE_NOTIFICATION_ACCEPTANCE_PENDING.
+
+
+---
+
+## 20. مراجعة تزامن صندوق الإشعارات وترتيب العرض الحي — 2026-12-16
+
+**BASELINE / VERIFIED:** `main` عند `a217b1db07c78079dc512013475bbc0b3e93f6dc`. هذا الملحق يحدّث §19؛ الأقسام السابقة محفوظة كسجل زمني.
+
+### 20.1 PR #154 — قفل مشترك لمخزن العروض المشفر
+
+**OPEN / READY FOR REVIEW — NOT MERGED.**
+
+- أضيف قفل JVM مشترك على مستوى العملية لكل نسخ `RideOfferInboxStore`.
+- القفل يغطي `load` و`append` (قراءة/تعديل/كتابة كاملة) و`clear`.
+- خدمة الإشعارات تعيد استخدام نسخة مخزن واحدة عبر lazy initialization.
+- **CI SUCCESS:** run `49788443851` على الرأس `951cc27301147e2a3086d9562819d6e40049ed44`: unit tests، assembleDebug، APK verification، artifact upload.
+- اختبار التزامن يستخدم 8 عمال و2,000 عملية على critical section مشترك؛ لا يختبر AtomicFile/Android Keystore فعليًا تحت تزامن جهاز حقيقي.
+- القفل داخل العملية فقط. لا يوجد إعداد process منفصل للخدمة حاليًا؛ أي نقل مستقبلي إلى process آخر يتطلب قفلًا بين العمليات أو FileLock.
+
+### 20.2 PR #155 — منع رجوع العرض الحي إلى إشعار أقدم
+
+**OPEN / NOT MERGED.**
+
+- ثبت الفحص أن `RideOfferNotificationListenerService` يطلق coroutine مستقلة لكل إشعار، وأن اكتمال عمليات الحفظ لا يضمن ترتيب نشرها.
+- المستهلكان `LiveShiftDecisionPanel` و`RideOfferEconomicsPanel` يستهلكان حدث EventBus مباشرة؛ لذلك كان من الممكن أن يستبدل إشعار أقدم العرض الأحدث.
+- أضيف `MonotonicRideOfferPublisher` متزامن: لا ينشر timestamp أقدم، ولا حدثًا ذا timestamp مساوٍ ملتبسًا. الأحداث نفسها تبقى في الصندوق المشفر؛ القيد يخص الإشارة الحية فقط.
+- **CI SUCCESS:** run `49831589495` على الرأس `a6adcea95fb4cce8e181f59646a6d2b1ed9403ea`: unit tests، assembleDebug، APK verification، artifact upload.
+- الاختبارات تغطي أحداثًا قديمة/متساوية الوقت و8 ناشرين متزامنين على 2,000 حدث؛ لا تختبر صيغ إشعارات Uber/DiDi الحقيقية أو callbacks على هاتف فعلي.
+- الحد المحافظ: عند تساوي millisecond، أول حدث منشور فقط يصل للمسار الحي؛ الحدث الآخر لا يُحذف من السجل المشفر، لكنه لا يستبدل العرض الحي لغياب ترتيب موثوق.
+
+### 20.3 PR #156 — تصحيح وثيقة Adaptive Zone القديمة
+
+**OPEN / NOT MERGED — CI IN PROGRESS AT LAST CHECK.**
+
+- صحّح وصف مصدر البيانات من completed rides فقط إلى مصدرين منفصلين: completed rides وcomplete operating windows.
+- صحّح سياسة اختيار العينة: نوافذ التشغيل الخمس خلال lookback ست ساعات مع أحدث نافذة بعمر لا يزيد على 15 دقيقة لها الأولوية؛ وإلا يلزم خمس رحلات مكتملة حديثة كل واحدة على حدة.
+- أكد عدم جمع المجموعتين، وعدم حذف الخسائر من الأدلة.
+- حدّث وصف التخزين من V5 إلى V6، وصحح KDoc واسم اختبار مضلل. لا تغيير في runtime logic.
+- **CI:** run `49832303984` على الرأس `9a4fee81bb8244ae14fc429e9535582eb714394f` كان `in_progress` عند آخر قراءة؛ لا يُسجل نجاحًا قبل اكتماله.
+
+### 20.4 الحالة المفتوحة والقبول
+
+| PR | الحالة | CI على الرأس |
+|---|---|---|
+| #154 | مفتوح، Ready for review | SUCCESS |
+| #155 | مفتوح، Ready for review | SUCCESS |
+| #156 | مفتوح، توثيق/اختبار | IN PROGRESS عند آخر قراءة |
+
+- **NOT MERGED:** لم يُدمج أي من #154 أو #155 أو #156 في هذه اللقطة.
+- **UNKNOWN / NOT RUN:** لا يوجد اختبار فعلي على جهاز Android للإشعارات المتتابعة، أو مشاركة AtomicFile/Keystore تحت ضغط حقيقي، أو ترتيب الإشعارات بين Uber وDiDi.
+- **VERIFIED:** لا يتغير مسار قبول/رفض الرحلات؛ هذه التعديلات تضبط التخزين وترتيب الإشارات ولا تنفذ تفاعلًا مع تطبيقات المنصات.
+- **REMAINING:** اختبار Notification Access واقعي على الهاتف، إعادة تشغيل التطبيق أثناء استقبال العروض، التكرار، وصول إشعارات متقاربة/متساوية الوقت، وفشل التخزين/إعادة المحاولة.
+
+**STATUS:** ENCRYPTED_INBOX_PROCESS_LOCK_CI_SUCCESS / MONOTONIC_LIVE_EVENT_ORDER_CI_SUCCESS / ZONE_DOC_RECONCILIATION_PENDING_CI / PHYSICAL_DEVICE_NOTIFICATION_ACCEPTANCE_PENDING / HUMAN_REVIEW_AND_MERGE_REQUIRED.
