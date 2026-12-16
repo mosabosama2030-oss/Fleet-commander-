@@ -90,6 +90,75 @@ class DriverOperationsRulesTest {
         assertTrue(largePayout is IllegalArgumentException)
     }
 
+
+    @Test
+    fun zoneOperatingSamplesRequireRealWindowEndAndBoundedValues() {
+        val sample = ZoneOperatingSample(
+            id = UUID.randomUUID().toString(),
+            zoneId = "Nasr-City",
+            recordedAtEpochMillis = 20_000L,
+            observedAtEpochMillis = 19_000L,
+            actualNetEgp = -25.0,
+            operatingMinutes = 45.0,
+            operatingKilometers = 12.0,
+        )
+        ZoneOperatingSampleRules.validate(sample)
+        assertTrue(sample.actualNetEgp < 0.0)
+
+        val futureWindow = runCatching {
+            ZoneOperatingSampleRules.validate(sample.copy(observedAtEpochMillis = 21_000L))
+        }.exceptionOrNull()
+        val nonFinite = runCatching {
+            ZoneOperatingSampleRules.validate(sample.copy(actualNetEgp = Double.POSITIVE_INFINITY))
+        }.exceptionOrNull()
+        assertTrue(futureWindow is IllegalArgumentException)
+        assertTrue(nonFinite is IllegalArgumentException)
+    }
+
+    @Test
+    fun zoneOperatingSampleClockParserRejectsImpossibleAndMalformedTimes() {
+        assertTrue(ZoneOperatingSampleRules.parseObservedAtEpochMillis("2026-12-16 10:30") != null)
+        assertNull(ZoneOperatingSampleRules.parseObservedAtEpochMillis("2026-02-30 10:30"))
+        assertNull(ZoneOperatingSampleRules.parseObservedAtEpochMillis("16/12/2026 10:30"))
+        assertNull(ZoneOperatingSampleRules.parseObservedAtEpochMillis("2026-12-16 25:30"))
+    }
+
+    @Test
+    fun zoneOperatingSampleAppendRejectsDuplicatesAndPreservesAtCapacity() {
+        val sample = ZoneOperatingSample(
+            id = UUID.randomUUID().toString(),
+            zoneId = "Nasr-City",
+            recordedAtEpochMillis = 20_000L,
+            observedAtEpochMillis = 19_000L,
+            actualNetEgp = 80.0,
+            operatingMinutes = 45.0,
+            operatingKilometers = 12.0,
+        )
+        val first = DriverOperationsRules.appendZoneOperatingSample(DriverOperationsState(), sample)
+        assertEquals(sample, first.zoneOperatingSamples.single())
+        assertTrue(runCatching {
+            DriverOperationsRules.appendZoneOperatingSample(first, sample)
+        }.isFailure)
+
+        val full = DriverOperationsState(
+            zoneOperatingSamples = (0 until DriverOperationsRules.MAX_ZONE_OPERATING_SAMPLES).map { index ->
+                sample.copy(
+                    id = UUID.randomUUID().toString(),
+                    recordedAtEpochMillis = 20_000L + index,
+                    observedAtEpochMillis = 19_000L + index,
+                )
+            },
+        )
+        assertTrue(runCatching {
+            DriverOperationsRules.appendZoneOperatingSample(full, sample.copy(
+                id = UUID.randomUUID().toString(),
+                recordedAtEpochMillis = 30_000L,
+                observedAtEpochMillis = 29_000L,
+            ))
+        }.isFailure)
+        assertEquals(DriverOperationsRules.MAX_ZONE_OPERATING_SAMPLES, full.zoneOperatingSamples.size)
+    }
+
     @Test
     fun nonCompletedRideDoesNotClaimActualNet() {
         val record = RideHistoryRecord(
