@@ -5,10 +5,14 @@ import com.mosaabai.fleetcommander.operations.RideDecisionSnapshot
 import com.mosaabai.fleetcommander.operations.RideDecisionSnapshotRules
 import com.mosaabai.fleetcommander.operations.RideHistoryRecord
 import com.mosaabai.fleetcommander.operations.RideLogStatus
+import com.mosaabai.fleetcommander.operations.ZoneOperatingSample
+import com.mosaabai.fleetcommander.operations.ZoneOperatingSampleRules
 
 /**
  * Sample maturity is a descriptive sample-size band, not a confidence interval.
  */
+enum class ZonePerformanceEvidenceSource { COMPLETED_RIDE, OPERATING_WINDOW }
+
 enum class ZoneEvidenceMaturity {
     EXPLORATORY,
     LIMITED,
@@ -23,17 +27,27 @@ data class ZonePerformanceObservation(
     val observedAtEpochMillis: Long,
 )
 
+data class ZoneOperatingWindowObservation(
+    val netPerHourEgp: Double,
+    val netPerKmEgp: Double,
+    val actualNetEgp: Double,
+    val observedAtEpochMillis: Long,
+    val recordedAtEpochMillis: Long,
+)
+
 data class ZonePerformanceMetrics(
     val zoneId: String,
     val completedSampleCount: Int,
     val medianNetPerHourEgp: Double,
     val medianNetPerKmEgp: Double,
-    val medianWaitBeforeRideMinutes: Double,
-    val medianNetPerRideEgp: Double,
+    val medianWaitBeforeRideMinutes: Double?,
+    val medianNetPerRideEgp: Double?,
     val mostRecentObservedAtEpochMillis: Long,
     val evidenceMaturity: ZoneEvidenceMaturity,
     /** Individual outcome evidence is retained so freshness is checked per sample. */
     val observations: List<ZonePerformanceObservation> = emptyList(),
+    val operatingWindowSampleCount: Int = 0,
+    val operatingWindowObservations: List<ZoneOperatingWindowObservation> = emptyList(),
 )
 
 data class ZonePerformanceReport(
@@ -41,6 +55,7 @@ data class ZonePerformanceReport(
     val taggedCompletedRideCount: Int,
     val untaggedCompletedRideCount: Int,
     val zones: List<ZonePerformanceMetrics>,
+    val operatingWindowSampleCount: Int = 0,
 )
 
 /**
@@ -68,6 +83,7 @@ object ZonePerformanceIntelligenceEngine {
     fun analyze(
         records: List<RideHistoryRecord>,
         decisionSnapshots: List<RideDecisionSnapshot> = emptyList(),
+        operatingSamples: List<ZoneOperatingSample> = emptyList(),
     ): ZonePerformanceReport {
         records.forEach(DriverOperationsRules::validateRecord)
         decisionSnapshots.forEach(RideDecisionSnapshotRules::validate)
@@ -106,17 +122,36 @@ object ZonePerformanceIntelligenceEngine {
             )
         }
 
-        val zones = samples.groupBy { it.zoneId }.map { (zoneId, values) ->
+        val seenWindowIds = HashSet<String>(operatingSamples.size)
+        val validOperatingSamples = operatingSamples.filter { sample ->
+            val valid = runCatching { ZoneOperatingSampleRules.validate(sample) }.isSuccess
+            valid && seenWindowIds.add(sample.id)
+        }
+        val windowsByZone = validOperatingSamples.groupBy { ZoneOperatingSampleRules.key(it.zoneId) }
+        val ridesByZone = samples.groupBy { ZoneOperatingSampleRules.key(it.zoneId) }
+        val zoneKeys = ridesByZone.keys + windowsByZone.keys
+        val zones = zoneKeys.mapNotNull { key ->
+            val rideValues = ridesByZone[key].orEmpty()
+            val windowValues = windowsByZone[key].orEmpty()
+            val latestRide = rideValues.maxOfOrNull { it.observedAtEpochMillis } ?: 0L
+            val latestWindow = windowValues.maxOfOrNull { it.observedAtEpochMillis } ?: 0L
+            val latest = maxOf(latestRide, latestWindow)
+            val primaryCount = if (rideValues.isNotEmpty()) rideValues.size else windowValues.size
+            val primaryHourly = if (rideValues.isNotEmpty()) rideValues.map { it.netPerHourEgp }
+                else windowValues.mapNotNull { windowRatePerHour(it) }
+            val primaryPerKm = if (rideValues.isNotEmpty()) rideValues.map { it.netPerKmEgp }
+                else windowValues.mapNotNull { windowRatePerKm(it) }
+            if (primaryHourly.isEmpty() || primaryPerKm.isEmpty()) return@mapNotNull null
             ZonePerformanceMetrics(
-                zoneId = zoneId,
-                completedSampleCount = values.size,
-                medianNetPerHourEgp = median(values.map { it.netPerHourEgp }),
-                medianNetPerKmEgp = median(values.map { it.netPerKmEgp }),
-                medianWaitBeforeRideMinutes = median(values.map { it.waitMinutes }),
-                medianNetPerRideEgp = median(values.map { it.netEgp }),
-                mostRecentObservedAtEpochMillis = values.maxOf { it.observedAtEpochMillis },
-                evidenceMaturity = maturity(values.size),
-                observations = values.map {
+                zoneId = (rideValues.firstOrNull()?.zoneId ?: windowValues.first().zoneId).trim(),
+                completedSampleCount = rideValues.size,
+                medianNetPerHourEgp = median(primaryHourly),
+                medianNetPerKmEgp = median(primaryPerKm),
+                medianWaitBeforeRideMinutes = rideValues.takeIf { it.isNotEmpty() }?.let { median(it.map { row -> row.waitMinutes }) },
+                medianNetPerRideEgp = rideValues.takeIf { it.isNotEmpty() }?.let { median(it.map { row -> row.netEgp }) },
+                mostRecentObservedAtEpochMillis = latest,
+                evidenceMaturity = maturity(primaryCount),
+                observations = rideValues.map {
                     ZonePerformanceObservation(
                         netPerHourEgp = it.netPerHourEgp,
                         netPerKmEgp = it.netPerKmEgp,
@@ -125,11 +160,23 @@ object ZonePerformanceIntelligenceEngine {
                         observedAtEpochMillis = it.observedAtEpochMillis,
                     )
                 },
+                operatingWindowSampleCount = windowValues.size,
+                operatingWindowObservations = windowValues.mapNotNull { sample ->
+                    val perHour = windowRatePerHour(sample) ?: return@mapNotNull null
+                    val perKm = windowRatePerKm(sample) ?: return@mapNotNull null
+                    ZoneOperatingWindowObservation(
+                        netPerHourEgp = perHour,
+                        netPerKmEgp = perKm,
+                        actualNetEgp = sample.actualNetEgp,
+                        observedAtEpochMillis = sample.observedAtEpochMillis,
+                        recordedAtEpochMillis = sample.recordedAtEpochMillis,
+                    )
+                },
             )
         }.sortedWith(
             compareByDescending<ZonePerformanceMetrics> { it.medianNetPerHourEgp }
                 .thenByDescending { it.medianNetPerKmEgp }
-                .thenByDescending { it.completedSampleCount }
+                .thenByDescending { it.completedSampleCount + it.operatingWindowSampleCount }
                 .thenBy { it.zoneId },
         )
 
@@ -138,6 +185,7 @@ object ZonePerformanceIntelligenceEngine {
             taggedCompletedRideCount = samples.size,
             untaggedCompletedRideCount = completed.size - samples.size,
             zones = zones,
+            operatingWindowSampleCount = validOperatingSamples.size,
         )
     }
 
@@ -150,30 +198,55 @@ object ZonePerformanceIntelligenceEngine {
         nowEpochMillis: Long,
         minimumSamples: Int = MINIMUM_SAMPLES_FOR_LIVE_GUIDANCE,
         maximumAgeMillis: Long = DEFAULT_MAX_EVIDENCE_AGE_MILLIS,
+        evidenceSource: ZonePerformanceEvidenceSource = ZonePerformanceEvidenceSource.COMPLETED_RIDE,
     ): InMotionZoneEstimate? {
         require(nowEpochMillis >= 0L) { "nowEpochMillis cannot be negative" }
         require(minimumSamples > 0) { "minimumSamples must be positive" }
         require(maximumAgeMillis > 0L) { "maximumAgeMillis must be positive" }
         metrics ?: return null
 
-        val oldestUsableAt = (nowEpochMillis - maximumAgeMillis).coerceAtLeast(0L)
-        val freshObservations = metrics.observations.filter { sample ->
-            sample.observedAtEpochMillis in oldestUsableAt..nowEpochMillis &&
-                sample.netPerHourEgp.isFinite() &&
-                sample.netPerKmEgp.isFinite() &&
-                sample.waitBeforeRideMinutes.isFinite() && sample.waitBeforeRideMinutes >= 0.0 &&
-                sample.netPerRideEgp.isFinite()
+        val freshRideObservations: List<ZonePerformanceObservation> =
+            metrics.observations.filter { sample ->
+                val oldestUsableAt = (nowEpochMillis - maximumAgeMillis).coerceAtLeast(0L)
+                sample.observedAtEpochMillis in oldestUsableAt..nowEpochMillis &&
+                    sample.netPerHourEgp.isFinite() &&
+                    sample.netPerKmEgp.isFinite() &&
+                    sample.waitBeforeRideMinutes.isFinite() && sample.waitBeforeRideMinutes >= 0.0 &&
+                    sample.netPerRideEgp.isFinite()
+            }
+        val freshWindowObservations: List<ZoneOperatingWindowObservation> = run {
+            val lookbackStart = (nowEpochMillis - ZoneOperatingSampleRules.MAX_LOOKBACK_MILLIS).coerceAtLeast(0L)
+            val eligible = metrics.operatingWindowObservations.filter { sample ->
+                sample.observedAtEpochMillis in lookbackStart..nowEpochMillis &&
+                    sample.recordedAtEpochMillis in 1L..nowEpochMillis &&
+                    sample.netPerHourEgp.isFinite() && sample.netPerKmEgp.isFinite()
+            }
+            val latest = eligible.maxOfOrNull { it.observedAtEpochMillis }
+            if (latest == null || nowEpochMillis - latest > maximumAgeMillis) emptyList() else eligible
         }
-        if (freshObservations.size < minimumSamples) return null
 
-        val observedAt = freshObservations.maxOf { it.observedAtEpochMillis }
-        return InMotionZoneEstimate(
-            zoneId = metrics.zoneId,
-            realizedNetPerHourEgp = median(freshObservations.map { it.netPerHourEgp }),
-            realizedNetPerKmEgp = median(freshObservations.map { it.netPerKmEgp }),
-            sampleCount = freshObservations.size,
-            observedAtEpochMillis = observedAt,
-        )
+        return when (evidenceSource) {
+            ZonePerformanceEvidenceSource.COMPLETED_RIDE -> {
+                if (freshRideObservations.size < minimumSamples) return null
+                InMotionZoneEstimate(
+                    zoneId = metrics.zoneId,
+                    realizedNetPerHourEgp = median(freshRideObservations.map { it.netPerHourEgp }),
+                    realizedNetPerKmEgp = median(freshRideObservations.map { it.netPerKmEgp }),
+                    sampleCount = freshRideObservations.size,
+                    observedAtEpochMillis = freshRideObservations.maxOf { it.observedAtEpochMillis },
+                )
+            }
+            ZonePerformanceEvidenceSource.OPERATING_WINDOW -> {
+                if (freshWindowObservations.size < minimumSamples) return null
+                InMotionZoneEstimate(
+                    zoneId = metrics.zoneId,
+                    realizedNetPerHourEgp = median(freshWindowObservations.map { it.netPerHourEgp }),
+                    realizedNetPerKmEgp = median(freshWindowObservations.map { it.netPerKmEgp }),
+                    sampleCount = freshWindowObservations.size,
+                    observedAtEpochMillis = freshWindowObservations.maxOf { it.observedAtEpochMillis },
+                )
+            }
+        }
     }
 
     /** Best evidence-backed alternative; the caller must still supply route cost and time. */
@@ -183,9 +256,10 @@ object ZonePerformanceIntelligenceEngine {
         nowEpochMillis: Long,
         minimumSamples: Int = MINIMUM_SAMPLES_FOR_LIVE_GUIDANCE,
         maximumAgeMillis: Long = DEFAULT_MAX_EVIDENCE_AGE_MILLIS,
+        evidenceSource: ZonePerformanceEvidenceSource = ZonePerformanceEvidenceSource.COMPLETED_RIDE,
     ): InMotionZoneEstimate? = report.zones.asSequence()
         .filter { it.zoneId != currentZoneId }
-        .mapNotNull { toLiveEstimate(it, nowEpochMillis, minimumSamples, maximumAgeMillis) }
+        .mapNotNull { toLiveEstimate(it, nowEpochMillis, minimumSamples, maximumAgeMillis, evidenceSource) }
         .sortedWith(
             compareByDescending<InMotionZoneEstimate> { it.realizedNetPerHourEgp }
                 .thenByDescending { it.realizedNetPerKmEgp }
@@ -193,6 +267,28 @@ object ZonePerformanceIntelligenceEngine {
                 .thenBy { it.zoneId },
         )
         .firstOrNull()
+
+    /**
+     * Select one evidence source for the whole reposition comparison. This avoids mixing
+     * a whole operating window in one zone with a single completed ride in another.
+     */
+    fun preferredLiveEvidenceSource(
+        metrics: ZonePerformanceMetrics?,
+        nowEpochMillis: Long,
+        minimumSamples: Int = MINIMUM_SAMPLES_FOR_LIVE_GUIDANCE,
+        maximumAgeMillis: Long = DEFAULT_MAX_EVIDENCE_AGE_MILLIS,
+    ): ZonePerformanceEvidenceSource {
+        if (toLiveEstimate(metrics, nowEpochMillis, minimumSamples, maximumAgeMillis,
+                ZonePerformanceEvidenceSource.OPERATING_WINDOW) != null
+        ) return ZonePerformanceEvidenceSource.OPERATING_WINDOW
+        return ZonePerformanceEvidenceSource.COMPLETED_RIDE
+    }
+
+    private fun windowRatePerHour(sample: ZoneOperatingSample): Double? =
+        (sample.actualNetEgp / (sample.operatingMinutes / 60.0)).takeIf { it.isFinite() }
+
+    private fun windowRatePerKm(sample: ZoneOperatingSample): Double? =
+        (sample.actualNetEgp / sample.operatingKilometers).takeIf { it.isFinite() }
 
     private fun maturity(count: Int): ZoneEvidenceMaturity = when {
         count >= PROVISIONAL_SAMPLE_MINIMUM -> ZoneEvidenceMaturity.PROVISIONAL
