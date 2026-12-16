@@ -62,4 +62,55 @@ class RideOfferEventBusTest {
             collector.cancelAndJoin()
         }
     }
+
+    @Test
+    fun olderAndSameMillisecondOffersCannotReplaceTheLiveOffer() {
+        val emitted = mutableListOf<RideOfferEvent>()
+        val publisher = MonotonicRideOfferPublisher { event ->
+            emitted += event
+            true
+        }
+
+        assertTrue(publisher.publish(event("newest", 2_000L)))
+        assertTrue(!publisher.publish(event("older", 1_999L)))
+        assertTrue(!publisher.publish(event("ambiguous-same-time", 2_000L)))
+
+        assertEquals(listOf("newest"), emitted.map { it.id })
+    }
+
+    @Test
+    fun concurrentPublishersNeverEmitAnOlderTimestampAfterANewerOne() = runBlocking {
+        val emitted = java.util.Collections.synchronizedList(mutableListOf<Long>())
+        val publisher = MonotonicRideOfferPublisher { offer ->
+            emitted += offer.receivedAtEpochMillis
+            true
+        }
+        val workers = 8
+        val eventsPerWorker = 250
+        val executor = java.util.concurrent.Executors.newFixedThreadPool(workers)
+        val start = java.util.concurrent.CountDownLatch(1)
+
+        try {
+            val jobs = (0 until workers).map { worker ->
+                executor.submit {
+                    assertTrue(start.await(2, TimeUnit.SECONDS))
+                    repeat(eventsPerWorker) { index ->
+                        val timestamp = (worker * eventsPerWorker + index + 1).toLong()
+                        publisher.publish(event("offer-$timestamp", timestamp))
+                    }
+                }
+            }
+
+            start.countDown()
+            jobs.forEach { it.get(10, TimeUnit.SECONDS) }
+
+            val ordered = synchronized(emitted) { emitted.toList() }
+            assertTrue(ordered.isNotEmpty())
+            assertTrue(ordered.zipWithNext().all { (older, newer) -> older < newer })
+            assertEquals((workers * eventsPerWorker).toLong(), ordered.last())
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
 }
