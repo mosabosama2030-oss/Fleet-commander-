@@ -7,12 +7,12 @@ Route the existing deterministic live-offer recommendation to the driver's Egypt
 ## Data path
 
 1. `RideOfferNotificationListenerService` parses a supported provider notification into a structured `RideOfferEvent`.
-2. `LiveShiftDecisionPanel` combines the event with explicit driver inputs and the encrypted local vehicle profile.
+2. `LiveShiftDecisionPanel` combines the event with explicit driver inputs and the encrypted local vehicle profile. Passenger-ride duration and empty-return duration are entered separately; both sources are retained, and the coordinator derives their full-cycle total. Missing return time blocks scoring rather than becoming zero.
 3. `RideOfferShiftFactMapper` and `ShiftDecisionSession` produce the existing `ShiftDecisionCard`.
 4. `DrivingDecisionVoiceGate` checks the selected operational phase, live GPS freshness, offer freshness, matching offer ID, completed recommendation, driver-confirmation boundary, and duplicate/cooldown state.
 5. The existing `OnDeviceVoiceController` speaks the recommendation when voice output is enabled.
 
-The new gate does not recalculate fare, commission, vehicle cost, or shift economics. The existing decision session remains the calculation authority for the live offer.
+The voice gate does not recalculate fare, commission, vehicle cost, or shift economics. The existing decision session remains the calculation authority for the live offer and passes full-cycle duration (passenger ride plus empty return) to the shared deterministic economics kernel.
 
 ## Speech eligibility
 
