@@ -754,3 +754,24 @@ python -m unittest discover -s . -p 'test_*.py' -v
 - **REMAINING:** اختبار Notification Access واقعي على الهاتف، إعادة تشغيل التطبيق أثناء استقبال العروض، التكرار، وصول إشعارات متقاربة/متساوية الوقت، وفشل التخزين/إعادة المحاولة.
 
 **STATUS:** ENCRYPTED_INBOX_PROCESS_LOCK_CI_SUCCESS / MONOTONIC_LIVE_EVENT_ORDER_CI_SUCCESS / ZONE_DOC_RECONCILIATION_PENDING_CI / PHYSICAL_DEVICE_NOTIFICATION_ACCEPTANCE_PENDING / HUMAN_REVIEW_AND_MERGE_REQUIRED.
+
+
+### 20.5 تحديث الرؤوس الحالية وسلسلة التبعية — 2026-12-16
+
+**VERIFIED:** `main` ما زال عند `a217b1db07c78079dc512013475bbc0b3e93f6dc`. لم يتم دمج أي من الطلبات #154–#158.
+
+| PR | Base → Head الحالي | CI على الرأس الحالي | الحالة |
+|---|---|---|---|
+| #154 | `main` → `266899420318c902d2d4143acd2c3cb6b00e7d28` | SUCCESS — run `49833287033` | مفتوح، جاهز للمراجعة |
+| #155 | `main` → `a6adcea95fb4cce8e181f59646a6d2b1ed9403ea` | SUCCESS — run `49831589495` | مفتوح؛ يغطي ترتيب الأحداث داخل العملية بعد أول نشر |
+| #156 | `main` → `9a4fee81bb8244ae14fc429e9535582eb714394f` | SUCCESS — run `49832303984` | مفتوح، توثيق توافق V6 |
+| #157 | `main` → `63cddcf4582e5e3c125b3a308245d1a51adc014a` | Documentation-only; لا workflow مطابق لمساراته | مفتوح، تحديث QA |
+| #158 | #154 branch `266899420318c902d2d4143acd2c3cb6b00e7d28` → `77dbea2ea7b0b2b9400ff6b4553f77bb4ca2fab2` | run `49833902736` IN PROGRESS عند آخر قراءة | مفتوح، فرع تابع لـ#154 |
+
+- **PR #158 supersedes the partial ordering behavior in #155:** it contains the same monotonic event gate and extends it by hydrating the timestamp floor from the encrypted inbox on `onListenerConnected` and immediately before event persistence/publication. Its first CI run (`49833519190`) failed at Kotlin test compilation because two trailing lambdas bound to the Boolean constructor parameter; the calls were corrected with named `emit` arguments. The corrected head is `77dbea2`, and its new run is `49833902736`. Do not treat the failed first attempt as a failure of the corrected head.
+- **Dependency order:** #154 provides the process-wide inbox lock and cached store. #158 is built on that exact branch. If the changes are kept stacked, #154 must be merged first, then #158 must be retargeted to `main` or otherwise reconciled. An alternative is to retarget #158 to `main` after its CI passes; that makes it a consolidated PR containing #154's changes plus the durable watermark change. Human Director decides the merge path.
+- #155 remains open only as the earlier standalone version; close it as superseded only after #158's corrected head has passed CI and the consolidated PR diff has been checked.
+- #154's latest CI success is on head `2668994`, not the earlier `951cc273`; the QA history above preserves both run records.
+- The remaining physical-device tests are unchanged: real Uber/DiDi notification callbacks, notification shade active-notification replay, Android Keystore/AtomicFile under interruption, and app/service restart ordering.
+
+**STATUS:** INBOX_LOCK_CI_SUCCESS_ON_CURRENT_HEAD / ZONE_DOCS_CI_SUCCESS_ON_CURRENT_HEAD / QA_REPORT_CURRENT_HEAD_UPDATED / DURABLE_WATERMARK_FIX_CI_PENDING / NO_MERGE_OR_DEPLOY.
