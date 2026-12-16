@@ -10,7 +10,7 @@ driver-entered values, and the deterministic local shift decision engine.
 - Vehicle profile and operating assumptions are supplied as sourced values.
 - Manual overrides take precedence. A partially supplied override is not hidden by falling back to notification data.
 - Fare basis remains explicit. Commission is required only for gross-before-fee fares.
-- Empty-return distance and complete duration remain mandatory inputs to a recommendation.
+- Empty-return distance, passenger-ride duration, and empty-return duration are separate, sourced mandatory inputs. The coordinator derives full-cycle duration as ride duration plus empty-return duration; it never assumes return time is zero. Missing or invalid components block the recommendation.
 
 ## Output
 
