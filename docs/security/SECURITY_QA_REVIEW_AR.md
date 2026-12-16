@@ -775,3 +775,41 @@ python -m unittest discover -s . -p 'test_*.py' -v
 - The remaining physical-device tests are unchanged: real Uber/DiDi notification callbacks, notification shade active-notification replay, Android Keystore/AtomicFile under interruption, and app/service restart ordering.
 
 **STATUS:** INBOX_LOCK_CI_SUCCESS_ON_CURRENT_HEAD / ZONE_DOCS_CI_SUCCESS_ON_CURRENT_HEAD / QA_REPORT_CURRENT_HEAD_UPDATED / DURABLE_WATERMARK_FIX_CI_PENDING / NO_MERGE_OR_DEPLOY.
+
+
+---
+
+## 20.6 الحالة النهائية بعد مراجعة ودمج التداخلات — 2026-12-16
+
+**BASELINE / VERIFIED:** `main` عند `f0db86069ea54bde0eb68b2efdc5cecf104bac84`. هذا الملحق هو الحالة الأحدث ويصحح حالة الطلبات في §20.4–§20.5؛ تبقى تلك الفقرات سجلًا زمنيًا لما كان صحيحًا وقت كتابتها.
+
+### PRs والدمج
+
+| PR | النتيجة | الدليل |
+|---|---|---|
+| #158 | **MERGED** عبر squash commit `2a09e414daab24caed29410d417a023a657d122e` | Android CI run [49833902736](https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/49833902736) SUCCESS على exact head `77dbea2ea7b0b2b9400ff6b4553f77bb4ca2fab2` |
+| #156 | **MERGED** عبر squash commit `f0db86069ea54bde0eb68b2efdc5cecf104bac84` | Android CI run [49832303984](https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/49832303984) SUCCESS على exact head `9a4fee81bb8244ae14fc429e9535582eb714394f` |
+| #154 | **CLOSED — SUPERSEDED, NOT MERGED** | تغييرات القفل المشترك مضمنة في #158 |
+| #155 | **CLOSED — SUPERSEDED, NOT MERGED** | بوابة monotonic داخل العملية أصبحت جزءًا من الحل المتين في #158 |
+| #157 | **OPEN — QA REPORT UPDATE** | هذا التحديث؛ توثيق فقط، ومساراته لا تطلق Android Native workflow |
+
+### ما دخل إلى main من #158
+
+- قفل JVM مشترك يغطي `load` و`append` كاملةً و`clear` لكل نسخ مخزن الصندوق المشفر.
+- إعادة استخدام مخزن واحد داخل Notification Listener.
+- رفض الحدث الأقدم أو المساوي زمنيًا من مجرى القرار الحي، مع إبقاء الحدث المسجل في الصندوق المشفر.
+- استعادة حد الترتيب الزمني من `StatusBarNotification.postTime` المحفوظ قبل النشر الحي، بما في ذلك بعد إعادة تشغيل العملية.
+- لا يجري تنفيذ قبول/رفض للرحلات، ولا اتصال API خاص بـUber/DiDi، ولا حفظ لنص الإشعار الخام.
+
+### نتائج CI وحدودها
+
+- **VERIFIED:** run `49833902736` نجح على الرأس `77dbea2`، بعد تضمين commit القفل #154 كقاعدة للفرع. نجحت Kotlin unit tests و`assembleDebug` والتحقق من وجود APK ورفع artifact.
+- **VERIFIED:** run `49833287033` نجح بصورة مستقلة على رأس #154 `2668994`.
+- **VERIFIED:** run `49832303984` نجح على رأس #156 `9a4fee8` بعد اختبارات Kotlin وبناء Debug APK والتحقق ورفع artifact.
+- **VERIFIED:** الدمج الأول #158 أدى إلى push workflow run `49876941370` على main SHA `2a09e41`، لكنه أُلغي عند وصول تحديث main اللاحق.
+- **IN PROGRESS AT LAST CHECK:** Android Native main push run `49877025088` على SHA `f0db86069ea54bde0eb68b2efdc5cecf104bac84`. لا يُسجل نجاحه حتى يصبح `completed/success`.
+- **UNKNOWN / NOT RUN:** لا يوجد قبول على هاتف Android فعلي لإذن Notification Access، أو إعادة تشغيل الخدمة مع إشعارات Uber/DiDi، أو سلامة AtomicFile/Keystore تحت انقطاع/ضغط حقيقي.
+- القفل من نوع JVM process-wide؛ إذا نُقلت الخدمة مستقبلًا إلى process آخر فستلزم آلية inter-process lock.
+- المخرج المنشور في CI هو Debug APK، وليس Production Release موقّعًا.
+
+**STATUS:** NOTIFICATION_INBOX_LOCK_MERGED / DURABLE_EVENT_WATERMARK_MERGED / ZONE_DOCS_V6_ALIGNED / DUPLICATE_PRS_CLOSED / MAIN_CI_PENDING_AT_LAST_CHECK / PHYSICAL_DEVICE_ACCEPTANCE_PENDING.
