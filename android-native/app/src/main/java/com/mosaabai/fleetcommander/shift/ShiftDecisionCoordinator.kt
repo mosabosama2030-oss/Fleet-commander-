@@ -137,7 +137,12 @@ class ShiftDecisionCoordinator(
 
         val missing = (assessment.missingFields - "totalDurationMinutes") +
             missingDurationFields
-        val invalid = assessment.invalidFields + invalidDurationFields
+        val baseInvalid = if (invalidDurationFields.isNotEmpty()) {
+            assessment.invalidFields - "totalDurationMinutes"
+        } else {
+            assessment.invalidFields
+        }
+        val invalid = baseInvalid + invalidDurationFields
         val durationProvenance = buildMap<String, ShiftInputSource> {
             rideDuration.source?.let { put("rideDurationMinutes", it) }
             returnDuration.source?.let { put("emptyReturnDurationMinutes", it) }
