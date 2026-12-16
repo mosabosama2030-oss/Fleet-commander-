@@ -47,6 +47,8 @@ import com.mosaabai.fleetcommander.driving.DrivingTelemetryEventBus
 import com.mosaabai.fleetcommander.driving.DrivingTelemetrySnapshot
 import com.mosaabai.fleetcommander.driving.DrivingTelemetryStore
 import com.mosaabai.fleetcommander.driving.LiveDrivingDecisionAdapter
+import com.mosaabai.fleetcommander.driving.InMotionVoiceAnnouncementGate
+import com.mosaabai.fleetcommander.driving.InMotionVoiceAnnouncementInput
 import com.mosaabai.fleetcommander.driving.LiveShiftDecisionInputs
 import com.mosaabai.fleetcommander.driving.LocationForegroundService
 import com.mosaabai.fleetcommander.driving.LocationTrackingPermissionBlockReason
@@ -114,8 +116,7 @@ fun LiveDrivingPanel(
     var confirmedDestinationRoutes by remember { mutableStateOf<List<ZoneRepositionRouteInput>>(emptyList()) }
     var destinationRouteStatus by remember { mutableStateOf("أدخل وجهات ومسارات ثم اعتمد تحديثها.") }
     var nowEpochMillis by remember { mutableStateOf(System.currentTimeMillis()) }
-    var lastSpokenKey by remember { mutableStateOf<String?>(null) }
-    var lastSpokenAtEpochMillis by remember { mutableStateOf(0L) }
+    val inMotionVoiceAnnouncementGate = remember { InMotionVoiceAnnouncementGate() }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -381,26 +382,26 @@ fun LiveDrivingPanel(
     }
 
     LaunchedEffect(
+        decision?.phase,
         decision?.action,
-        decision?.spokenMessageArabic,
+        decision?.headlineArabic,
+        telemetry.phase,
         telemetry.speedKmh,
+        telemetry.lastFixEpochMillis,
         voiceOutputEnabled,
         nowEpochMillis / 5_000L
     ) {
-        val current = decision ?: return@LaunchedEffect
-        val moving = telemetry.speedKmh?.let { it >= 5.0 } == true
-        val key = "${current.phase.name}:${current.action.name}:${current.spokenMessageArabic}"
-        if (
-            voiceOutputEnabled &&
-            moving &&
-            current.interactionMode == DriverInteractionMode.VOICE_ONLY &&
-            key != lastSpokenKey &&
-            nowEpochMillis - lastSpokenAtEpochMillis >= 20_000L
-        ) {
-            onSpeak(current.spokenMessageArabic)
-            lastSpokenKey = key
-            lastSpokenAtEpochMillis = nowEpochMillis
-        }
+        val message = inMotionVoiceAnnouncementGate.nextMessage(
+            InMotionVoiceAnnouncementInput(
+                phase = telemetry.phase,
+                speedKmh = telemetry.speedKmh,
+                lastLocationFixEpochMillis = telemetry.lastFixEpochMillis,
+                nowEpochMillis = nowEpochMillis,
+                voiceEnabled = voiceOutputEnabled,
+                decision = decision,
+            )
+        )
+        if (message != null) onSpeak(message)
     }
 
     fun choosePhase(phase: DrivingPhase) {
