@@ -28,6 +28,7 @@ on:
       - agent/CHATGPT-1/FC-UNIFIED-ECONOMICS-01
       - agent/CHATGPT-1/FC-ADAPTIVE-ZONE-INTELLIGENCE-01
       - agent/CHATGPT-1/FC-GPS-NOTIFICATION-GATE-01
+      - agent/CHATGPT-1/FC-SEARCH-AREA-BRIEFING-01
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"
@@ -53,6 +54,7 @@ on:
       - agent/CHATGPT-1/FC-UNIFIED-ECONOMICS-01
       - agent/CHATGPT-1/FC-GPS-NOTIFICATION-GATE-01
       - agent/CHATGPT-1/FC-SEARCH-AREA-BRIEFING-01
+      - agent/CHATGPT-1/FC-INMOTION-VOICE-STABILITY-01
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"
