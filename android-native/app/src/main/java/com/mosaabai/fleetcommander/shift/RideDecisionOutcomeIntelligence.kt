@@ -167,12 +167,12 @@ object RideDecisionOutcomeIntelligence {
         ShiftRecommendation.ACCEPT -> when (status) {
             RideLogStatus.ACCEPTED, RideLogStatus.COMPLETED -> true
             RideLogStatus.SKIPPED -> false
-            RideLogStatus.CANCELLED -> null
+            RideLogStatus.CANCELLED, RideLogStatus.EXPIRED -> null
         }
         ShiftRecommendation.SKIP -> when (status) {
             RideLogStatus.SKIPPED -> true
             RideLogStatus.ACCEPTED, RideLogStatus.COMPLETED -> false
-            RideLogStatus.CANCELLED -> null
+            RideLogStatus.CANCELLED, RideLogStatus.EXPIRED -> null
         }
         ShiftRecommendation.WAIT,
         ShiftRecommendation.NEEDS_DATA,
