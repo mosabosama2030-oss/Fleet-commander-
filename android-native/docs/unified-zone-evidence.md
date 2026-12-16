@@ -16,7 +16,7 @@ A whole operating window may already contain a completed ride recorded in the jo
 - If neither cohort qualifies, no live zone estimate is returned.
 - The movement ranker continues to use the same source-aware estimate for the current zone and destination zones; it still requires fresh, driver-confirmed route distance/time and subtracts fuel, wear and time opportunity cost.
 - Negative actual net remains valid evidence. No loss is clipped to zero.
-- Duplicate, malformed, non-finite, stale and future observations do not become live decision evidence.
+- Duplicate, malformed, non-finite, overlapping, stale and future observations do not become live decision evidence. New overlapping windows are rejected on save; legacy/imported overlaps are excluded from analysis with the newest observation taking precedence.
 
 ## Manual capture
 
