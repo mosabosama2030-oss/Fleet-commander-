@@ -17,7 +17,8 @@
 - Catalog discovery and chat generation fail before input validation, request-body creation, or network access.
 - The HTTP boundary checks the same policy again, so a future caller cannot bypass the gate by calling the transport layer.
 - A saved provider key is not approval and cannot activate external chat while the gate is closed.
-- The app therefore falls back to the deterministic on-device assistant.
+- The settings screen can save a key into the encrypted local vault without testing it or sending it over the network; catalog discovery and model testing remain unavailable while the gate is closed.
+- A previously selected provider/model is ignored by the chat route while the gate is closed, so the assistant uses deterministic on-device rules instead.
 - No provider request is sent while the gate is closed.
 
 ## Tests

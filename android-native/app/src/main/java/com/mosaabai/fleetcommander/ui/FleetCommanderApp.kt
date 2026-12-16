@@ -54,6 +54,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mosaabai.fleetcommander.ai.ExternalProviderAccessPolicy
 import com.mosaabai.fleetcommander.ai.LlmChatTurn
 import com.mosaabai.fleetcommander.ai.ProviderApiClient
 import com.mosaabai.fleetcommander.ai.ProviderApiException
@@ -165,7 +166,7 @@ fun FleetCommanderApp() {
         val clean = draft.trim()
         if (clean.isNotEmpty() && storageReady && llmConfigurationReady && !storageBusy && !assistantResponding) {
             val previous = messages.toList()
-            val selectedLlm = activeLlmConfiguration
+            val selectedLlm = effectiveActiveLlmConfiguration(activeLlmConfiguration, ExternalProviderAccessPolicy.isApproved)
             val now = System.currentTimeMillis()
             val userMessage = ChatMessage(UUID.randomUUID().toString(), clean, true, now)
             val userOnly = previous + userMessage
@@ -540,7 +541,7 @@ private fun StatusNotice() {
         Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text("حدود النسخة الحالية", color = Color(0xFFFFD38A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text(
-                "يمكن تفعيل LLM اختياريًا عبر Groq أو Gemini. لا يوجد اتصال بـ Uber أو DiDi أو GPS أو بيانات دخل وطلب حي، ولا ينفذ التطبيق قبول الرحلات أو النقر أو الأوامر.",
+                "المحادثة تستخدم القواعد المحلية حاليًا. محولات Groq/Gemini موجودة لكن الاتصال الخارجي مغلق حتى إثبات المعالجة داخل مصر وضمان التكلفة الصفرية وموافقة Human Director. لا يوجد اتصال مباشر بـ Uber أو DiDi ولا ينفذ التطبيق قبول الرحلات أو النقر أو الأوامر.",
                 color = Color(0xFFE2D9CC),
                 fontSize = 11.sp,
                 lineHeight = 17.sp,
