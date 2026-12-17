@@ -352,8 +352,7 @@ fun LiveDrivingPanel(
         targetNet != null && actualNetEgp != null &&
         remainingMinutes != null && remainingKilometers != null
 
-    val movementSignalUsable = gpsFreshness.status == GpsSignalFreshnessStatus.FRESH ||
-        gpsFreshness.status == GpsSignalFreshnessStatus.AGING
+    val movementSignalUsable = gpsFreshness.canAuthorizeMovementRecommendation
     val zoneRepositionReport: ZoneRepositionReport? = remember(
         zoneReport, currentZoneKey, confirmedDestinationRoutes, targetNet, actualNetEgp,
         remainingMinutes, remainingKilometers, vehicleCosts, nowEpochMillis, telemetry.phase,
