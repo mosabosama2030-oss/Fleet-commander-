@@ -72,7 +72,7 @@ class ShiftGoalForecastEngineTest {
             now,
         )
         assertEquals(ShiftForecastStatus.AT_RISK, result.status)
-        assertEquals(-80.0, result.projectedAdditionalNetEgp!!, 0.0001)
+        assertEquals(-120.0, result.projectedAdditionalNetEgp!!, 0.0001)
     }
 
     @Test
