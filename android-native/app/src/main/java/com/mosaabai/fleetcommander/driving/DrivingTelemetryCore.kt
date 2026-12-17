@@ -378,10 +378,13 @@ class LiveDrivingDecisionAdapter(
             DrivingPhase.PASSENGER_ONBOARD -> InMotionPhase.PASSENGER_ONBOARD
         }
         val lastFix = telemetry.lastFixEpochMillis
-        val ageSeconds = if (lastFix == null || lastFix <= 0L || nowEpochMillis < lastFix) {
+        val ageSeconds = if (lastFix == null || lastFix <= 0L || nowEpochMillis < lastFix || nowEpochMillis <= 0L) {
             Long.MAX_VALUE / 1_000L
         } else {
-            (nowEpochMillis - lastFix) / 1_000L
+            // Round upward so 30.001 seconds is 31, not 30. This keeps the
+            // engine's 30-second gate aligned with millisecond freshness policy.
+            val ageMillis = nowEpochMillis - lastFix
+            ageMillis / 1_000L + if (ageMillis % 1_000L == 0L) 0L else 1L
         }
         return engine.evaluate(
             InMotionContext(
