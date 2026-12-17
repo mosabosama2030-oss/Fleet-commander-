@@ -185,11 +185,16 @@ class ZoneRepositionRankingEngine(
             "الانتقال غير صالح أو يستهلك كل الوقت/الكيلومترات المتبقية.",
         )
 
-        val fuelCost = distanceKm * vehicle.fuelConsumptionLitersPer100Km / 100.0 *
-            vehicle.fuelPriceEgpPerLiter
-        val wearCost = distanceKm * vehicle.maintenanceCostEgpPerKm
-        val timeCost = durationMinutes / 60.0 * vehicle.timeValueEgpPerHour
-        val repositionCost = fuelCost + wearCost + timeCost
+        val operatingCosts = VehicleOperatingCostEngine.calculate(
+            distanceKm = distanceKm,
+            durationMinutes = durationMinutes,
+            vehicle = vehicle,
+        ) ?: return assessment(
+            destination.zoneId,
+            ZoneRepositionStatus.INFEASIBLE,
+            "تجاوز حساب تكلفة الانتقال الحدود الرقمية الآمنة.",
+        )
+        val repositionCost = operatingCosts.totalCostEgp
         val availableMinutes = shift.remainingMinutes - durationMinutes
         val availableKilometers = shift.remainingKilometers - distanceKm
         val targetCapacityByTime = zone.realizedNetPerHourEgp * availableMinutes / 60.0
@@ -199,7 +204,8 @@ class ZoneRepositionRankingEngine(
         val advantage = expectedAfterMove - stayExpected
 
         if (!listOf(
-                fuelCost, wearCost, timeCost, repositionCost,
+                operatingCosts.fuelCostEgp, operatingCosts.wearCostEgp,
+                operatingCosts.timeCostEgp, repositionCost,
                 targetCapacityByTime, targetCapacityByDistance, targetCapacity,
                 expectedAfterMove, advantage,
             ).all { it.isFinite() }
