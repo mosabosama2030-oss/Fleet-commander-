@@ -47,6 +47,8 @@ import com.mosaabai.fleetcommander.driving.DrivingShiftBudget
 import com.mosaabai.fleetcommander.driving.DrivingTelemetryEventBus
 import com.mosaabai.fleetcommander.driving.DrivingTelemetrySnapshot
 import com.mosaabai.fleetcommander.driving.DrivingTelemetryStore
+import com.mosaabai.fleetcommander.driving.GpsSignalFreshnessPolicy
+import com.mosaabai.fleetcommander.driving.GpsSignalFreshnessStatus
 import com.mosaabai.fleetcommander.driving.LiveDrivingDecisionAdapter
 import com.mosaabai.fleetcommander.driving.InMotionVoiceAnnouncementGate
 import com.mosaabai.fleetcommander.driving.InMotionVoiceAnnouncementInput
