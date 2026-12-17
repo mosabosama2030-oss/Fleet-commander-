@@ -382,6 +382,32 @@ class DrivingTelemetryCoreTest {
         assertEquals(now + 20_000L, confirmedTransition.snapshot.zoneEnteredAtEpochMillis)
     }
 
+    @Test
+    fun longSamplingGapResetsPendingH3TransitionConfirmation() {
+        val cellA = "8" + "a".repeat(14)
+        val cellB = "8" + "b".repeat(14)
+        val indexer: (Double, Double, Int) -> String? = { _, longitude, _ ->
+            if (longitude >= 31.00015) cellB else cellA
+        }
+        val now = System.currentTimeMillis()
+        val accumulator = LocationAccumulator(zoneCellIndexer = indexer)
+        accumulator.setPhase(DrivingPhase.SEARCHING_EMPTY)
+
+        val first = accumulator.accept(point(30.0, 31.0, now))
+        assertEquals(cellA, first.snapshot.zoneCellId)
+
+        val candidateBeforeGap = accumulator.accept(point(30.0, 31.0002, now + 5_000L))
+        assertEquals(cellA, candidateBeforeGap.snapshot.zoneCellId)
+
+        val firstFixAfterGap = accumulator.accept(point(30.0, 31.0002, now + 90_000L))
+        assertEquals(LocationFixDisposition.ACCEPTED_AFTER_GAP, firstFixAfterGap.disposition)
+        assertEquals(cellA, firstFixAfterGap.snapshot.zoneCellId)
+
+        val secondFixAfterGap = accumulator.accept(point(30.0, 31.0002, now + 95_000L))
+        assertEquals(cellB, secondFixAfterGap.snapshot.zoneCellId)
+        assertEquals(now + 95_000L, secondFixAfterGap.snapshot.zoneEnteredAtEpochMillis)
+    }
+
     private fun point(
         latitude: Double,
         longitude: Double,
