@@ -113,7 +113,8 @@ class LocationForegroundService : Service() {
                     PackageManager.PERMISSION_GRANTED,
             )
             if (permissionBlockReason != LocationTrackingPermissionBlockReason.ALLOWED) {
-                stopTracking(persist = false)
+                // Preserve any already accumulated telemetry before stopping an active session.
+                stopTracking()
                 stopForeground(true)
                 stopSelf(startId)
                 return START_NOT_STICKY
