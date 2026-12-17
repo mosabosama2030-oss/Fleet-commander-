@@ -28,11 +28,12 @@ object ZoneRouteFreshnessPolicy {
         durationMinutes: Double?,
         confirmedAtEpochMillis: Long?,
         nowEpochMillis: Long,
+        maximumAgeMillis: Long = MAX_ROUTE_AGE_MILLIS,
     ): ZoneRouteFreshness {
         if (distanceKm == null || durationMinutes == null || confirmedAtEpochMillis == null) {
             return ZoneRouteFreshness(ZoneRouteFreshnessStatus.MISSING, null)
         }
-        if (nowEpochMillis <= 0L || confirmedAtEpochMillis <= 0L ||
+        if (nowEpochMillis <= 0L || confirmedAtEpochMillis <= 0L || maximumAgeMillis <= 0L ||
             !distanceKm.isFinite() || distanceKm <= 0.0 || distanceKm > 500.0 ||
             !durationMinutes.isFinite() || durationMinutes <= 0.0 || durationMinutes > 720.0
         ) return ZoneRouteFreshness(ZoneRouteFreshnessStatus.INVALID, null)
@@ -41,7 +42,7 @@ object ZoneRouteFreshnessPolicy {
             return ZoneRouteFreshness(ZoneRouteFreshnessStatus.FUTURE, null)
         }
         val age = nowEpochMillis - confirmedAtEpochMillis
-        return if (age <= MAX_ROUTE_AGE_MILLIS) {
+        return if (age <= maximumAgeMillis) {
             ZoneRouteFreshness(ZoneRouteFreshnessStatus.READY, age)
         } else {
             ZoneRouteFreshness(ZoneRouteFreshnessStatus.STALE, age)
