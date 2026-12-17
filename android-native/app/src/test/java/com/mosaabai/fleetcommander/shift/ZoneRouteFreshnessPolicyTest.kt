@@ -40,6 +40,19 @@ class ZoneRouteFreshnessPolicyTest {
     }
 
     @Test
+    fun callerCanApplyAStricterFreshnessWindowWithoutChangingTheDefault() {
+        val strict = ZoneRouteFreshnessPolicy.evaluate(
+            distanceKm = 3.0,
+            durationMinutes = 12.0,
+            confirmedAtEpochMillis = confirmedAt,
+            nowEpochMillis = confirmedAt + 30_001L,
+            maximumAgeMillis = 30_000L,
+        )
+        assertEquals(ZoneRouteFreshnessStatus.STALE, strict.status)
+        assertEquals(ZoneRouteFreshnessStatus.READY, route(now = confirmedAt + 30_001L).status)
+    }
+
+    @Test
     fun futureTimestampAndInvalidRouteValuesFailClosed() {
         assertEquals(ZoneRouteFreshnessStatus.FUTURE, route(at = confirmedAt + 1L).status)
         assertEquals(ZoneRouteFreshnessStatus.INVALID, route(distanceKm = Double.NaN).status)
