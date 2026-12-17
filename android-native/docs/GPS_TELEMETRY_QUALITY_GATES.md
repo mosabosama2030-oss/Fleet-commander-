@@ -86,6 +86,44 @@ The driving panel classifies timestamp freshness independently from horizontal a
 
 The panel also displays the accumulator's rejected-fix counter. This counter indicates filtered readings; it is not a percentage and does not measure GPS accuracy. The policy reports timestamp age only and must not be described as an accuracy estimate.
 
+## Confirmed routes and movement stability
+
+- A manually entered destination route is not usable until the driver explicitly confirms the destination ID, distance and duration together.
+- Editing the destination, distance or duration clears the confirmation. A confirmed route expires after two minutes; future timestamps and invalid values fail closed.
+- Multi-destination routes use the same configurable freshness window in the ranker.
+- A best-zone candidate must remain the same across at least two observations separated by four seconds and spanning at least five seconds before it becomes a confirmed movement recommendation.
+- A changed or missing candidate immediately withdraws the previous recommendation. A sampling gap longer than twenty seconds restarts the stability window.
+- These gates only stabilize advice. They do not request directions, start navigation, or move the vehicle.
+
+## Shared vehicle operating-cost equation
+
+For a confirmed route leg with distance (d) km and duration (t) minutes:
+
+```text
+fuel_liters = d × consumption_liters_per_100km / 100
+fuel_cost = fuel_liters × fuel_price_per_liter
+wear_cost = d × maintenance_cost_per_km
+time_cost = (t / 60) × driver_time_value_per_hour
+total_leg_cost = fuel_cost + wear_cost + time_cost
+```
+
+The same deterministic calculator is used for unpaid pickup approach and zone repositioning. Invalid, non-finite or overflowing inputs return no cost estimate; they never produce an Infinity/NaN monetary figure. It does not infer traffic time, route shape, or unentered repair costs.
+
+## Shift-goal feasibility forecast
+
+The current source-selected zone cohort is kept intact; completed rides and operating windows are never pooled. Let:
+
+```text
+goal_gap = max(0, target_net - actual_net)
+required_net_per_hour = goal_gap / (remaining_minutes / 60)
+required_net_per_km = goal_gap / remaining_kilometers
+capacity_by_time = median_net_per_hour × remaining_minutes / 60
+capacity_by_distance = median_net_per_km × remaining_kilometers
+projected_additional_net = min(capacity_by_time, capacity_by_distance, goal_gap)
+```
+
+Positive capacities are capped at the remaining goal gap; negative realized zone rates remain negative loss evidence. The forecast reports whether the current sample can cover the gap and whether time or distance is the tighter constraint. Missing, thin, stale or future-dated evidence yields NEEDS_EVIDENCE, not a zero-income assumption.
+
 ## Safety and data boundaries
 
 - GPS coordinates remain in memory only inside the accumulator.
