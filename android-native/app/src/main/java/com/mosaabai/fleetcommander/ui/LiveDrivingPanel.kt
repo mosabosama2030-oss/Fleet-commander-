@@ -77,6 +77,10 @@ import com.mosaabai.fleetcommander.shift.ZoneRepositionRouteInput
 import com.mosaabai.fleetcommander.shift.ZoneRepositionRouteParser
 import com.mosaabai.fleetcommander.shift.ZoneRepositionStatus
 import com.mosaabai.fleetcommander.shift.ZoneRouteFreshnessPolicy
+import com.mosaabai.fleetcommander.shift.ZoneRouteFreshnessStatus
+import com.mosaabai.fleetcommander.shift.ZoneRecommendationStabilityGate
+import com.mosaabai.fleetcommander.shift.ZoneRecommendationStabilityState
+import com.mosaabai.fleetcommander.shift.ZoneRecommendationStabilityStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -389,28 +393,52 @@ fun LiveDrivingPanel(
             nowEpochMillis = nowEpochMillis,
         )
     }
-    val rankedDecisionZone = zoneRepositionReport?.recommendedZoneId?.let { zoneId ->
+    val rawMovementCandidateZoneId = when {
+        confirmedDestinationRoutes.isNotEmpty() -> zoneRepositionReport?.recommendedZoneId
+        manualRouteUsable -> alternativeZoneEstimate?.zoneId
+        else -> null
+    }
+    val zoneRecommendationGate = remember { ZoneRecommendationStabilityGate() }
+    var zoneRecommendationStability by remember {
+        mutableStateOf(ZoneRecommendationStabilityState.EMPTY)
+    }
+    LaunchedEffect(
+        rawMovementCandidateZoneId,
+        movementSignalUsable,
+        telemetry.phase,
+        nowEpochMillis / 5_000L,
+    ) {
+        zoneRecommendationStability = if (
+            movementSignalUsable && telemetry.phase == DrivingPhase.SEARCHING_EMPTY
+        ) {
+            zoneRecommendationGate.observe(rawMovementCandidateZoneId, nowEpochMillis)
+        } else {
+            zoneRecommendationGate.reset()
+        }
+    }
+    val stableMovementZoneId = zoneRecommendationStability.confirmedZoneId
+    val rankedDecisionZone = stableMovementZoneId?.let { zoneId ->
         ZonePerformanceIntelligenceEngine.toLiveEstimate(
             zoneReport.zones.firstOrNull { it.zoneId == zoneId },
             nowEpochMillis,
         )
     }
-    val rankedDecisionRoute = zoneRepositionReport?.recommendedZoneId?.let { zoneId ->
+    val rankedDecisionRoute = stableMovementZoneId?.let { zoneId ->
         confirmedDestinationRoutes.firstOrNull { it.zoneId == zoneId }
     }
     val decisionAlternativeZone = when {
         confirmedDestinationRoutes.isNotEmpty() -> rankedDecisionZone
-        manualRouteUsable -> alternativeZoneEstimate
+        manualRouteUsable && stableMovementZoneId == alternativeZoneEstimate?.zoneId -> alternativeZoneEstimate
         else -> null
     }
     val decisionAlternativeTravelKm = when {
         confirmedDestinationRoutes.isNotEmpty() -> rankedDecisionRoute?.travelDistanceKm
-        manualRouteUsable -> manualAlternativeTravelKm
+        manualRouteUsable && stableMovementZoneId == alternativeZoneEstimate?.zoneId -> manualAlternativeTravelKm
         else -> null
     }
     val decisionAlternativeTravelMinutes = when {
         confirmedDestinationRoutes.isNotEmpty() -> rankedDecisionRoute?.travelDurationMinutes
-        manualRouteUsable -> manualAlternativeTravelMinutes
+        manualRouteUsable && stableMovementZoneId == alternativeZoneEstimate?.zoneId -> manualAlternativeTravelMinutes
         else -> null
     }
 
@@ -419,7 +447,8 @@ fun LiveDrivingPanel(
         remainingKilometers, vehicleCosts, pickupKmText, pickupMinutesText,
         currentZoneEstimate, decisionAlternativeZone, decisionAlternativeTravelKm,
         decisionAlternativeTravelMinutes, zoneRepositionReport, confirmedDestinationRoutes,
-        manualRouteFreshness.status, alternativeRouteConfirmedAtEpochMillis, nowEpochMillis
+        manualRouteFreshness.status, alternativeRouteConfirmedAtEpochMillis,
+        stableMovementZoneId, nowEpochMillis
     ) {
         if (!inputsReady) null else LiveDrivingDecisionAdapter().evaluate(
             telemetry = telemetry,
@@ -902,12 +931,21 @@ fun LiveDrivingPanel(
                         report.blockingReason?.let {
                             Text("لا توجد توصية انتقال: $it", color = Color(0xFFFFD38A), fontSize = 10.sp)
                         }
-                        if (report.recommendedZoneId != null) {
+                        if (stableMovementZoneId != null) {
                             Text(
-                                "أفضل انتقال محسوب: ${report.recommendedZoneId}",
+                                "أفضل انتقال مؤكد بعد ثبات التوصية: $stableMovementZoneId",
                                 color = DrivingPanelAccent,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
+                            )
+                        } else if (
+                            rawMovementCandidateZoneId != null &&
+                            zoneRecommendationStability.status == ZoneRecommendationStabilityStatus.PENDING
+                        ) {
+                            Text(
+                                "جارٍ التحقق من ثبات توصية المنطقة ${zoneRecommendationStability.candidateZoneId}؛ لا تتحرك اعتمادًا على توصية غير مستقرة.",
+                                color = Color(0xFFFFD38A),
+                                fontSize = 10.sp,
                             )
                         } else if (report.blockingReason == null) {
                             Text(
@@ -917,13 +955,16 @@ fun LiveDrivingPanel(
                             )
                         }
                         report.assessments.forEach { assessment ->
-                            val statusLabel = when (assessment.status) {
-                                ZoneRepositionStatus.RECOMMEND_MOVE -> "مناسب للتحرك"
+                            val statusLabel = when {
+                                assessment.zoneId == rawMovementCandidateZoneId &&
+                                    stableMovementZoneId == null -> "مرشح؛ جارٍ تثبيت التوصية"
+                                assessment.status == ZoneRepositionStatus.RECOMMEND_MOVE -> "مناسب للتحرك"
                                 ZoneRepositionStatus.BELOW_REQUIRED_ADVANTAGE -> "ابقَ في مكانك"
                                 ZoneRepositionStatus.NEEDS_ROUTE -> "بيانات الطريق ناقصة"
                                 ZoneRepositionStatus.STALE_ROUTE -> "حدّث الطريق"
                                 ZoneRepositionStatus.INFEASIBLE -> "غير ممكن ضمن الوردية"
-                                ZoneRepositionStatus.UNUSABLE_ZONE_EVIDENCE -> "عينة المنطقة غير كافية"
+                                assessment.status == ZoneRepositionStatus.UNUSABLE_ZONE_EVIDENCE -> "عينة المنطقة غير كافية"
+                                else -> "غير موصى بها"
                             }
                             Text(
                                 "${assessment.rank}. ${assessment.zoneId} — $statusLabel",
