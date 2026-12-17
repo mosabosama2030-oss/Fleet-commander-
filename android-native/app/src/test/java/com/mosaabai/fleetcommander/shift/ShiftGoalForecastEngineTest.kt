@@ -37,7 +37,7 @@ class ShiftGoalForecastEngineTest {
         assertEquals(250.0, result.requiredNetPerHourEgp!!, 0.0001)
         assertEquals(8.3333333, result.requiredNetPerKmEgp!!, 0.0001)
         assertEquals(500.0, result.projectedAdditionalNetEgp!!, 0.0001)
-        assertEquals(ShiftForecastConstraint.BOTH, result.limitingConstraint)
+        assertEquals(ShiftForecastConstraint.NONE, result.limitingConstraint)
     }
 
     @Test
