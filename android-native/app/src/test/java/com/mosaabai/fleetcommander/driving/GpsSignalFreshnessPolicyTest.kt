@@ -1,6 +1,8 @@
 package com.mosaabai.fleetcommander.driving
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class GpsSignalFreshnessPolicyTest {
@@ -33,6 +35,30 @@ class GpsSignalFreshnessPolicyTest {
         assertEquals(
             GpsSignalFreshness(GpsSignalFreshnessStatus.STALE, 30_001L),
             GpsSignalFreshnessPolicy.evaluate(69_999L, 100_000L),
+        )
+    }
+
+    @Test
+    fun onlyFreshOrAgingFixesAuthorizeMovementRecommendations() {
+        assertTrue(
+            GpsSignalFreshnessPolicy.evaluate(85_000L, 100_000L)
+                .canAuthorizeMovementRecommendation,
+        )
+        assertTrue(
+            GpsSignalFreshnessPolicy.evaluate(70_000L, 100_000L)
+                .canAuthorizeMovementRecommendation,
+        )
+        assertFalse(
+            GpsSignalFreshnessPolicy.evaluate(69_999L, 100_000L)
+                .canAuthorizeMovementRecommendation,
+        )
+        assertFalse(
+            GpsSignalFreshnessPolicy.evaluate(null, 100_000L)
+                .canAuthorizeMovementRecommendation,
+        )
+        assertFalse(
+            GpsSignalFreshnessPolicy.evaluate(100_001L, 100_000L)
+                .canAuthorizeMovementRecommendation,
         )
     }
 
