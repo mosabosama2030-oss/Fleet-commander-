@@ -97,6 +97,11 @@ class LocationForegroundService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        // Fail closed: only the explicit user-facing START command may begin GPS.
+        if (intent?.action != ACTION_START) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
 
         try {
             // Revalidate permissions at the service boundary. UI checks are not a
