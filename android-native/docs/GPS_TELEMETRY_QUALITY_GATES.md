@@ -66,6 +66,14 @@ A long gap also clears any pending H3-cell transition candidate. The first accep
 - On confirmation, the dwell timer starts at the confirming fix timestamp.
 - If H3 indexing fails for a fix, the last confirmed cell is retained.
 
+## H3 zone identity and operating-window capture
+
+- The current valid H3 cell is the default zone key when the driver has not entered a named zone override.
+- When recording a completed operating window, leaving the zone field blank binds the sample to the current valid H3 cell.
+- An explicit driver-entered zone label takes precedence, so historical named zones remain supported.
+- Missing or malformed H3 identifiers remain unknown; the app does not guess a zone name from coordinates.
+- This is user-initiated capture only. It does not create operating samples automatically or imply a live market-demand feed.
+
 ## Live GPS freshness feedback
 
 The driving panel classifies timestamp freshness independently from horizontal accuracy:
