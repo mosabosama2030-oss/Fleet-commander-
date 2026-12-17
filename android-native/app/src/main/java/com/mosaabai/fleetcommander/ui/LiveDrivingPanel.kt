@@ -81,6 +81,8 @@ import com.mosaabai.fleetcommander.shift.ZoneRouteFreshnessStatus
 import com.mosaabai.fleetcommander.shift.ZoneRecommendationStabilityGate
 import com.mosaabai.fleetcommander.shift.ZoneRecommendationStabilityState
 import com.mosaabai.fleetcommander.shift.ZoneRecommendationStabilityStatus
+import com.mosaabai.fleetcommander.shift.ShiftGoalForecastEngine
+import com.mosaabai.fleetcommander.shift.ShiftForecastStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -368,6 +370,22 @@ fun LiveDrivingPanel(
         activeShiftSession.pauseStartedAtEpochMillis == null &&
         targetNet != null && actualNetEgp != null &&
         remainingMinutes != null && remainingKilometers != null
+
+    val shiftGoalForecast = if (
+        inputsReady && targetNet != null && actualNetEgp != null &&
+        remainingMinutes != null && remainingKilometers != null
+    ) {
+        ShiftGoalForecastEngine.evaluate(
+            shift = InMotionShiftBudget(
+                targetNetEgp = targetNet,
+                actualNetEgp = actualNetEgp,
+                remainingMinutes = remainingMinutes,
+                remainingKilometers = remainingKilometers,
+            ),
+            currentZone = currentZoneEstimate,
+            nowEpochMillis = nowEpochMillis,
+        )
+    } else null
 
     val movementSignalUsable = gpsFreshness.canAuthorizeMovementRecommendation
     val zoneRepositionReport: ZoneRepositionReport? = remember(
@@ -1014,6 +1032,69 @@ fun LiveDrivingPanel(
                         "${remainingKilometers?.let { String.format(Locale.US, "%.1f كم", it) } ?: "أدخل ميزانية الكيلومترات"}",
                     color = DrivingPanelMuted, fontSize = 10.sp
                 )
+
+                shiftGoalForecast?.let { forecast ->
+                    val forecastColor = when (forecast.status) {
+                        ShiftForecastStatus.ON_TRACK,
+                        ShiftForecastStatus.GOAL_REACHED -> DrivingPanelAccent
+                        ShiftForecastStatus.AT_RISK,
+                        ShiftForecastStatus.NO_CAPACITY,
+                        ShiftForecastStatus.INVALID_INPUT -> Color(0xFFFFD38A)
+                        ShiftForecastStatus.NEEDS_EVIDENCE -> DrivingPanelMuted
+                    }
+                    val forecastLabel = when (forecast.status) {
+                        ShiftForecastStatus.GOAL_REACHED -> "تم بلوغ هدف الوردية"
+                        ShiftForecastStatus.NO_CAPACITY -> "لا توجد سعة زمنية/مسافية متبقية"
+                        ShiftForecastStatus.ON_TRACK -> "الأداء الحالي يغطي فجوة الهدف حسابيًا"
+                        ShiftForecastStatus.AT_RISK -> "الأداء الحالي لا يكفي لهدف الوردية"
+                        ShiftForecastStatus.NEEDS_EVIDENCE -> "لا توجد عينة حديثة كافية للتوقع"
+                        ShiftForecastStatus.INVALID_INPUT -> "بيانات التوقع غير صالحة"
+                    }
+                    Text(
+                        "توقع هدف الوردية — $forecastLabel",
+                        color = forecastColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 10.sp,
+                    )
+                    forecast.goalGapEgp?.let { gap ->
+                        Text(
+                            "فجوة الهدف: ${String.format(Locale.US, "%.2f", gap)} ج.م" +
+                                (forecast.projectedAdditionalNetEgp?.let {
+                                    " · المتوقع من الأداء الحالي: ${String.format(Locale.US, "%.2f", it)} ج.م"
+                                } ?: ""),
+                            color = DrivingPanelText,
+                            fontSize = 9.sp,
+                        )
+                    }
+                    if (forecast.requiredNetPerHourEgp != null && forecast.requiredNetPerKmEgp != null) {
+                        Text(
+                            "المطلوب للوصول للهدف: ${String.format(Locale.US, "%.2f", forecast.requiredNetPerHourEgp)} ج/ساعة · ${String.format(Locale.US, "%.2f", forecast.requiredNetPerKmEgp)} ج/كم",
+                            color = DrivingPanelMuted,
+                            fontSize = 9.sp,
+                        )
+                    }
+                    if (forecast.status == ShiftForecastStatus.AT_RISK ||
+                        forecast.status == ShiftForecastStatus.ON_TRACK
+                    ) {
+                        val constraintLabel = when (forecast.limitingConstraint) {
+                            com.mosaabai.fleetcommander.shift.ShiftForecastConstraint.TIME -> "الوقت"
+                            com.mosaabai.fleetcommander.shift.ShiftForecastConstraint.DISTANCE -> "الكيلومترات"
+                            com.mosaabai.fleetcommander.shift.ShiftForecastConstraint.BOTH -> "الوقت والكيلومترات"
+                            com.mosaabai.fleetcommander.shift.ShiftForecastConstraint.NONE -> "غير محدد"
+                        }
+                        Text(
+                            "القيد المحدد للتوقع: $constraintLabel · العينة: ${forecast.sampleCount} · المصدر: " +
+                                when (forecast.evidenceSource) {
+                                    ZonePerformanceEvidenceSource.OPERATING_WINDOWS -> "نوافذ تشغيل"
+                                    ZonePerformanceEvidenceSource.COMPLETED_RIDES -> "رحلات مكتملة"
+                                    null -> "غير متاح"
+                                },
+                            color = DrivingPanelMuted,
+                            fontSize = 9.sp,
+                        )
+                    }
+                    Text(forecast.reasonArabic, color = DrivingPanelMuted, fontSize = 9.sp)
+                }
 
                 if (decision != null) {
                     val actionColor = when (decision.action.name) {
