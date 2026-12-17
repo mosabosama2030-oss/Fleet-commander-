@@ -158,31 +158,42 @@ class ZoneRepositionRankingEngine(
             "بيانات المنطقة البديلة قديمة أو أقل من الحد الأدنى للعينة.",
         )
 
-        val distanceKm = destination.travelDistanceKm
-        val durationMinutes = destination.travelDurationMinutes
-        val observedAt = destination.observedAtEpochMillis
-        if (distanceKm == null || durationMinutes == null || observedAt == null) {
-            return assessment(
+        val distanceInput = destination.travelDistanceKm
+        val durationInput = destination.travelDurationMinutes
+        val routeFreshness = ZoneRouteFreshnessPolicy.evaluate(
+            distanceKm = distanceInput,
+            durationMinutes = durationInput,
+            confirmedAtEpochMillis = destination.observedAtEpochMillis,
+            nowEpochMillis = nowEpochMillis,
+            maximumAgeMillis = maximumRouteAgeMillis,
+        )
+        when (routeFreshness.status) {
+            ZoneRouteFreshnessStatus.MISSING -> return assessment(
                 destination.zoneId,
                 ZoneRepositionStatus.NEEDS_ROUTE,
                 "مسافة وزمن طريق حديثان مطلوبان قبل المقارنة.",
             )
+            ZoneRouteFreshnessStatus.FUTURE,
+            ZoneRouteFreshnessStatus.STALE -> return assessment(
+                destination.zoneId,
+                ZoneRepositionStatus.STALE_ROUTE,
+                "بيانات الطريق أقدم من حد الحداثة أو وقتها غير صالح؛ يلزم تحديثها.",
+            )
+            ZoneRouteFreshnessStatus.INVALID -> return assessment(
+                destination.zoneId,
+                ZoneRepositionStatus.INFEASIBLE,
+                "مسافة أو زمن الطريق غير صالح.",
+            )
+            ZoneRouteFreshnessStatus.READY -> Unit
         }
-        if (observedAt < 0L || observedAt > nowEpochMillis ||
-            nowEpochMillis - observedAt > maximumRouteAgeMillis
-        ) return assessment(
-            destination.zoneId,
-            ZoneRepositionStatus.STALE_ROUTE,
-            "بيانات الطريق أقدم من حد الحداثة؛ يلزم تحديث المسافة والزمن.",
-        )
-        if (!distanceKm.isFinite() || distanceKm <= 0.0 ||
-            !durationMinutes.isFinite() || durationMinutes <= 0.0 ||
-            distanceKm >= shift.remainingKilometers ||
+        val distanceKm = requireNotNull(distanceInput)
+        val durationMinutes = requireNotNull(durationInput)
+        if (distanceKm >= shift.remainingKilometers ||
             durationMinutes >= shift.remainingMinutes
         ) return assessment(
             destination.zoneId,
             ZoneRepositionStatus.INFEASIBLE,
-            "الانتقال غير صالح أو يستهلك كل الوقت/الكيلومترات المتبقية.",
+            "الانتقال يستهلك كل الوقت/الكيلومترات المتبقية.",
         )
 
         val operatingCosts = VehicleOperatingCostEngine.calculate(
