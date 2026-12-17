@@ -81,6 +81,8 @@ The driving panel classifies timestamp freshness independently from horizontal a
 - **Aging:** more than 15 seconds and up to 30 seconds.
 - **Stale:** more than 30 seconds, matching the in-motion decision engine's telemetry freshness gate.
 - Missing, non-positive, or future timestamps are shown as unavailable/invalid.
+- The decision adapter rounds positive age up to the next whole second: 30,000 ms remains eligible; 30,001 ms becomes 31 seconds and is stale. It never truncates 30.9 seconds to 30.
+- Live movement ranking is suppressed unless freshness is FRESH or AGING (at most 30,000 ms). NO_FIX, INVALID_TIME and STALE cannot authorize reposition advice.
 
 The panel also displays the accumulator's rejected-fix counter. This counter indicates filtered readings; it is not a percentage and does not measure GPS accuracy. The policy reports timestamp age only and must not be described as an accuracy estimate.
 
