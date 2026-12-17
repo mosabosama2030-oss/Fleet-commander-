@@ -128,6 +128,25 @@ fun LiveDrivingPanel(
     var operatingSampleSaving by remember { mutableStateOf(false) }
     var operatingSampleStatus by remember { mutableStateOf("سجّل نافذة مكتملة فقط؛ لا تُدخل تقديرات أو نافذة ما زالت جارية.") }
     var nowEpochMillis by remember { mutableStateOf(System.currentTimeMillis()) }
+    val gpsFreshness = GpsSignalFreshnessPolicy.evaluate(
+        telemetry.lastFixEpochMillis,
+        nowEpochMillis,
+    )
+    val gpsFreshnessLabel = when (gpsFreshness.status) {
+        GpsSignalFreshnessStatus.NO_FIX -> "لم تصل قراءة GPS بعد"
+        GpsSignalFreshnessStatus.INVALID_TIME -> "وقت قراءة GPS غير صالح"
+        GpsSignalFreshnessStatus.FRESH -> "إشارة GPS حديثة · ${gpsFreshness.ageMillis!! / 1_000L} ث"
+        GpsSignalFreshnessStatus.AGING -> "إشارة GPS تتأخر · ${gpsFreshness.ageMillis!! / 1_000L} ث"
+        GpsSignalFreshnessStatus.STALE ->
+            "إشارة GPS قديمة · ${gpsFreshness.ageMillis!! / 1_000L} ث — لا تعتمد عليها للتحرك"
+    }
+    val gpsFreshnessColor = when (gpsFreshness.status) {
+        GpsSignalFreshnessStatus.FRESH -> DrivingPanelAccent
+        GpsSignalFreshnessStatus.AGING,
+        GpsSignalFreshnessStatus.STALE,
+        GpsSignalFreshnessStatus.INVALID_TIME -> Color(0xFFFFD38A)
+        GpsSignalFreshnessStatus.NO_FIX -> DrivingPanelMuted
+    }
     val inMotionVoiceAnnouncementGate = remember { InMotionVoiceAnnouncementGate() }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
@@ -710,6 +729,11 @@ fun LiveDrivingPanel(
                             }
                         }
                     }
+                    Text(
+                        gpsFreshnessLabel + " · قراءات مرفوضة: ${telemetry.rejectedFixCount}",
+                        color = gpsFreshnessColor,
+                        fontSize = 9.sp
+                    )
                     Text(
                         "خلية GPS الحالية: ${telemetry.zoneCellId ?: "غير متاحة"} · الدقة R${telemetry.zoneResolution}",
                         color = DrivingPanelMuted, fontSize = 9.sp
