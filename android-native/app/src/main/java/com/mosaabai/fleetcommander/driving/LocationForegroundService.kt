@@ -99,7 +99,8 @@ class LocationForegroundService : Service() {
         }
         // Fail closed: only the explicit user-facing START command may begin GPS.
         if (intent?.action != ACTION_START) {
-            stopSelf(startId)
+            // Ignore unknown commands without terminating a valid active tracking session.
+            if (!isRequestingUpdates) stopSelf(startId)
             return START_NOT_STICKY
         }
 
