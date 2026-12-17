@@ -52,7 +52,7 @@ data class ZoneRepositionReport(
 class ZoneRepositionRankingEngine(
     private val minimumSamples: Int = ZonePerformanceIntelligenceEngine.MINIMUM_SAMPLES_FOR_LIVE_GUIDANCE,
     private val maximumZoneEvidenceAgeMillis: Long = ZonePerformanceIntelligenceEngine.DEFAULT_MAX_EVIDENCE_AGE_MILLIS,
-    private val maximumRouteAgeMillis: Long = 2L * 60L * 1000L,
+    private val maximumRouteAgeMillis: Long = ZoneRouteFreshnessPolicy.MAX_ROUTE_AGE_MILLIS,
     private val minimumAdvantageEgp: Double = 20.0,
     private val minimumAdvantagePercent: Double = 10.0,
 ) {
