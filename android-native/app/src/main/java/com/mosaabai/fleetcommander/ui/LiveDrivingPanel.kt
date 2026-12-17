@@ -352,11 +352,14 @@ fun LiveDrivingPanel(
         targetNet != null && actualNetEgp != null &&
         remainingMinutes != null && remainingKilometers != null
 
+    val movementSignalUsable = gpsFreshness.status == GpsSignalFreshnessStatus.FRESH ||
+        gpsFreshness.status == GpsSignalFreshnessStatus.AGING
     val zoneRepositionReport: ZoneRepositionReport? = remember(
         zoneReport, currentZoneKey, confirmedDestinationRoutes, targetNet, actualNetEgp,
-        remainingMinutes, remainingKilometers, vehicleCosts, nowEpochMillis, telemetry.phase
+        remainingMinutes, remainingKilometers, vehicleCosts, nowEpochMillis, telemetry.phase,
+        gpsFreshness.status
     ) {
-        if (telemetry.phase != DrivingPhase.SEARCHING_EMPTY ||
+        if (!movementSignalUsable || telemetry.phase != DrivingPhase.SEARCHING_EMPTY ||
             targetNet == null || actualNetEgp == null ||
             remainingMinutes == null || remainingKilometers == null ||
             confirmedDestinationRoutes.isEmpty()
@@ -744,6 +747,11 @@ fun LiveDrivingPanel(
                         label = { Text("رمز المنطقة (اتركه فارغًا لاستخدام خلية GPS الحالية)", fontSize = 10.sp) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
+                    )
+                    Text(
+                        "خلية GPS التي ستُستخدم تلقائيًا: ${telemetry.zoneCellId ?: "غير متاحة"}",
+                        color = DrivingPanelMuted,
+                        fontSize = 9.sp
                     )
                     NumberField("الصافي الفعلي للنافذة بالجنيه (السالب مسموح)", operatingSampleNetText, allowNegative = true) { operatingSampleNetText = it }
                     NumberField("المدة الكاملة بالدقائق", operatingSampleMinutesText) { operatingSampleMinutesText = it }
