@@ -109,9 +109,10 @@ object ShiftGoalForecastEngine {
         if (!listOf(timeCapacity, distanceCapacity, projected).all(Double::isFinite)) return invalid()
 
         val constraint = when {
-            timeCapacity == distanceCapacity -> ShiftForecastConstraint.BOTH
-            timeCapacity < distanceCapacity -> ShiftForecastConstraint.TIME
-            else -> ShiftForecastConstraint.DISTANCE
+            rawTimeCapacity >= gap && rawDistanceCapacity >= gap -> ShiftForecastConstraint.NONE
+            rawTimeCapacity < rawDistanceCapacity -> ShiftForecastConstraint.TIME
+            rawDistanceCapacity < rawTimeCapacity -> ShiftForecastConstraint.DISTANCE
+            else -> ShiftForecastConstraint.BOTH
         }
         val onTrack = projected >= gap
         return ShiftGoalForecast(
