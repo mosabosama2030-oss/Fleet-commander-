@@ -11,7 +11,12 @@ enum class GpsSignalFreshnessStatus {
 data class GpsSignalFreshness(
     val status: GpsSignalFreshnessStatus,
     val ageMillis: Long?,
-)
+) {
+    /** Only fresh/aging fixes may authorize a live movement recommendation. */
+    val canAuthorizeMovementRecommendation: Boolean
+        get() = status == GpsSignalFreshnessStatus.FRESH ||
+            status == GpsSignalFreshnessStatus.AGING
+}
 
 /**
  * Describes only timestamp freshness. It does not claim horizontal accuracy,
