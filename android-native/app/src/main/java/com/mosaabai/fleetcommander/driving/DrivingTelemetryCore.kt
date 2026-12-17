@@ -92,6 +92,7 @@ fun DrivingTelemetrySnapshot.forNewShift(
 
 enum class LocationFixDisposition {
     ACCEPTED_FIRST_FIX,
+    ACCEPTED_AFTER_GAP,
     ACCEPTED_WITH_DISTANCE,
     ACCEPTED_WITHOUT_DISTANCE,
     REJECTED_INVALID,
@@ -115,6 +116,8 @@ class LocationAccumulator(
     private val minimumAccuracyMeters: Double = 35.0,
     private val minimumMovementMeters: Double = 8.0,
     private val maximumPlausibleSpeedMetersPerSecond: Double = 44.44,
+    private val maximumFixGapMillis: Long = 60_000L,
+    private val minimumZoneTransitionObservations: Int = 2,
     private val zoneCellIndexer: (Double, Double, Int) -> String? = H3ZoneCellAdapter::cellAddress
 ) {
     var snapshot: DrivingTelemetrySnapshot = initialSnapshot
@@ -122,6 +125,16 @@ class LocationAccumulator(
 
     private var previousPoint: LocationPoint? = null
     private var distanceAnchorPoint: LocationPoint? = null
+    private var pendingZoneCellId: String? = null
+    private var pendingZoneObservations: Int = 0
+
+    init {
+        require(minimumAccuracyMeters.isFinite() && minimumAccuracyMeters > 0.0)
+        require(minimumMovementMeters.isFinite() && minimumMovementMeters >= 0.0)
+        require(maximumPlausibleSpeedMetersPerSecond.isFinite() && maximumPlausibleSpeedMetersPerSecond > 0.0)
+        require(maximumFixGapMillis > 0L)
+        require(minimumZoneTransitionObservations >= 2)
+    }
 
     @Synchronized
     fun setPhase(phase: DrivingPhase): DrivingTelemetrySnapshot {
@@ -132,6 +145,7 @@ class LocationAccumulator(
                 snapshot.zoneCellId?.let { now }
             else -> snapshot.zoneEnteredAtEpochMillis
         }
+        if (phase != snapshot.phase) clearPendingZoneTransition()
         snapshot = snapshot.copy(
             phase = phase,
             zoneEnteredAtEpochMillis = enteredAt,
@@ -147,6 +161,7 @@ class LocationAccumulator(
         }
         if (snapshot.zoneResolution == resolution) return snapshot
         val now = System.currentTimeMillis()
+        clearPendingZoneTransition()
         val point = previousPoint
         val cell = point?.let {
             zoneCellIndexer(it.latitude, it.longitude, resolution)
@@ -191,18 +206,12 @@ class LocationAccumulator(
         if (previous == null) {
             previousPoint = point
             distanceAnchorPoint = point
-            val cell = zoneCellIndexer(
-                point.latitude, point.longitude, snapshot.zoneResolution
-            )
-            val enteredAt = if (snapshot.phase == DrivingPhase.SEARCHING_EMPTY && cell != null) {
-                if (cell == snapshot.zoneCellId) snapshot.zoneEnteredAtEpochMillis ?: point.timestampEpochMillis
-                else point.timestampEpochMillis
-            } else null
+            val zone = resolveZoneCell(point)
             snapshot = snapshot.copy(
                 speedKmh = point.speedMetersPerSecond?.times(3.6)?.takeIf { it.isFinite() && it in 0.0..250.0 },
                 lastFixEpochMillis = point.timestampEpochMillis,
-                zoneCellId = cell,
-                zoneEnteredAtEpochMillis = enteredAt,
+                zoneCellId = zone.first,
+                zoneEnteredAtEpochMillis = zone.second,
                 updatedAtEpochMillis = maxOf(snapshot.updatedAtEpochMillis, point.timestampEpochMillis)
             )
             return LocationFixResult(LocationFixDisposition.ACCEPTED_FIRST_FIX, snapshot)
@@ -210,6 +219,25 @@ class LocationAccumulator(
 
         val elapsedMillis = point.timestampEpochMillis - previous.timestampEpochMillis
         if (elapsedMillis <= 0L) return reject(LocationFixDisposition.REJECTED_NON_MONOTONIC)
+
+        // A long sampling gap cannot be represented by a straight-line chord: the
+        // vehicle may have stopped, turned, or taken a different road in between.
+        // Re-anchor without adding distance, then resume normal accumulation.
+        if (elapsedMillis > maximumFixGapMillis) {
+            previousPoint = point
+            distanceAnchorPoint = point
+            val zone = resolveZoneCell(point)
+            snapshot = snapshot.copy(
+                speedKmh = point.speedMetersPerSecond
+                    ?.times(3.6)
+                    ?.takeIf { it.isFinite() && it in 0.0..250.0 },
+                lastFixEpochMillis = point.timestampEpochMillis,
+                zoneCellId = zone.first,
+                zoneEnteredAtEpochMillis = zone.second,
+                updatedAtEpochMillis = maxOf(snapshot.updatedAtEpochMillis, point.timestampEpochMillis)
+            )
+            return LocationFixResult(LocationFixDisposition.ACCEPTED_AFTER_GAP, snapshot)
+        }
 
         val stepDistance = haversineMeters(previous.latitude, previous.longitude, point.latitude, point.longitude)
         val elapsedSeconds = elapsedMillis / 1_000.0
@@ -233,19 +261,13 @@ class LocationAccumulator(
             ?.takeIf { it.isFinite() && it in 0.0..250.0 }
             ?: (stepDistance / elapsedSeconds * 3.6).takeIf { it.isFinite() && it in 0.0..250.0 }
 
-        val cell = zoneCellIndexer(
-            point.latitude, point.longitude, snapshot.zoneResolution
-        )
-        val enteredAt = if (snapshot.phase == DrivingPhase.SEARCHING_EMPTY && cell != null) {
-            if (cell == snapshot.zoneCellId) snapshot.zoneEnteredAtEpochMillis ?: point.timestampEpochMillis
-            else point.timestampEpochMillis
-        } else null
+        val zone = resolveZoneCell(point)
         snapshot = snapshot.copy(
             accumulatedDistanceMeters = snapshot.accumulatedDistanceMeters + if (shouldAddDistance) distanceFromAnchor else 0.0,
             speedKmh = acceptedSpeed,
             lastFixEpochMillis = point.timestampEpochMillis,
-            zoneCellId = cell,
-            zoneEnteredAtEpochMillis = enteredAt,
+            zoneCellId = zone.first,
+            zoneEnteredAtEpochMillis = zone.second,
             updatedAtEpochMillis = maxOf(snapshot.updatedAtEpochMillis, point.timestampEpochMillis)
         )
         return LocationFixResult(
@@ -253,6 +275,55 @@ class LocationAccumulator(
             else LocationFixDisposition.ACCEPTED_WITHOUT_DISTANCE,
             snapshot
         )
+    }
+
+    /**
+     * A boundary crossing is committed only after consecutive accepted fixes agree.
+     * This prevents a single noisy GPS sample from resetting the driver's zone dwell.
+     * The first known cell is accepted immediately because there is no prior boundary
+     * to validate against.
+     */
+    private fun resolveZoneCell(point: LocationPoint): Pair<String?, Long?> {
+        val observedCell = runCatching {
+            zoneCellIndexer(point.latitude, point.longitude, snapshot.zoneResolution)
+        }.getOrNull() ?: return snapshot.zoneCellId to snapshot.zoneEnteredAtEpochMillis
+
+        val currentCell = snapshot.zoneCellId
+        if (currentCell == null) {
+            clearPendingZoneTransition()
+            return observedCell to if (snapshot.phase == DrivingPhase.SEARCHING_EMPTY) {
+                point.timestampEpochMillis
+            } else null
+        }
+
+        if (observedCell == currentCell) {
+            clearPendingZoneTransition()
+            val enteredAt = if (snapshot.phase == DrivingPhase.SEARCHING_EMPTY) {
+                snapshot.zoneEnteredAtEpochMillis ?: point.timestampEpochMillis
+            } else null
+            return currentCell to enteredAt
+        }
+
+        if (pendingZoneCellId == observedCell) {
+            if (pendingZoneObservations < Int.MAX_VALUE) pendingZoneObservations += 1
+        } else {
+            pendingZoneCellId = observedCell
+            pendingZoneObservations = 1
+        }
+
+        if (pendingZoneObservations < minimumZoneTransitionObservations) {
+            return currentCell to snapshot.zoneEnteredAtEpochMillis
+        }
+
+        clearPendingZoneTransition()
+        return observedCell to if (snapshot.phase == DrivingPhase.SEARCHING_EMPTY) {
+            point.timestampEpochMillis
+        } else null
+    }
+
+    private fun clearPendingZoneTransition() {
+        pendingZoneCellId = null
+        pendingZoneObservations = 0
     }
 
     private fun reject(disposition: LocationFixDisposition): LocationFixResult {
