@@ -54,6 +54,8 @@ The anchor is not moved for sub-threshold fixes, preserving cumulative slow-craw
 
 When `Δt > 60 seconds`, the current point becomes both the previous-point and distance anchor. The system records the fresh timestamp and provider-reported speed (when present), but does not add the straight-line gap or derive average speed across it. This deliberately undercounts unobserved travel rather than fabricating a route through roads the vehicle may not have taken.
 
+A long gap also clears any pending H3-cell transition candidate. The first accepted fix after the gap can establish only the first candidate observation; a later consecutive accepted fix must confirm the new cell. A pre-gap observation can never be combined with a post-gap observation to commit a zone transition.
+
 ## H3 boundary stability
 
 - H3 resolutions 7–9 remain configurable.
@@ -63,6 +65,16 @@ When `Δt > 60 seconds`, the current point becomes both the previous-point and d
 - Until confirmation, A and its search dwell start time remain unchanged.
 - On confirmation, the dwell timer starts at the confirming fix timestamp.
 - If H3 indexing fails for a fix, the last confirmed cell is retained.
+
+## Live GPS freshness feedback
+
+The driving panel classifies timestamp freshness independently from horizontal accuracy:
+- **Fresh:** fix age up to 15 seconds.
+- **Aging:** more than 15 seconds and up to 30 seconds.
+- **Stale:** more than 30 seconds, matching the in-motion decision engine's telemetry freshness gate.
+- Missing, non-positive, or future timestamps are shown as unavailable/invalid.
+
+The panel also displays the accumulator's rejected-fix counter. This counter indicates filtered readings; it is not a percentage and does not measure GPS accuracy. The policy reports timestamp age only and must not be described as an accuracy estimate.
 
 ## Safety and data boundaries
 
