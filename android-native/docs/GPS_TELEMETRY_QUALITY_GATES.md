@@ -29,7 +29,8 @@ R = 6,371,000 metres
 
 A normal interval is accepted only when:
 
-```Δt > 0
+```text
+Δt > 0
 Δt ≤ 60 seconds
 d_step ≤ 44.44 × Δt_seconds + max(50, 2 × (accuracy_prev + accuracy_current))
 ```
@@ -38,7 +39,8 @@ The 44.44 m/s envelope is a conservative plausibility ceiling (about 160 km/h), 
 
 Distance accumulation uses:
 
-```d_anchor = haversine(last_distance_anchor, current_fix)
+```text
+d_anchor = haversine(last_distance_anchor, current_fix)
 if d_anchor ≥ 8 metres:
     total_distance += d_anchor
     last_distance_anchor = current_fix
