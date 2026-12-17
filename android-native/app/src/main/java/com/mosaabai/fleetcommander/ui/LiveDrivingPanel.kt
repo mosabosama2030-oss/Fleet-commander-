@@ -841,7 +841,11 @@ fun LiveDrivingPanel(
                     )
                     OutlinedTextField(
                         value = alternativeZoneIdText,
-                        onValueChange = { alternativeZoneIdText = it.take(64) },
+                        onValueChange = {
+                            alternativeZoneIdText = it.take(64)
+                            alternativeRouteConfirmedAtEpochMillis = null
+                            alternativeRouteStatus = "تغيرت المنطقة البديلة؛ أعد اعتماد مسارها."
+                        },
                         label = { Text("رمز المنطقة البديلة (فارغ = أفضل بديل مؤهل)", fontSize = 10.sp) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
