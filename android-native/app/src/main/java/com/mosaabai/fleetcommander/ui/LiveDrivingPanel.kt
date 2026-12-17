@@ -1084,7 +1084,7 @@ fun LiveDrivingPanel(
                             com.mosaabai.fleetcommander.shift.ShiftForecastConstraint.TIME -> "الوقت"
                             com.mosaabai.fleetcommander.shift.ShiftForecastConstraint.DISTANCE -> "الكيلومترات"
                             com.mosaabai.fleetcommander.shift.ShiftForecastConstraint.BOTH -> "الوقت والكيلومترات"
-                            com.mosaabai.fleetcommander.shift.ShiftForecastConstraint.NONE -> "غير محدد"
+                            com.mosaabai.fleetcommander.shift.ShiftForecastConstraint.NONE -> "لا يوجد قيد يمنع بلوغ الهدف"
                         }
                         Text(
                             "القيد المحدد للتوقع: $constraintLabel · العينة: ${forecast.sampleCount} · المصدر: " +
