@@ -321,6 +321,67 @@ class DrivingTelemetryCoreTest {
         )
     }
 
+    @Test
+    fun longSamplingGapReanchorsWithoutInventingStraightLineDistance() {
+        val accumulator = LocationAccumulator()
+        accumulator.accept(point(30.0, 31.0, 1_000L))
+
+        val afterGap = accumulator.accept(point(30.0, 31.001, 121_000L))
+
+        assertEquals(LocationFixDisposition.ACCEPTED_AFTER_GAP, afterGap.disposition)
+        assertEquals(0.0, afterGap.snapshot.accumulatedDistanceMeters, 0.0)
+        assertEquals(121_000L, afterGap.snapshot.lastFixEpochMillis)
+
+        val resumed = accumulator.accept(point(30.0, 31.0015, 126_000L))
+        assertEquals(LocationFixDisposition.ACCEPTED_WITH_DISTANCE, resumed.disposition)
+        assertTrue(resumed.snapshot.accumulatedDistanceMeters in 40.0..60.0)
+    }
+
+    @Test
+    fun longSamplingGapDoesNotDeriveSpeedFromAnUnobservedInterval() {
+        val accumulator = LocationAccumulator()
+        accumulator.accept(point(30.0, 31.0, 1_000L, speedMetersPerSecond = null))
+
+        val result = accumulator.accept(
+            point(30.0, 31.001, 121_000L, speedMetersPerSecond = null)
+        )
+
+        assertEquals(LocationFixDisposition.ACCEPTED_AFTER_GAP, result.disposition)
+        assertEquals(null, result.snapshot.speedKmh)
+    }
+
+    @Test
+    fun h3ZoneTransitionRequiresConsecutiveAgreementAndPreservesDwellDuringBoundaryJitter() {
+        val cellA = "8" + "a".repeat(14)
+        val cellB = "8" + "b".repeat(14)
+        val now = System.currentTimeMillis()
+        val indexer: (Double, Double, Int) -> String? = { _, longitude, _ ->
+            if (longitude >= 31.00015) cellB else cellA
+        }
+        val accumulator = LocationAccumulator(zoneCellIndexer = indexer)
+        accumulator.setPhase(DrivingPhase.SEARCHING_EMPTY)
+
+        val first = accumulator.accept(point(30.0, 31.0, now))
+        assertEquals(cellA, first.snapshot.zoneCellId)
+        assertEquals(now, first.snapshot.zoneEnteredAtEpochMillis)
+
+        val boundaryNoise = accumulator.accept(point(30.0, 31.0002, now + 5_000L))
+        assertEquals(cellA, boundaryNoise.snapshot.zoneCellId)
+        assertEquals(now, boundaryNoise.snapshot.zoneEnteredAtEpochMillis)
+
+        val returnedToCurrentCell = accumulator.accept(point(30.0, 31.0, now + 10_000L))
+        assertEquals(cellA, returnedToCurrentCell.snapshot.zoneCellId)
+        assertEquals(now, returnedToCurrentCell.snapshot.zoneEnteredAtEpochMillis)
+
+        val firstConfirmedCandidate = accumulator.accept(point(30.0, 31.0002, now + 15_000L))
+        assertEquals(cellA, firstConfirmedCandidate.snapshot.zoneCellId)
+        assertEquals(now, firstConfirmedCandidate.snapshot.zoneEnteredAtEpochMillis)
+
+        val confirmedTransition = accumulator.accept(point(30.0, 31.0002, now + 20_000L))
+        assertEquals(cellB, confirmedTransition.snapshot.zoneCellId)
+        assertEquals(now + 20_000L, confirmedTransition.snapshot.zoneEnteredAtEpochMillis)
+    }
+
     private fun point(
         latitude: Double,
         longitude: Double,
