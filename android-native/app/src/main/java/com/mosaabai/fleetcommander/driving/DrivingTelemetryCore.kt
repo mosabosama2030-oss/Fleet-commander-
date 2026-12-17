@@ -226,6 +226,9 @@ class LocationAccumulator(
         if (elapsedMillis > maximumFixGapMillis) {
             previousPoint = point
             distanceAnchorPoint = point
+            // A long gap breaks location continuity; a pre-gap candidate cannot
+            // count as one of the consecutive observations for an H3 transition.
+            clearPendingZoneTransition()
             val zone = resolveZoneCell(point)
             snapshot = snapshot.copy(
                 speedKmh = point.speedMetersPerSecond
