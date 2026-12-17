@@ -959,10 +959,10 @@ fun LiveDrivingPanel(
                                 assessment.zoneId == rawMovementCandidateZoneId &&
                                     stableMovementZoneId == null -> "مرشح؛ جارٍ تثبيت التوصية"
                                 assessment.status == ZoneRepositionStatus.RECOMMEND_MOVE -> "مناسب للتحرك"
-                                ZoneRepositionStatus.BELOW_REQUIRED_ADVANTAGE -> "ابقَ في مكانك"
-                                ZoneRepositionStatus.NEEDS_ROUTE -> "بيانات الطريق ناقصة"
-                                ZoneRepositionStatus.STALE_ROUTE -> "حدّث الطريق"
-                                ZoneRepositionStatus.INFEASIBLE -> "غير ممكن ضمن الوردية"
+                                assessment.status == ZoneRepositionStatus.BELOW_REQUIRED_ADVANTAGE -> "ابقَ في مكانك"
+                                assessment.status == ZoneRepositionStatus.NEEDS_ROUTE -> "بيانات الطريق ناقصة"
+                                assessment.status == ZoneRepositionStatus.STALE_ROUTE -> "حدّث الطريق"
+                                assessment.status == ZoneRepositionStatus.INFEASIBLE -> "غير ممكن ضمن الوردية"
                                 assessment.status == ZoneRepositionStatus.UNUSABLE_ZONE_EVIDENCE -> "عينة المنطقة غير كافية"
                                 else -> "غير موصى بها"
                             }
