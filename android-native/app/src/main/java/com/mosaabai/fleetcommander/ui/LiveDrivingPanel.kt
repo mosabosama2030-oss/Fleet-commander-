@@ -49,6 +49,7 @@ import com.mosaabai.fleetcommander.driving.DrivingTelemetrySnapshot
 import com.mosaabai.fleetcommander.driving.DrivingTelemetryStore
 import com.mosaabai.fleetcommander.driving.GpsSignalFreshnessPolicy
 import com.mosaabai.fleetcommander.driving.GpsSignalFreshnessStatus
+import com.mosaabai.fleetcommander.driving.ZoneIdentifierPolicy
 import com.mosaabai.fleetcommander.driving.LiveDrivingDecisionAdapter
 import com.mosaabai.fleetcommander.driving.InMotionVoiceAnnouncementGate
 import com.mosaabai.fleetcommander.driving.InMotionVoiceAnnouncementInput
@@ -316,8 +317,7 @@ fun LiveDrivingPanel(
             operatingSamples = operations.zoneOperatingSamples,
         )
     }
-    val currentZoneKey = currentZoneIdText.trim().takeIf { it.isNotEmpty() }
-        ?: telemetry.zoneCellId
+    val currentZoneKey = ZoneIdentifierPolicy.resolve(currentZoneIdText, telemetry.zoneCellId)
     val currentZoneEstimate = ZonePerformanceIntelligenceEngine.toLiveEstimate(
         zoneReport.zones.firstOrNull { it.zoneId == currentZoneKey },
         nowEpochMillis,
@@ -455,7 +455,7 @@ fun LiveDrivingPanel(
 
     fun saveZoneOperatingSample() {
         if (operatingSampleSaving) return
-        val zoneId = operatingSampleZoneIdText.trim()
+        val zoneId = ZoneIdentifierPolicy.resolve(operatingSampleZoneIdText, telemetry.zoneCellId)
         val net = operatingSampleNetText.toLocalizedDoubleOrNull()
         val minutes = operatingSampleMinutesText.toLocalizedDoubleOrNull()
         val kilometers = operatingSampleKilometersText.toLocalizedDoubleOrNull()
@@ -464,11 +464,11 @@ fun LiveDrivingPanel(
             operatingSampleStatus = "يلزم شيفت نشط وغير متوقف لتسجيل نافذة التشغيل."
             return
         }
-        if (zoneId.isBlank() || net == null || minutes == null || kilometers == null ||
+        if (zoneId == null || net == null || minutes == null || kilometers == null ||
             ageMinutes == null || !ageMinutes.isFinite() || ageMinutes !in 0.0..360.0 ||
             ageMinutes % 1.0 != 0.0
         ) {
-            operatingSampleStatus = "أدخل رمز منطقة ثابتًا، وصافيًا فعليًا، ووقتًا ومسافة صالحين، وعمر النافذة بالدقائق الصحيحة بين 0 و360."
+            operatingSampleStatus = "أدخل رمز منطقة صالحًا أو اتركه فارغًا لاستخدام خلية GPS الحالية، مع صافي فعلي ووقت ومسافة وعمر نافذة صالح."
             return
         }
         val recordedAt = System.currentTimeMillis()
@@ -501,7 +501,7 @@ fun LiveDrivingPanel(
                 operatingSampleMinutesText = ""
                 operatingSampleKilometersText = ""
                 operatingSampleAgeMinutesText = ""
-                operatingSampleStatus = "تم حفظ نافذة التشغيل كاملة محليًا. وقت انتهائها منفصل عن وقت إدخالها."
+                operatingSampleStatus = "تم حفظ نافذة التشغيل كاملة لمنطقة $zoneId. وقت انتهائها منفصل عن وقت إدخالها."
                 storeStatus = "تم حفظ دليل نافذة تشغيل مشفر على الجهاز."
             } catch (error: Exception) {
                 operatingSampleStatus = error.message ?: "تعذر حفظ نافذة التشغيل؛ لم نغيّر السجل."
@@ -571,16 +571,9 @@ fun LiveDrivingPanel(
                 }
             }
 
-            val locationFixAgeMillis = telemetry.lastFixEpochMillis?.let { nowEpochMillis - it }
             Text(
-                text = when {
-                    locationFixAgeMillis == null -> "لا توجد إشارة GPS حديثة"
-                    locationFixAgeMillis > 30_000L -> "إشارة الموقع قديمة — لا تعتمد عليها"
-                    else -> "إشارة GPS حديثة"
-                },
-                color = if (locationFixAgeMillis != null && locationFixAgeMillis <= 30_000L) {
-                    DrivingPanelAccent
-                } else Color(0xFFFFD38A),
+                text = gpsFreshnessLabel,
+                color = gpsFreshnessColor,
                 fontSize = 10.sp,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
@@ -732,8 +725,8 @@ fun LiveDrivingPanel(
                         }
                     }
                     Text(
-                        gpsFreshnessLabel + " · قراءات مرفوضة: ${telemetry.rejectedFixCount}",
-                        color = gpsFreshnessColor,
+                        "قراءات GPS المرفوضة: ${telemetry.rejectedFixCount}",
+                        color = DrivingPanelMuted,
                         fontSize = 9.sp
                     )
                     Text(
@@ -748,7 +741,7 @@ fun LiveDrivingPanel(
                     OutlinedTextField(
                         value = operatingSampleZoneIdText,
                         onValueChange = { operatingSampleZoneIdText = it.take(ZoneOperatingSampleRules.MAX_ZONE_ID_LENGTH) },
-                        label = { Text("رمز المنطقة الثابت (مثل nasr-city)", fontSize = 10.sp) },
+                        label = { Text("رمز المنطقة (اتركه فارغًا لاستخدام خلية GPS الحالية)", fontSize = 10.sp) },
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
