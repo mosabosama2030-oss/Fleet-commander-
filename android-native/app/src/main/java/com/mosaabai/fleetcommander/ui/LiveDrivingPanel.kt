@@ -76,6 +76,7 @@ import com.mosaabai.fleetcommander.shift.ZoneRepositionReport
 import com.mosaabai.fleetcommander.shift.ZoneRepositionRouteInput
 import com.mosaabai.fleetcommander.shift.ZoneRepositionRouteParser
 import com.mosaabai.fleetcommander.shift.ZoneRepositionStatus
+import com.mosaabai.fleetcommander.shift.ZoneRouteFreshnessPolicy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -120,6 +121,8 @@ fun LiveDrivingPanel(
     var alternativeZoneIdText by remember { mutableStateOf("") }
     var alternativeTravelKmText by remember { mutableStateOf("") }
     var alternativeTravelMinutesText by remember { mutableStateOf("") }
+    var alternativeRouteConfirmedAtEpochMillis by remember { mutableStateOf<Long?>(null) }
+    var alternativeRouteStatus by remember { mutableStateOf("أدخل المنطقة ومسافة وزمن الطريق ثم اعتمد المسار.") }
     var destinationRoutesText by remember { mutableStateOf("") }
     var confirmedDestinationRoutes by remember { mutableStateOf<List<ZoneRepositionRouteInput>>(emptyList()) }
     var destinationRouteStatus by remember { mutableStateOf("أدخل وجهات ومسارات ثم اعتمد تحديثها.") }
@@ -346,6 +349,16 @@ fun LiveDrivingPanel(
             nowEpochMillis,
         )
     }
+    val manualAlternativeTravelKm = alternativeTravelKmText.toLocalizedDoubleOrNull()
+    val manualAlternativeTravelMinutes = alternativeTravelMinutesText.toLocalizedDoubleOrNull()
+    val manualRouteFreshness = ZoneRouteFreshnessPolicy.evaluate(
+        distanceKm = manualAlternativeTravelKm,
+        durationMinutes = manualAlternativeTravelMinutes,
+        confirmedAtEpochMillis = alternativeRouteConfirmedAtEpochMillis,
+        nowEpochMillis = nowEpochMillis,
+    )
+    val manualRouteUsable = manualRouteFreshness.isUsable &&
+        alternativeZoneIdText.trim().isNotEmpty()
 
     val inputsReady = activeShiftSession != null &&
         activeShiftSession.pauseStartedAtEpochMillis == null &&
@@ -385,22 +398,28 @@ fun LiveDrivingPanel(
     val rankedDecisionRoute = zoneRepositionReport?.recommendedZoneId?.let { zoneId ->
         confirmedDestinationRoutes.firstOrNull { it.zoneId == zoneId }
     }
-    val decisionAlternativeZone = if (confirmedDestinationRoutes.isNotEmpty()) {
-        rankedDecisionZone
-    } else alternativeZoneEstimate
-    val decisionAlternativeTravelKm = if (confirmedDestinationRoutes.isNotEmpty()) {
-        rankedDecisionRoute?.travelDistanceKm
-    } else alternativeTravelKmText.toLocalizedDoubleOrNull()
-    val decisionAlternativeTravelMinutes = if (confirmedDestinationRoutes.isNotEmpty()) {
-        rankedDecisionRoute?.travelDurationMinutes
-    } else alternativeTravelMinutesText.toLocalizedDoubleOrNull()
+    val decisionAlternativeZone = when {
+        confirmedDestinationRoutes.isNotEmpty() -> rankedDecisionZone
+        manualRouteUsable -> alternativeZoneEstimate
+        else -> null
+    }
+    val decisionAlternativeTravelKm = when {
+        confirmedDestinationRoutes.isNotEmpty() -> rankedDecisionRoute?.travelDistanceKm
+        manualRouteUsable -> manualAlternativeTravelKm
+        else -> null
+    }
+    val decisionAlternativeTravelMinutes = when {
+        confirmedDestinationRoutes.isNotEmpty() -> rankedDecisionRoute?.travelDurationMinutes
+        manualRouteUsable -> manualAlternativeTravelMinutes
+        else -> null
+    }
 
     val decision: InMotionDecision? = remember(
         inputsReady, telemetry, targetNet, actualNetEgp, remainingMinutes,
         remainingKilometers, vehicleCosts, pickupKmText, pickupMinutesText,
         currentZoneEstimate, decisionAlternativeZone, decisionAlternativeTravelKm,
         decisionAlternativeTravelMinutes, zoneRepositionReport, confirmedDestinationRoutes,
-        nowEpochMillis
+        manualRouteFreshness.status, alternativeRouteConfirmedAtEpochMillis, nowEpochMillis
     ) {
         if (!inputsReady) null else LiveDrivingDecisionAdapter().evaluate(
             telemetry = telemetry,
@@ -780,8 +799,46 @@ fun LiveDrivingPanel(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    NumberField("مسافة الانتقال للبديل (كم)", alternativeTravelKmText) { alternativeTravelKmText = it }
-                    NumberField("زمن الانتقال (دقيقة)", alternativeTravelMinutesText) { alternativeTravelMinutesText = it }
+                    NumberField("مسافة الانتقال للبديل (كم)", alternativeTravelKmText) {
+                        alternativeTravelKmText = it
+                        alternativeRouteConfirmedAtEpochMillis = null
+                        alternativeRouteStatus = "تغيرت المسافة؛ أعد اعتماد المسار قبل استخدامه."
+                    }
+                    NumberField("زمن الانتقال (دقيقة)", alternativeTravelMinutesText) {
+                        alternativeTravelMinutesText = it
+                        alternativeRouteConfirmedAtEpochMillis = null
+                        alternativeRouteStatus = "تغير الزمن؛ أعد اعتماد المسار قبل استخدامه."
+                    }
+                    Button(
+                        onClick = {
+                            val confirmedAt = System.currentTimeMillis()
+                            val checked = ZoneRouteFreshnessPolicy.evaluate(
+                                distanceKm = manualAlternativeTravelKm,
+                                durationMinutes = manualAlternativeTravelMinutes,
+                                confirmedAtEpochMillis = confirmedAt,
+                                nowEpochMillis = confirmedAt,
+                            )
+                            if (alternativeZoneIdText.trim().isEmpty() || !checked.isUsable) {
+                                alternativeRouteConfirmedAtEpochMillis = null
+                                alternativeRouteStatus = "أدخل رمز المنطقة البديلة ومسافة وزمنًا صالحين ثم أعد المحاولة."
+                            } else {
+                                alternativeRouteConfirmedAtEpochMillis = confirmedAt
+                                nowEpochMillis = confirmedAt
+                                alternativeRouteStatus = "تم اعتماد المسار يدويًا؛ صلاحيته دقيقتان. أي تعديل يتطلب إعادة الاعتماد."
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF26384C)),
+                    ) { Text("اعتماد المسار اليدوي لمدة دقيقتين") }
+                    Text(
+                        alternativeRouteStatus + when (manualRouteFreshness.status) {
+                            com.mosaabai.fleetcommander.shift.ZoneRouteFreshnessStatus.STALE -> " · انتهت الصلاحية؛ حدّث الطريق."
+                            com.mosaabai.fleetcommander.shift.ZoneRouteFreshnessStatus.FUTURE -> " · وقت الاعتماد غير صالح."
+                            else -> ""
+                        },
+                        color = if (manualRouteUsable) DrivingPanelAccent else Color(0xFFFFD38A),
+                        fontSize = 9.sp,
+                    )
                     Text(
                         "مصادر الدليل منفصلة: 5 نوافذ تشغيل مؤهلة تفضّل على الرحلات؛ وإلا يُستخدم سجل الرحلات المكتملة إذا استوفى الحد الأدنى.",
                         color = DrivingPanelMuted, fontSize = 9.sp
