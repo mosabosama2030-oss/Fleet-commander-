@@ -83,7 +83,7 @@ class ZoneRepositionRankingEngineTest {
         assertEquals(ZoneRepositionStatus.RECOMMEND_MOVE, result.assessments.first {
             it.zoneId == "strong"
         }.status)
-        assertTrue(result.assessments.first { it.zoneId == "strong" }.repositionCostEgp!! > 0.0)
+        assertEquals(4.86, result.assessments.first { it.zoneId == "strong" }.repositionCostEgp!!, 0.0001)
     }
 
     @Test
@@ -109,6 +109,17 @@ class ZoneRepositionRankingEngineTest {
         )
         assertNull(stale.recommendedZoneId)
         assertEquals(ZoneRepositionStatus.STALE_ROUTE, stale.assessments.single().status)
+
+        val future = ZoneRepositionRankingEngine().rank(
+            zoneReport = report(metrics("current", 100.0, 5.0), metrics("future-route", 200.0, 8.0)),
+            currentZoneId = "current",
+            destinations = listOf(route("future-route", observedAt = now + 1L)),
+            shift = shift,
+            vehicle = vehicle,
+            nowEpochMillis = now,
+        )
+        assertNull(future.recommendedZoneId)
+        assertEquals(ZoneRepositionStatus.STALE_ROUTE, future.assessments.single().status)
     }
 
     @Test
