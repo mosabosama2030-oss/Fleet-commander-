@@ -49,7 +49,8 @@ class LocationForegroundService : Service() {
 
             val now = System.currentTimeMillis()
             val distanceDelta = snapshot.accumulatedDistanceMeters - lastPersistedDistanceMeters
-            if (now - lastPersistedAtEpochMillis >= PERSIST_INTERVAL_MILLIS ||
+            if (result.disposition == LocationFixDisposition.ACCEPTED_AFTER_GAP ||
+                now - lastPersistedAtEpochMillis >= PERSIST_INTERVAL_MILLIS ||
                 distanceDelta >= PERSIST_DISTANCE_METERS
             ) {
                 persistSnapshot(snapshot)
