@@ -6,27 +6,32 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/**
- * Single persistence-before-publish path for approved on-device offer sources.
- * Only parsed fields enter the encrypted inbox; source screen/notification text is discarded.
- */
+/** Single persistence-before-publish path for approved on-device offer sources. */
 internal class RideOfferEventIngestor(context: Context) {
     private val inboxStore = RideOfferInboxStore(context.applicationContext)
-    private val mutex = Mutex()
     private var publisherInitialized = false
 
-    suspend fun appendAndPublish(event: RideOfferEvent): Boolean = mutex.withLock {
+    suspend fun appendAndPublish(event: RideOfferEvent): Boolean = ingestionMutex.withLock {
+        val existingEvents = withContext(Dispatchers.IO) { inboxStore.load() }
         if (!publisherInitialized) {
-            val watermark = withContext(Dispatchers.IO) {
-                inboxStore.load().maxOfOrNull { it.receivedAtEpochMillis }
-            }
-            RideOfferEventBus.initializeLatestTimestamp(watermark)
+            RideOfferEventBus.initializeLatestTimestamp(
+                existingEvents.maxOfOrNull { it.receivedAtEpochMillis },
+            )
             publisherInitialized = true
+        }
+
+        if (RideOfferDuplicatePolicy.isDuplicate(event, existingEvents)) {
+            return@withLock false
         }
 
         withContext(Dispatchers.IO) {
             inboxStore.append(event)
         }
         RideOfferEventBus.publish(event)
+    }
+
+    private companion object {
+        // Both Android services own an ingestor instance; serialize them process-wide.
+        val ingestionMutex = Mutex()
     }
 }
