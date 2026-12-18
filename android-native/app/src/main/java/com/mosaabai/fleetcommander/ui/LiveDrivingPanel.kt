@@ -620,7 +620,7 @@ fun LiveDrivingPanel(
             pickupRemainingMinutes = pickupMinutesText.toLocalizedDoubleOrNull()
         )
         if (target == null || planned == null || maximumKm == null || beforeKm == null ||
-            (gpsGapCorrectionText.isNotBlank() && gpsGapCorrection == null) ||
+            (gpsGapDistanceCorrectionText.isNotBlank() && gpsGapCorrection == null) ||
             !budget.isValid()
         ) {
             storeStatus = "أكمل هدف الدخل والمدة وحد الكيلومترات والمسافة السابقة، وتأكد أن تصحيح انقطاع GPS رقم صالح غير سالب."
