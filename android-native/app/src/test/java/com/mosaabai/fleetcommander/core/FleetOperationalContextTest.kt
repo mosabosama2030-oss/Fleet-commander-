@@ -10,7 +10,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class FleetOperationalContextTest {
-    private val now = 1_000_000L
+    private val now = 20_000_000L
 
     @Test
     fun includesOnlyFreshOfferFactsAndNeverCopiesRouteAddresses() {
