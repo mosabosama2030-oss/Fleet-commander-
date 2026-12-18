@@ -1,0 +1,49 @@
+# --- Android / Gradle build outputs ---
+android-native/.gradle/
+android-native/build/
+android-native/app/build/
+android-native/app/.cxx/
+android-native/.kotlin/
+.gradle/
+.kotlin/
+*.apk
+*.aab
+*.ap_
+*.dex
+
+# --- Local machine config and secrets (never commit) ---
+local.properties
+*.jks
+*.keystore
+keystore.properties
+google-services.json
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- Node (backend + web tooling) ---
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+backend/dist/
+backend/coverage/
+coverage/
+*.tsbuildinfo
+
+# --- Python helper scripts ---
+__pycache__/
+*.pyc
+
+# --- IDE / OS noise ---
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+*.log
+
+# --- Claude Code: personal settings stay local; project .claude/ is shared ---
+.claude/settings.local.json
