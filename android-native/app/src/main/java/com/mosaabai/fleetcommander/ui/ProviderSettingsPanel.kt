@@ -507,7 +507,7 @@ private fun testAndSelect(
     }
 }
 
-private fun ProviderVaultSnapshot.toActiveConfiguration(): ActiveLlmConfiguration? {
+internal fun ProviderVaultSnapshot.toActiveConfiguration(): ActiveLlmConfiguration? {
     val provider = activeProvider ?: return null
     val modelId = activeModelId ?: return null
     val modelName = activeModelName ?: modelId

@@ -43,6 +43,7 @@ object RideOfferParser {
         body: String?,
         receivedAtEpochMillis: Long,
         stableId: String,
+        screenContext: Boolean = false,
     ): RideOfferEvent? {
         val provider = RideProvider.fromPackageName(sourcePackage) ?: return null
         val text = normalizeDigits(
@@ -50,7 +51,7 @@ object RideOfferParser {
                 .joinToString("\n")
                 .take(MAX_INPUT_CHARS),
         ).trim()
-        if (text.isBlank() || offerPatterns.none { it.containsMatchIn(text) }) return null
+        if (text.isBlank()) return null
 
         val (fareAmount, currency) = extractFare(text)
         val (pickup, destination) = extractRoute(text)
@@ -59,6 +60,14 @@ object RideOfferParser {
             ?.replace(',', '.')
             ?.toDoubleOrNull()
             ?.takeIf { it.isFinite() && it > 0.0 }
+        val explicitOffer = offerPatterns.any { it.containsMatchIn(text) }
+        val screenActionOrRoute = pickup != null || destination != null ||
+            Regex("""(?i)\b(?:accept|confirm|pickup|drop[- ]?off)\b""").containsMatchIn(text) ||
+            Regex("""قبول|تأكيد|الاستلام|التوصيل""").containsMatchIn(text)
+        val screenOfferSignal = screenContext &&
+            fareAmount != null && distance != null && screenActionOrRoute
+        if (!explicitOffer && !screenOfferSignal) return null
+
         val distanceMeaning = when {
             Regex("""(?i)\b(?:to\s+pickup|pickup\s+distance)\b""").containsMatchIn(text) ||
                 text.contains("إلى نقطة الاستلام") ||

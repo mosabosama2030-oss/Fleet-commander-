@@ -64,6 +64,35 @@ class RideOfferParserTest {
     }
 
     @Test
+    fun screenContextRecognizesOnlyStructuredRideOffers() {
+        val event = RideOfferParser.parse(
+            sourcePackage = "com.ubercab.driver",
+            title = null,
+            body = "EGP 92.00\nPickup: Nasr City\nDropoff: Dokki\n3.8 km\nAccept",
+            receivedAtEpochMillis = 600L,
+            stableId = "screen-offer-1",
+            screenContext = true,
+        )
+
+        requireNotNull(event)
+        assertEquals(92.0, event.fareAmount!!, 0.001)
+        assertEquals(3.8, event.distanceKm!!, 0.001)
+        assertEquals("Nasr City", event.pickup)
+        assertEquals("Dokki", event.destination)
+
+        assertNull(
+            RideOfferParser.parse(
+                sourcePackage = "com.ubercab.driver",
+                title = null,
+                body = "EGP 92.00\n3.8 km\nSome unrelated account screen",
+                receivedAtEpochMillis = 601L,
+                stableId = "screen-not-offer",
+                screenContext = true,
+            ),
+        )
+    }
+
+    @Test
     fun ignoresUnapprovedPackagesAndOrdinaryNotifications() {
         assertNull(
             RideOfferParser.parse(

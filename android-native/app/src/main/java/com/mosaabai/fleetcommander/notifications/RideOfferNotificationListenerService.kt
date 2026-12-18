@@ -8,42 +8,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import java.security.MessageDigest
 
 /**
- * Reads only notifications from the explicitly allowlisted driver apps.
- * It never clicks notifications, accepts/rejects offers, or forwards content off-device.
+ * Reads notifications only from the explicitly allowlisted driver apps.
+ * It persists parsed fields before publishing and never clicks or acts on the notification.
  */
 class RideOfferNotificationListenerService : NotificationListenerService() {
-    private var serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val inboxStore by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
-        RideOfferInboxStore(applicationContext)
-    }
-    private val inboxInitializationMutex = Mutex()
-    private var inboxPublisherInitialized = false
-
-    override fun onListenerConnected() {
-        super.onListenerConnected()
-        serviceScope.launch {
-            runCatching { initializePublisherFromDurableInbox() }
-        }
-    }
-
-    /**
-     * Hydrate the EventBus timestamp floor before any new notification can be published.
-     * Every notification coroutine calls this too, so a callback racing the lifecycle
-     * callback cannot publish before durable state has been read.
-     */
-    private suspend fun initializePublisherFromDurableInbox() {
-        inboxInitializationMutex.withLock {
-            if (inboxPublisherInitialized) return
-            val latestPersistedAt = inboxStore.load()
-                .maxOfOrNull { it.receivedAtEpochMillis }
-            RideOfferEventBus.initializeLatestTimestamp(latestPersistedAt)
-            inboxPublisherInitialized = true
-        }
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val ingestor by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        RideOfferEventIngestor(applicationContext)
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
@@ -66,7 +40,7 @@ class RideOfferNotificationListenerService : NotificationListenerService() {
                 ?.let(::addAll)
         }
         val body = bodyParts.distinct().joinToString("\n").take(1_000)
-        val event = RideOfferParser.parse(
+        val parsed = RideOfferParser.parse(
             sourcePackage = provider.packageName,
             title = title,
             body = body,
@@ -75,12 +49,7 @@ class RideOfferNotificationListenerService : NotificationListenerService() {
         ) ?: return
 
         serviceScope.launch {
-            runCatching {
-                initializePublisherFromDurableInbox()
-                inboxStore.append(event)
-            }.onSuccess {
-                RideOfferEventBus.publish(event)
-            }
+            runCatching { ingestor.appendAndPublish(parsed) }
         }
     }
 
