@@ -408,6 +408,47 @@ class DrivingTelemetryCoreTest {
         assertEquals(now + 95_000L, secondFixAfterGap.snapshot.zoneEnteredAtEpochMillis)
     }
 
+    @Test
+    fun phaseDistancesAreAttributedOnlyToTheCurrentExplicitDrivingPhase() {
+        val base = System.currentTimeMillis() + 10_000L
+        val accumulator = LocationAccumulator()
+        accumulator.setPhase(DrivingPhase.SEARCHING_EMPTY)
+        accumulator.accept(point(30.0, 31.0, base))
+        val searchMovement = accumulator.accept(point(30.0, 31.00104, base + 5_000L))
+        assertTrue(searchMovement.snapshot.emptySearchDistanceMeters in 90.0..110.0)
+        assertEquals(0.0, searchMovement.snapshot.unpaidPickupDistanceMeters, 0.0)
+
+        accumulator.setPhase(DrivingPhase.APPROACHING_PICKUP_UNPAID)
+        val pickupMovement = accumulator.accept(point(30.0, 31.00208, base + 10_000L))
+        assertTrue(pickupMovement.snapshot.unpaidPickupDistanceMeters in 90.0..110.0)
+        assertEquals(searchMovement.snapshot.emptySearchDistanceMeters,
+            pickupMovement.snapshot.emptySearchDistanceMeters, 0.001)
+
+        accumulator.setPhase(DrivingPhase.PASSENGER_ONBOARD)
+        val passengerMovement = accumulator.accept(point(30.0, 31.00312, base + 15_000L))
+        assertTrue(passengerMovement.snapshot.passengerTripDistanceMeters in 90.0..110.0)
+        assertEquals(pickupMovement.snapshot.unpaidPickupDistanceMeters,
+            passengerMovement.snapshot.unpaidPickupDistanceMeters, 0.001)
+    }
+
+    @Test
+    fun processRestartCreatesUnobservedGapAndInvalidatesOldTripMeterCorrection() {
+        val saved = DrivingTelemetrySnapshot(
+            phase = DrivingPhase.SEARCHING_EMPTY,
+            accumulatedDistanceMeters = 750.0,
+            lastFixEpochMillis = 1_000L,
+            shiftBudget = DrivingShiftBudget(gpsGapDistanceCorrectionKm = 3.5),
+        )
+        val accumulator = LocationAccumulator(initialSnapshot = saved)
+
+        val firstAfterRestart = accumulator.accept(point(30.0, 31.0, 6_000L))
+
+        assertEquals(LocationFixDisposition.ACCEPTED_AFTER_GAP, firstAfterRestart.disposition)
+        assertEquals(750.0, firstAfterRestart.snapshot.accumulatedDistanceMeters, 0.0)
+        assertEquals(1, firstAfterRestart.snapshot.unobservedGapCount)
+        assertEquals(null, firstAfterRestart.snapshot.shiftBudget.gpsGapDistanceCorrectionKm)
+    }
+
     private fun point(
         latitude: Double,
         longitude: Double,
