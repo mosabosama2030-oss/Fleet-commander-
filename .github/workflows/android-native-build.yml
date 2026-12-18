@@ -31,6 +31,7 @@ on:
       - agent/CHATGPT-1/FC-SEARCH-AREA-BRIEFING-01
       - agent/CHATGPT-1/FC-INMOTION-VOICE-STABILITY-01
       - agent/CHATGPT-1/FC-INBOX-CROSS-INSTANCE-LOCK-01
+      - agent/CHATGPT-1/FC-OFFER-INTAKE-QUALITY-02
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"
@@ -58,6 +59,7 @@ on:
       - agent/CHATGPT-1/FC-SEARCH-AREA-BRIEFING-01
       - agent/CHATGPT-1/FC-INMOTION-VOICE-STABILITY-01
       - agent/CHATGPT-1/FC-UNPAID-PICKUP-OVERFLOW-GUARD-01
+      - agent/CHATGPT-1/FC-OFFER-INTAKE-QUALITY-02
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"
