@@ -104,6 +104,11 @@ class UnifiedDrivingDecisionLoopTest {
             frame(event = offer(), offerCard = card(ratePerHour = Double.NaN)),
         ).action)
     }
+    @Test fun unboundMotionSkipCannotBecomeASkipForAnUnknownOffer() {
+        assertEquals(UnifiedDrivingAction.NEEDS_DATA, UnifiedDrivingDecisionLoop.evaluate(
+            frame(movement = motion(InMotionAction.SKIP_UNPROFITABLE_OFFER)),
+        ).action)
+    }
     @Test fun waitAndSkipRecommendationsRemainDistinct() {
         val wait = UnifiedDrivingDecisionLoop.evaluate(frame(event = offer(), offerCard = card(ShiftRecommendation.WAIT)))
         val skip = UnifiedDrivingDecisionLoop.evaluate(frame(event = offer(), offerCard = card(ShiftRecommendation.SKIP)))

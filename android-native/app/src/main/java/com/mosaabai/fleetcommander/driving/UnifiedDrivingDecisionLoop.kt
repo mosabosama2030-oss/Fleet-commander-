@@ -200,7 +200,9 @@ object UnifiedDrivingDecisionLoop {
                 UnifiedDrivingAction.WAIT_IN_ZONE, UnifiedDrivingDecisionStatus.READY, interaction,
                 "ابقَ في منطقتك الحالية", motion.spokenMessageArabic, motion.reasonArabic, baseMotionAction = motion.action,
             )
-            InMotionAction.ACCEPT_OFFER_TO_KEEP_GOAL_ON_TRACK, InMotionAction.ACCEPT_LOW_FARE_AS_BETTER_THAN_WAIT -> build(
+            InMotionAction.ACCEPT_OFFER_TO_KEEP_GOAL_ON_TRACK,
+            InMotionAction.ACCEPT_LOW_FARE_AS_BETTER_THAN_WAIT,
+            InMotionAction.SKIP_UNPROFITABLE_OFFER -> build(
                 UnifiedDrivingAction.NEEDS_DATA, UnifiedDrivingDecisionStatus.NEEDS_DATA, interaction,
                 "اربط تقييم العرض بالإشعار الحالي",
                 "يوجد قرار اقتصادي لعرض، لكن لم يصل معرّف الإشعار المطابق. لن أعرض أمر قبول غير مرتبط بعرض حي.",
@@ -210,10 +212,7 @@ object UnifiedDrivingDecisionLoop {
                 UnifiedDrivingAction.WAIT_FOR_OFFER, UnifiedDrivingDecisionStatus.READY, interaction,
                 "انتظر عرضًا أفضل", motion.spokenMessageArabic, motion.reasonArabic, baseMotionAction = motion.action,
             )
-            InMotionAction.SKIP_UNPROFITABLE_OFFER -> build(
-                UnifiedDrivingAction.SKIP_OFFER, UnifiedDrivingDecisionStatus.READY, interaction,
-                "سيب العرض غير المربح", motion.spokenMessageArabic, motion.reasonArabic, baseMotionAction = motion.action,
-            )
+
             InMotionAction.CONTINUE_TO_PICKUP -> build(
                 UnifiedDrivingAction.CONTINUE_TO_PICKUP, UnifiedDrivingDecisionStatus.READY, interaction,
                 motion.headlineArabic, motion.spokenMessageArabic, motion.reasonArabic, baseMotionAction = motion.action,
