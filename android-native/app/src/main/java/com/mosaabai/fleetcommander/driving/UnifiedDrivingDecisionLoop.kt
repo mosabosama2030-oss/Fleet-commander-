@@ -113,7 +113,9 @@ object UnifiedDrivingDecisionLoop {
                     card.recommendation == ShiftRecommendation.NEEDS_DATA ||
                     card.recommendation == ShiftRecommendation.INVALID_INPUT ||
                     card.netEgp?.isFinite() != true ||
-                    card.totalDistanceKm?.let { it.isFinite() && it >= 0.0 } != true
+                    card.netPerHourEgp?.isFinite() != true ||
+                    card.netPerKmEgp?.isFinite() != true ||
+                    card.totalDistanceKm?.let { it.isFinite() && it > 0.0 } != true
                 if (incomplete) return build(
                     UnifiedDrivingAction.OFFER_NEEDS_EVALUATION, UnifiedDrivingDecisionStatus.NEEDS_DATA, interaction,
                     "بيانات العرض غير مكتملة",

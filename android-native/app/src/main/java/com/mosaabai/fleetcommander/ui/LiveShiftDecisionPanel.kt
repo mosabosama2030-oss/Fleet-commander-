@@ -59,7 +59,7 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-private const val LIVE_SIGNAL_WINDOW_MILLIS = 120_000L
+private const val LIVE_SIGNAL_WINDOW_MILLIS = 90_000L
 private val DecisionPanelBackground = Color(0xFF10212D)
 private val DecisionText = Color(0xFFEAF4F7)
 private val DecisionMuted = Color(0xFF9CB0BC)
@@ -269,15 +269,11 @@ fun LiveShiftDecisionPanel(
         }
     }
 
-    LaunchedEffect(decisionState.decisionCard, currentOffer?.id, isLiveSignal, telemetry.phase) {
-        val liveOfferId = currentOffer?.id
-        val card = decisionState.decisionCard
-        DrivingDecisionEventBus.publish(
-            card?.takeIf {
-                isLiveSignal && telemetry.phase == DrivingPhase.SEARCHING_EMPTY &&
-                    liveOfferId != null && it.offerId == liveOfferId
-            },
-        )
+    LaunchedEffect(decisionState.decisionCard, currentOffer, isLiveSignal, telemetry.phase) {
+        val liveOffer = currentOffer?.takeIf {
+            isLiveSignal && telemetry.phase == DrivingPhase.SEARCHING_EMPTY
+        }
+        DrivingDecisionEventBus.publish(liveOffer, decisionState.decisionCard)
     }
     val offer = currentOffer
     val currentZoneIdForFlow = telemetry.zoneCellId?.takeIf {

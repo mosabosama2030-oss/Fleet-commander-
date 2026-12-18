@@ -50,7 +50,6 @@ import com.mosaabai.fleetcommander.driving.UnifiedDrivingDecisionFrame
 import com.mosaabai.fleetcommander.driving.UnifiedDrivingDecisionLoop
 import com.mosaabai.fleetcommander.driving.UnifiedDrivingAction
 import com.mosaabai.fleetcommander.driving.UnifiedDrivingDecisionStatus
-import com.mosaabai.fleetcommander.notifications.RideOfferEventBus
 import com.mosaabai.fleetcommander.driving.ShiftDistanceBudgetPolicy
 import com.mosaabai.fleetcommander.driving.ShiftDistanceBudgetStatus
 import com.mosaabai.fleetcommander.driving.EmptySearchCostEngine
@@ -171,8 +170,9 @@ fun LiveDrivingPanel(
         GpsSignalFreshnessStatus.INVALID_TIME -> Color(0xFFFFD38A)
         GpsSignalFreshnessStatus.NO_FIX -> DrivingPanelMuted
     }
-    val latestRideOffer by RideOfferEventBus.events.collectAsState(initial = null)
-    val latestRideOfferDecision by DrivingDecisionEventBus.current.collectAsState()
+    val liveOfferDecisionSnapshot by DrivingDecisionEventBus.current.collectAsState()
+    val latestRideOffer = liveOfferDecisionSnapshot?.offer
+    val latestRideOfferDecision = liveOfferDecisionSnapshot?.decision
     val drivingDecisionStabilityGate = remember { DrivingDecisionStabilityGate() }
     val drivingDecisionAnnouncementGate = remember { DrivingDecisionAnnouncementGate() }
     var unifiedDrivingDecision by remember { mutableStateOf<UnifiedDrivingDecision?>(null) }

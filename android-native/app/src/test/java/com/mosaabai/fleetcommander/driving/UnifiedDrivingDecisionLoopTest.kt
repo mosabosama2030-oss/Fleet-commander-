@@ -30,10 +30,12 @@ class UnifiedDrivingDecisionLoopTest {
         missing: List<String> = emptyList(),
         invalid: List<String> = emptyList(),
         net: Double? = 80.0,
+        ratePerHour: Double? = 120.0,
+        ratePerKm: Double? = 10.0,
     ) = ShiftDecisionCard(
         offerId = offerId, recommendation = recommendation, headlineArabic = "تقييم",
-        explanationArabic = "حساب مكتمل", netEgp = net, netPerHourEgp = 120.0,
-        netPerKmEgp = 10.0, totalDistanceKm = 8.0, missingFields = missing,
+        explanationArabic = "حساب مكتمل", netEgp = net, netPerHourEgp = ratePerHour,
+        netPerKmEgp = ratePerKm, totalDistanceKm = 8.0, missingFields = missing,
         invalidFields = invalid, provenance = emptyMap(),
     )
     private fun motion(action: InMotionAction = InMotionAction.REPOSITION_TO_BETTER_ZONE) = InMotionDecision(
@@ -95,6 +97,11 @@ class UnifiedDrivingDecisionLoopTest {
     @Test fun invalidEconomicDecisionNeverBecomesAccept() {
         assertEquals(UnifiedDrivingAction.OFFER_NEEDS_EVALUATION, UnifiedDrivingDecisionLoop.evaluate(
             frame(event = offer(), offerCard = card(invalid = listOf("fareBasis"))),
+        ).action)
+    }
+    @Test fun nonFiniteOperatingRatesCannotAuthorizeAccept() {
+        assertEquals(UnifiedDrivingAction.OFFER_NEEDS_EVALUATION, UnifiedDrivingDecisionLoop.evaluate(
+            frame(event = offer(), offerCard = card(ratePerHour = Double.NaN)),
         ).action)
     }
     @Test fun waitAndSkipRecommendationsRemainDistinct() {
