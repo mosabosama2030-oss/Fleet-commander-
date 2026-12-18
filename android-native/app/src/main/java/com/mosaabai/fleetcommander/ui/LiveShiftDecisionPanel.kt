@@ -39,6 +39,7 @@ import com.mosaabai.fleetcommander.notifications.RideOfferEventBus
 import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.operations.RideDecisionSnapshot
+import com.mosaabai.fleetcommander.operations.RideDecisionSnapshotRules
 import com.mosaabai.fleetcommander.operations.VehicleOperatingProfile
 import com.mosaabai.fleetcommander.shift.RideOfferShiftFactMapper
 import com.mosaabai.fleetcommander.shift.ShiftDecisionSession
@@ -54,6 +55,7 @@ import com.mosaabai.fleetcommander.shift.ShiftInputSource
 import com.mosaabai.fleetcommander.shift.ShiftOperationalFacts
 import com.mosaabai.fleetcommander.shift.ShiftRecommendation
 import com.mosaabai.fleetcommander.shift.SourcedValue
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collect
@@ -61,6 +63,7 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 private const val LIVE_SIGNAL_WINDOW_MILLIS = 120_000L
+private const val SNAPSHOT_STABLE_MILLIS = 5_000L
 private val DecisionPanelBackground = Color(0xFF10212D)
 private val DecisionText = Color(0xFFEAF4F7)
 private val DecisionMuted = Color(0xFF9CB0BC)
@@ -94,6 +97,11 @@ fun LiveShiftDecisionPanel(
     var qualityReport by remember { mutableStateOf<ShiftDataQualityReport?>(null) }
     val decisionSession = remember { ShiftDecisionSession() }
     var processedOfferId by remember { mutableStateOf<String?>(null) }
+    var pendingSnapshot by remember { mutableStateOf<RideDecisionSnapshot?>(null) }
+    var displacedSnapshot by remember { mutableStateOf<RideDecisionSnapshot?>(null) }
+    var offerZone by remember {
+        mutableStateOf<Triple<Pair<String, String>, String, Double?>?>(null)
+    }
 
     var fareOverride by remember { mutableStateOf("") }
     var fareBasis by remember { mutableStateOf<ShiftFareBasis?>(null) }
@@ -249,26 +257,52 @@ fun LiveShiftDecisionPanel(
         val zoneId = telemetry.zoneCellId.takeIf { zoneIsFresh }
         val zoneWait = dwellMinutes.takeIf { zoneId != null }
 
+        // Keep the zone bound at offer time: a later GPS fix must not erase it.
+        val offerIdentity = RideDecisionSnapshotRules.identityKey(offer.provider.name, offer.id)
+        if (zoneId != null) offerZone = Triple(offerIdentity, zoneId, zoneWait)
+        val boundZone = offerZone?.takeIf { it.first == offerIdentity }
+
         val snapshot = ShiftDecisionCoordinator().captureSnapshot(
             notification = notificationFacts,
             operations = operations,
             provider = offer.provider.name,
             capturedAtEpochMillis = offer.receivedAtEpochMillis.coerceAtLeast(0L),
-            zoneId = zoneId,
-            waitBeforeRideMinutes = zoneWait,
+            zoneId = boundZone?.second,
+            waitBeforeRideMinutes = boundZone?.third,
         )
         if (snapshot != null) {
-            runCatching {
-                withContext(Dispatchers.IO) {
-                    driverOperationsStore.appendSnapshot(snapshot)
-                    driverOperationsStore.load().decisionSnapshots
-                }
-            }.onSuccess {
-                decisionSnapshots = it
-            }.onFailure {
-                panelStatus = "تعذر حفظ أو تحديث سجل قرارات العروض محليًا؛ لا يؤثر ذلك على توصية العرض الحالية."
-            }
+            RideDecisionSnapshotRules.displacedBy(pendingSnapshot, snapshot)
+                ?.let { displacedSnapshot = it }
+            pendingSnapshot = snapshot
+        } else if (pendingSnapshot?.let(RideDecisionSnapshotRules::identityKey) == offerIdentity) {
+            pendingSnapshot = null
         }
+    }
+
+    val persistSnapshot: suspend (RideDecisionSnapshot) -> Unit = { snapshot ->
+        try {
+            decisionSnapshots = withContext(Dispatchers.IO) {
+                driverOperationsStore.appendSnapshot(snapshot)
+                driverOperationsStore.load().decisionSnapshots
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            panelStatus = "تعذر حفظ أو تحديث سجل قرارات العروض محليًا؛ لا يؤثر ذلك على توصية العرض الحالية."
+        }
+    }
+
+    // The store keeps the first decision per offer, so save only once the inputs stop changing.
+    // GPS ticks that leave the snapshot unchanged do not restart this timer.
+    LaunchedEffect(pendingSnapshot) {
+        val snapshot = pendingSnapshot ?: return@LaunchedEffect
+        delay(SNAPSHOT_STABLE_MILLIS)
+        persistSnapshot(snapshot)
+    }
+
+    // A new offer replaced a decision that was still waiting: save that one now.
+    LaunchedEffect(displacedSnapshot) {
+        displacedSnapshot?.let { persistSnapshot(it) }
     }
 
     LaunchedEffect(

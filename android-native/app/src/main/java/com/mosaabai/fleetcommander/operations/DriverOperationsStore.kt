@@ -275,7 +275,7 @@ class DriverOperationsStore(context: Context) {
         private const val NONCE_BYTES = 12
         private const val MIN_TAG_BYTES = 16
         private const val TAG_BITS = 128
-        private const val MAX_PLAIN_BYTES = 512 * 1024
+        private const val MAX_PLAIN_BYTES = 1024 * 1024
         private const val MAX_ENVELOPE_BYTES = MAX_PLAIN_BYTES + 64
     }
 }

@@ -256,4 +256,28 @@ class RideDecisionSnapshotTest {
         assertFalse(state.decisionSnapshots.any { it.offerId == "offer-new" })
     }
 
+    @Test
+    fun pendingDecisionForAnotherOfferOrProviderIsDisplaced() {
+        val pending = snapshot(offerId = "offer-1", provider = "UBER")
+
+        assertNull(RideDecisionSnapshotRules.displacedBy(null, pending))
+        assertEquals(
+            pending,
+            RideDecisionSnapshotRules.displacedBy(pending, snapshot(offerId = "offer-2", provider = "UBER")),
+        )
+        assertEquals(
+            pending,
+            RideDecisionSnapshotRules.displacedBy(pending, snapshot(offerId = "offer-1", provider = "DIDI")),
+        )
+    }
+
+    @Test
+    fun changedInputsForTheSameOfferDoNotDisplaceThePendingDecision() {
+        val pending = snapshot(offerId = "offer-1", net = 3.0)
+        val corrected = snapshot(offerId = "offer-1", net = 35.0)
+
+        assertNull(RideDecisionSnapshotRules.displacedBy(pending, corrected))
+        assertNull(RideDecisionSnapshotRules.displacedBy(pending, snapshot(offerId = " offer-1".trim(), net = 3.0)))
+    }
+
 }

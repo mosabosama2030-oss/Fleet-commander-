@@ -88,6 +88,15 @@ object RideDecisionSnapshotRules {
     fun identityKey(snapshot: RideDecisionSnapshot): Pair<String, String> =
         identityKey(snapshot.provider, snapshot.offerId)
 
+    /**
+     * The pending, not-yet-saved decision that [next] is about to replace because it belongs to a
+     * different offer or provider. The caller must persist it first or that offer is lost.
+     */
+    fun displacedBy(
+        pending: RideDecisionSnapshot?,
+        next: RideDecisionSnapshot,
+    ): RideDecisionSnapshot? = pending?.takeIf { identityKey(it) != identityKey(next) }
+
     fun validate(snapshot: RideDecisionSnapshot) {
         require(snapshot.offerId.isNotBlank() &&
             snapshot.offerId.length <= MAX_OFFER_ID_LENGTH &&
