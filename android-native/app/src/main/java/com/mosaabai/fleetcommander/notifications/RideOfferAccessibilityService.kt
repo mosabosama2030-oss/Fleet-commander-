@@ -1,6 +1,7 @@
 package com.mosaabai.fleetcommander.notifications
 
 import android.accessibilityservice.AccessibilityService
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlinx.coroutines.CoroutineScope
@@ -14,12 +15,12 @@ import java.util.ArrayDeque
 /**
  * Explicitly enabled Android accessibility source.
  *
- * The service reads a bounded text snapshot only while Uber Driver or DiDi Captain is the
- * active package. It does not take screenshots, retain raw text, inspect other apps, or click
- * controls. Only structured RideOfferEvent fields are persisted by RideOfferEventIngestor.
+ * Reads a bounded text snapshot only while Uber Driver or DiDi Captain is the active package.
+ * It does not take screenshots, retain raw text, inspect other apps, or click controls.
  */
 class RideOfferAccessibilityService : AccessibilityService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val eventThrottle = AccessibilityEventThrottle()
     private lateinit var ingestor: RideOfferEventIngestor
     private var lastOfferFingerprint: String? = null
 
@@ -30,16 +31,26 @@ class RideOfferAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
-        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-            event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
-        ) return
+        val signal = when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> AccessibilityEventThrottle.Signal.WINDOW_STATE_CHANGED
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> AccessibilityEventThrottle.Signal.WINDOW_CONTENT_CHANGED
+            else -> AccessibilityEventThrottle.Signal.OTHER
+        }
+        if (!eventThrottle.shouldProcess(signal, SystemClock.elapsedRealtime())) return
 
         val sourcePackage = event.packageName?.toString() ?: return
         val provider = RideProvider.fromPackageName(sourcePackage) ?: return
         val root = rootInActiveWindow ?: return
-        if (root.packageName?.toString() != provider.packageName) return
+        if (root.packageName?.toString() != provider.packageName) {
+            root.recycle()
+            return
+        }
 
-        val visibleText = collectBoundedText(root)
+        val visibleText = try {
+            collectBoundedText(root)
+        } finally {
+            root.recycle()
+        }
         if (visibleText.isBlank()) return
 
         val now = System.currentTimeMillis()
@@ -52,12 +63,10 @@ class RideOfferAccessibilityService : AccessibilityService() {
             screenContext = true,
         )
         if (parsed == null) {
-            // Leaving an offer-like screen permits the same route/fare to be seen again later.
             lastOfferFingerprint = null
             return
         }
 
-        // Hash normalized offer fields, not volatile animation/countdown text in the view tree.
         val offerFingerprint = semanticFingerprint(parsed)
         if (offerFingerprint == lastOfferFingerprint) return
         lastOfferFingerprint = offerFingerprint
@@ -84,18 +93,24 @@ class RideOfferAccessibilityService : AccessibilityService() {
         nodes.addLast(root)
         var visited = 0
 
-        while (nodes.isNotEmpty() && visited < MAX_NODES && result.length < MAX_TEXT_CHARS) {
-            val node = nodes.removeLast()
-            visited += 1
-
-            if (!node.isPassword) {
-                appendDistinct(node.text?.toString(), seen, result)
-                appendDistinct(node.contentDescription?.toString(), seen, result)
+        try {
+            while (nodes.isNotEmpty() && visited < MAX_NODES && result.length < MAX_TEXT_CHARS) {
+                val node = nodes.removeLast()
+                visited += 1
+                try {
+                    if (!node.isPassword) {
+                        appendDistinct(node.text?.toString(), seen, result)
+                        appendDistinct(node.contentDescription?.toString(), seen, result)
+                    }
+                    for (index in 0 until node.childCount) {
+                        node.getChild(index)?.let(nodes::addLast)
+                    }
+                } finally {
+                    if (node !== root) node.recycle()
+                }
             }
-
-            for (index in 0 until node.childCount) {
-                node.getChild(index)?.let(nodes::addLast)
-            }
+        } finally {
+            while (nodes.isNotEmpty()) nodes.removeLast().recycle()
         }
         return result.toString().take(MAX_TEXT_CHARS)
     }
