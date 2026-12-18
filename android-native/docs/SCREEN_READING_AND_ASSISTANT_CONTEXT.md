@@ -58,3 +58,5 @@ Before relying on the reader, perform a manual acceptance test on the target han
 6. Disable the accessibility service and confirm further screen-derived events stop.
 
 **Not verified by CI:** physical handset behavior, compatibility with current Uber/DiDi UI versions, Android vendor accessibility behavior, and real Cairo driving reliability. The service is an opt-in source, not a guarantee that every offer screen exposes parseable text.
+
+The existing chat request path still sends the user's current prompt and the most recent eight conversation turns to the selected provider when (and only when) the external-provider policy permits it. The operational-context formatter does not add route addresses or coordinates, but it does not sanitize content that a driver previously typed into chat. Users should therefore treat external chat history separately from the formatter's restricted operational summary.
