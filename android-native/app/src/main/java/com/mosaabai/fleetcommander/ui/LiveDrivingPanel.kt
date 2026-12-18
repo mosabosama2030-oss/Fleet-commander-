@@ -229,7 +229,11 @@ fun LiveDrivingPanel(
             .onFailure { storeStatus = "تعذر فك تشفير سجل الحركة؛ لم نستبدل البيانات المحفوظة." }
     }
 
-    LaunchedEffect(telemetry.shiftId) {
+    LaunchedEffect(
+        telemetry.shiftId,
+        telemetry.unobservedGapCount,
+        telemetry.shiftBudget.gpsGapDistanceCorrectionKm,
+    ) {
         val budget = telemetry.shiftBudget
         targetNetText = budget.targetNetEgp?.let { it.toString() }.orEmpty()
         actualNetText = budget.actualNetOverrideEgp?.let { it.toString() }.orEmpty()
