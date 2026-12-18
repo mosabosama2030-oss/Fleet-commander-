@@ -170,6 +170,17 @@ fun FleetCommanderApp() {
             shiftSessions.addAll(stored.shiftSessions)
             lastAssistantReply = initial.lastOrNull { !it.fromCaptain }?.text
                 ?: "لا يوجد رد سابق محفوظ."
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    ProviderCredentialsVault(context.applicationContext).load().toActiveConfiguration()
+                }
+            }.onSuccess { savedConfiguration ->
+                activeLlmConfiguration = savedConfiguration
+                llmConfigurationReady = true
+            }.onFailure {
+                activeLlmConfiguration = null
+                llmConfigurationReady = true
+            }
             storageReady = true
             storageStatus = "تم تحميل سجل المحادثة المحلي المشفر."
         } catch (_: Exception) {
@@ -339,7 +350,7 @@ fun FleetCommanderApp() {
                                 CommanderHero(
                                     voiceState = voiceState,
                                     assistantResponding = assistantResponding,
-                                    liveModelEnabled = activeLlmConfiguration != null,
+                                    liveModelEnabled = effectiveActiveLlmConfiguration(activeLlmConfiguration, ExternalProviderAccessPolicy.isApproved) != null,
                                 )
                                 StatusNotice()
                                 Text("محادثة القائد", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
