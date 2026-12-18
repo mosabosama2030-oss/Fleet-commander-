@@ -21,8 +21,7 @@ import java.util.ArrayDeque
 class RideOfferAccessibilityService : AccessibilityService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var ingestor: RideOfferEventIngestor
-    private var lastFingerprint: String? = null
-    private var lastCaptureAtEpochMillis: Long = 0L
+    private var lastOfferFingerprint: String? = null
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -44,26 +43,29 @@ class RideOfferAccessibilityService : AccessibilityService() {
         if (visibleText.isBlank()) return
 
         val now = System.currentTimeMillis()
-        val fingerprint = fingerprint(provider.packageName, visibleText, now / DEDUPE_BUCKET_MILLIS)
-        if (fingerprint == lastFingerprint && now - lastCaptureAtEpochMillis < DEDUPE_WINDOW_MILLIS) {
-            return
-        }
-        lastFingerprint = fingerprint
-        lastCaptureAtEpochMillis = now
-
         val parsed = RideOfferParser.parse(
             sourcePackage = provider.packageName,
             title = null,
             body = visibleText,
             receivedAtEpochMillis = now,
-            stableId = "screen-${fingerprint.take(112)}",
+            stableId = "screen-pending",
             screenContext = true,
-        ) ?: return
+        )
+        if (parsed == null) {
+            // Leaving an offer-like screen permits the same route/fare to be seen again later.
+            lastOfferFingerprint = null
+            return
+        }
+
+        // Hash normalized offer fields, not volatile animation/countdown text in the view tree.
+        val offerFingerprint = semanticFingerprint(parsed)
+        if (offerFingerprint == lastOfferFingerprint) return
+        lastOfferFingerprint = offerFingerprint
 
         if (!::ingestor.isInitialized) return
         serviceScope.launch {
             runCatching {
-                ingestor.appendAndPublish(parsed)
+                ingestor.appendAndPublish(parsed.copy(id = "screen-${offerFingerprint.take(112)}"))
             }
         }
     }
@@ -110,15 +112,23 @@ class RideOfferAccessibilityService : AccessibilityService() {
         if (remaining > 0) result.append(clean.take(remaining))
     }
 
-    private fun fingerprint(packageName: String, text: String, bucket: Long): String =
-        MessageDigest.getInstance("SHA-256")
-            .digest("$packageName|$bucket|$text".toByteArray(Charsets.UTF_8))
+    private fun semanticFingerprint(event: RideOfferEvent): String {
+        val canonical = listOf(
+            event.provider.name,
+            event.fareAmount?.let { java.lang.Double.toString(it) }.orEmpty(),
+            event.currency.orEmpty(),
+            event.distanceKm?.let { java.lang.Double.toString(it) }.orEmpty(),
+            event.distanceMeaning.name,
+            event.pickup.orEmpty().trim().lowercase(),
+            event.destination.orEmpty().trim().lowercase(),
+        ).joinToString("|")
+        return MessageDigest.getInstance("SHA-256")
+            .digest(canonical.toByteArray(Charsets.UTF_8))
             .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+    }
 
     companion object {
         private const val MAX_NODES = 220
         private const val MAX_TEXT_CHARS = 1_200
-        private const val DEDUPE_BUCKET_MILLIS = 3_000L
-        private const val DEDUPE_WINDOW_MILLIS = 2_500L
     }
 }
