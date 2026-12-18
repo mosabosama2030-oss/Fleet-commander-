@@ -330,6 +330,8 @@ class DrivingTelemetryCoreTest {
 
         assertEquals(LocationFixDisposition.ACCEPTED_AFTER_GAP, afterGap.disposition)
         assertEquals(0.0, afterGap.snapshot.accumulatedDistanceMeters, 0.0)
+        assertEquals(1, afterGap.snapshot.unobservedGapCount)
+        assertEquals(null, afterGap.snapshot.shiftBudget.gpsGapDistanceCorrectionKm)
         assertEquals(121_000L, afterGap.snapshot.lastFixEpochMillis)
 
         val resumed = accumulator.accept(point(30.0, 31.0015, 126_000L))
