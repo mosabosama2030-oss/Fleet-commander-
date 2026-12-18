@@ -124,6 +124,51 @@ projected_additional_net = min(capacity_by_time, capacity_by_distance, goal_gap)
 
 Positive capacities are capped at the remaining goal gap; negative realized zone rates remain negative loss evidence. The forecast reports whether the current sample can cover the gap and whether time or distance is the tighter constraint. Missing, thin, stale or future-dated evidence yields NEEDS_EVIDENCE, not a zero-income assumption.
 
+## Phase-scoped distance and GPS gap reconciliation
+
+- Total accepted distance is partitioned by the driver's explicitly selected phase: empty search, unpaid pickup approach, and passenger-onboard trip. GPS speed never changes the phase.
+- When the driver changes phase, the distance anchor is reset to the last accepted fix so a segment is not charged to both phases.
+- If the accumulator is re-created while a persisted last-fix timestamp exists, the first accepted new fix is treated as an unobserved gap. The same applies when the time between accepted fixes exceeds 60 seconds.
+- Each such gap increments `unobservedGapCount`, preserves prior observed distance, and invalidates any previous odometer correction. The missing route is never estimated from a straight line.
+- Remaining shift kilometres are blocked while a GPS gap is unreconciled. The driver must enter the **total additional kilometres driven during all recorded gaps**, read from the vehicle trip meter. An explicit zero is allowed only after the driver confirms no movement during those intervals.
+- After a new gap, the prior correction is cleared and must be reconciled again. This prevents an old correction from silently authorizing later distance-budget decisions.
+
+The shift distance equation after reconciliation is:
+
+```text
+accounted_km = distance_before_tracking_km
+             + gps_observed_total_km
+             + trip_meter_gap_correction_km
+remaining_km = max(0, shift_limit_km - accounted_km)
+```
+
+When gaps exist and no correction is entered, the engine returns `NEEDS_GAP_RECONCILIATION`; it does not expose a remaining-kilometre value to the offer/movement/goal-forecast path.
+
+## Empty-search fuel and wear ledger
+
+For GPS-observed movement in the explicitly selected empty-search phase:
+
+```text
+fuel_liters = empty_search_observed_km × fuel_liters_per_100km / 100
+fuel_cost_egp = fuel_liters × fuel_price_egp_per_liter
+wear_cost_egp = empty_search_observed_km × maintenance_cost_egp_per_km
+known_empty_search_cost = fuel_cost_egp + wear_cost_egp
+```
+
+- This ledger estimates fuel and configured maintenance wear only; it excludes time opportunity cost, parking, tolls, repairs and any other unconfigured costs.
+- When any GPS gap exists, the displayed amount is explicitly marked as a lower bound for observed distance. It is not presented as the driver's complete actual expense.
+- Missing vehicle cost inputs produce `NEEDS_VEHICLE_PROFILE`, not zero cost. Non-finite or overflowing arithmetic produces no monetary estimate.
+- No fuel usage or cost is inferred from a route that GPS did not observe.
+
+## Storage compatibility
+
+Driving telemetry format V6 adds:
+- GPS trip-meter gap correction inside the shift budget.
+- Phase-scoped accumulated kilometres for empty search, unpaid pickup approach and passenger trips.
+- The unobserved GPS-gap counter.
+
+The decoder continues to accept V2–V5 payloads. Older snapshots initialise the V6 additions to zero/null; no historical gap is invented. A new process start after a persisted last fix is conservatively treated as a gap, and the prior correction is invalidated until reconciled.
+
 ## Safety and data boundaries
 
 - GPS coordinates remain in memory only inside the accumulator.
