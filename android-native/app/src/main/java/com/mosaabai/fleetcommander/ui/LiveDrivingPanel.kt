@@ -42,6 +42,10 @@ import com.mosaabai.fleetcommander.core.LocalizedDecimalInput
 import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.core.ShiftSessionPolicy
 import com.mosaabai.fleetcommander.driving.DrivingPhase
+import com.mosaabai.fleetcommander.driving.ShiftDistanceBudgetPolicy
+import com.mosaabai.fleetcommander.driving.ShiftDistanceBudgetStatus
+import com.mosaabai.fleetcommander.driving.EmptySearchCostEngine
+import com.mosaabai.fleetcommander.driving.EmptySearchCostStatus
 import com.mosaabai.fleetcommander.driving.DrivingScreenInteractionGate
 import com.mosaabai.fleetcommander.driving.DrivingShiftBudget
 import com.mosaabai.fleetcommander.driving.DrivingTelemetryEventBus
@@ -120,6 +124,7 @@ fun LiveDrivingPanel(
     var plannedMinutesText by remember { mutableStateOf("") }
     var shiftKilometersText by remember { mutableStateOf("") }
     var beforeTrackingKmText by remember { mutableStateOf("") }
+    var gpsGapDistanceCorrectionText by remember { mutableStateOf("") }
     var timeValueText by remember { mutableStateOf("") }
     var pickupKmText by remember { mutableStateOf("") }
     var pickupMinutesText by remember { mutableStateOf("") }
@@ -231,6 +236,7 @@ fun LiveDrivingPanel(
         plannedMinutesText = budget.plannedMinutes?.let { it.toString() }.orEmpty()
         shiftKilometersText = budget.maximumShiftKilometers?.let { it.toString() }.orEmpty()
         beforeTrackingKmText = budget.distanceBeforeTrackingKm?.let { it.toString() }.orEmpty()
+        gpsGapDistanceCorrectionText = budget.gpsGapDistanceCorrectionKm?.let { it.toString() }.orEmpty()
         timeValueText = budget.timeValueEgpPerHour?.let { it.toString() }.orEmpty()
         pickupKmText = budget.pickupRemainingKm?.let { it.toString() }.orEmpty()
         pickupMinutesText = budget.pickupRemainingMinutes?.let { it.toString() }.orEmpty()
@@ -296,11 +302,23 @@ fun LiveDrivingPanel(
     val remainingMinutes = if (plannedMinutes != null && elapsedMinutes != null) {
         (plannedMinutes - elapsedMinutes).coerceAtLeast(0.0)
     } else null
-    val remainingKilometers = if (maximumShiftKm != null && distanceBeforeTrackingKm != null) {
-        (maximumShiftKm - distanceBeforeTrackingKm - telemetry.accumulatedDistanceKm).coerceAtLeast(0.0)
-    } else null
+    val shiftDistanceBudget = ShiftDistanceBudgetPolicy.evaluate(
+        maximumShiftKilometers = maximumShiftKm,
+        distanceBeforeTrackingKm = distanceBeforeTrackingKm,
+        observedDistanceKm = telemetry.accumulatedDistanceKm,
+        unobservedGapCount = telemetry.unobservedGapCount,
+        gpsGapDistanceCorrectionKm = gpsGapDistanceCorrectionText.toLocalizedDoubleOrNull(),
+    )
+    val remainingKilometers = shiftDistanceBudget.remainingKilometers
 
     val profile = operations.vehicleProfile
+    val emptySearchCostEstimate = EmptySearchCostEngine.evaluate(
+        observedEmptySearchDistanceKm = telemetry.emptySearchDistanceKm,
+        fuelConsumptionLitersPer100Km = profile?.fuelConsumptionLitersPer100Km,
+        fuelPriceEgpPerLiter = profile?.fuelPriceEgpPerLiter,
+        maintenanceCostEgpPerKm = profile?.maintenanceCostEgpPerKm,
+        unobservedGapCount = telemetry.unobservedGapCount,
+    )
     val vehicleCosts = if (
         profile?.fuelConsumptionLitersPer100Km != null &&
         profile.fuelPriceEgpPerLiter != null &&
@@ -584,6 +602,7 @@ fun LiveDrivingPanel(
         val planned = plannedMinutesText.toLocalizedDoubleOrNull()
         val maximumKm = shiftKilometersText.toLocalizedDoubleOrNull()
         val beforeKm = beforeTrackingKmText.toLocalizedDoubleOrNull()
+        val gpsGapCorrection = gpsGapDistanceCorrectionText.toLocalizedDoubleOrNull()
         val timeValue = timeValueText.toLocalizedDoubleOrNull()
         val budget = DrivingShiftBudget(
             targetNetEgp = target,
@@ -591,14 +610,16 @@ fun LiveDrivingPanel(
             plannedMinutes = planned,
             maximumShiftKilometers = maximumKm,
             distanceBeforeTrackingKm = beforeKm,
+            gpsGapDistanceCorrectionKm = gpsGapCorrection,
             timeValueEgpPerHour = timeValue,
             pickupRemainingKm = pickupKmText.toLocalizedDoubleOrNull(),
             pickupRemainingMinutes = pickupMinutesText.toLocalizedDoubleOrNull()
         )
         if (target == null || planned == null || maximumKm == null || beforeKm == null ||
+            (gpsGapCorrectionText.isNotBlank() && gpsGapCorrection == null) ||
             !budget.isValid()
         ) {
-            storeStatus = "أكمل هدف الدخل والمدة وحد الكيلومترات والمسافة السابقة بقيم صالحة قبل الحفظ."
+            storeStatus = "أكمل هدف الدخل والمدة وحد الكيلومترات والمسافة السابقة، وتأكد أن تصحيح انقطاع GPS رقم صالح غير سالب."
             return
         }
         scope.launch {
@@ -646,12 +667,24 @@ fun LiveDrivingPanel(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxWidth()) {
                 Text(
-                    "المسافة: ${String.format(Locale.US, "%.2f", telemetry.accumulatedDistanceKm)} كم",
+                    "المسافة الكلية: ${String.format(Locale.US, "%.2f", telemetry.accumulatedDistanceKm)} كم",
                     color = DrivingPanelText, fontSize = 11.sp
                 )
                 Text(
                     "السرعة: ${telemetry.speedKmh?.let { String.format(Locale.US, "%.0f", it) + " كم/س" } ?: "غير متاحة"}",
                     color = DrivingPanelText, fontSize = 11.sp
+                )
+            }
+            Text(
+                "بحث فارغ: ${String.format(Locale.US, "%.2f", telemetry.emptySearchDistanceKm)} كم · وصول غير مدفوع: ${String.format(Locale.US, "%.2f", telemetry.unpaidPickupDistanceKm)} كم · مع راكب: ${String.format(Locale.US, "%.2f", telemetry.passengerTripDistanceKm)} كم",
+                color = DrivingPanelMuted,
+                fontSize = 9.sp,
+            )
+            if (telemetry.unobservedGapCount > 0) {
+                Text(
+                    "انقطاعات GPS غير مسوّاة: ${telemetry.unobservedGapCount} — ميزانية المسافة لا تُستخدم حتى مراجعة عداد السيارة.",
+                    color = Color(0xFFFFD38A),
+                    fontSize = 9.sp,
                 )
             }
             Text(
@@ -713,8 +746,43 @@ fun LiveDrivingPanel(
                 NumberField("مدة الشيفت المخططة بالدقائق", plannedMinutesText) { plannedMinutesText = it }
                 NumberField("حد كيلومترات الشيفت بالكامل", shiftKilometersText) { shiftKilometersText = it }
                 NumberField("المسافة قبل تشغيل GPS بالكيلومتر (اكتب 0 عند البدء من الصفر)", beforeTrackingKmText) { beforeTrackingKmText = it }
+                if (telemetry.unobservedGapCount > 0) {
+                    Text(
+                        "تم رصد ${telemetry.unobservedGapCount} انقطاع/إعادة تهيئة GPS. لا نعرف المسافة المقطوعة أثناءها؛ راجع عداد الرحلة وأدخل مجموع الكيلومترات التي قطعتها خلالها. لا تكتب صفرًا إلا إذا لم تتحرك.",
+                        color = Color(0xFFFFD38A),
+                        fontSize = 10.sp,
+                    )
+                    NumberField(
+                        "مجموع كيلومترات القيادة أثناء انقطاعات GPS (من عداد السيارة)",
+                        gpsGapDistanceCorrectionText,
+                    ) { gpsGapDistanceCorrectionText = it }
+                }
                 NumberField("قيمة ساعة وقتك بالجنيه (اختياري)", timeValueText) { timeValueText = it }
                 if (telemetry.phase == DrivingPhase.SEARCHING_EMPTY) {
+                    val emptyCostColor = when (emptySearchCostEstimate.status) {
+                        EmptySearchCostStatus.READY -> DrivingPanelAccent
+                        EmptySearchCostStatus.PARTIAL_DUE_TO_GPS_GAPS,
+                        EmptySearchCostStatus.NEEDS_VEHICLE_PROFILE,
+                        EmptySearchCostStatus.INVALID -> Color(0xFFFFD38A)
+                    }
+                    Text(
+                        "تكلفة حركة البحث الفارغ المرصودة",
+                        color = DrivingPanelText,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 11.sp,
+                    )
+                    Text(
+                        emptySearchCostEstimate.knownCostSubtotalEgp?.let {
+                            "وقود وصيانة تقديريًا: ${String.format(Locale.US, "%.2f", it)} ج.م"
+                        } ?: emptySearchCostEstimate.reasonArabic,
+                        color = emptyCostColor,
+                        fontSize = 10.sp,
+                    )
+                    Text(
+                        emptySearchCostEstimate.reasonArabic,
+                        color = DrivingPanelMuted,
+                        fontSize = 9.sp,
+                    )
                     Text("ذكاء المناطق — من نتائج رحلاتك المكتملة", color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                     Text(
                         "الرحلات المؤهلة: ${zoneReport.taggedCompletedRideCount} · بدون منطقة: ${zoneReport.untaggedCompletedRideCount} · مناطق متعلمة: ${zoneReport.zones.size}",
@@ -1032,10 +1100,14 @@ fun LiveDrivingPanel(
                     fontSize = 10.sp
                 )
                 Text(
-                    "المتبقي: ${remainingMinutes?.let { String.format(Locale.US, "%.0f دقيقة", it) } ?: "أدخل مدة الشيفت"} · " +
-                        "${remainingKilometers?.let { String.format(Locale.US, "%.1f كم", it) } ?: "أدخل ميزانية الكيلومترات"}",
-                    color = DrivingPanelMuted, fontSize = 10.sp
+                    "المتبقي زمنيًا: ${remainingMinutes?.let { String.format(Locale.US, "%.0f دقيقة", it) } ?: "أدخل مدة الشيفت"} · " +
+                        "${remainingKilometers?.let { String.format(Locale.US, "%.1f كم", it) } ?: "ميزانية المسافة محجوبة مؤقتًا"}",
+                    color = if (shiftDistanceBudget.status == ShiftDistanceBudgetStatus.NEEDS_GAP_RECONCILIATION) Color(0xFFFFD38A) else DrivingPanelMuted,
+                    fontSize = 10.sp
                 )
+                if (shiftDistanceBudget.status != ShiftDistanceBudgetStatus.READY) {
+                    Text(shiftDistanceBudget.reasonArabic, color = Color(0xFFFFD38A), fontSize = 9.sp)
+                }
 
                 shiftGoalForecast?.let { forecast ->
                     val forecastColor = when (forecast.status) {
