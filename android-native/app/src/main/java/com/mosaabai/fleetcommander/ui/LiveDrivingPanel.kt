@@ -42,6 +42,15 @@ import com.mosaabai.fleetcommander.core.LocalizedDecimalInput
 import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.core.ShiftSessionPolicy
 import com.mosaabai.fleetcommander.driving.DrivingPhase
+import com.mosaabai.fleetcommander.driving.DrivingDecisionEventBus
+import com.mosaabai.fleetcommander.driving.DrivingDecisionAnnouncementGate
+import com.mosaabai.fleetcommander.driving.DrivingDecisionStabilityGate
+import com.mosaabai.fleetcommander.driving.UnifiedDrivingDecision
+import com.mosaabai.fleetcommander.driving.UnifiedDrivingDecisionFrame
+import com.mosaabai.fleetcommander.driving.UnifiedDrivingDecisionLoop
+import com.mosaabai.fleetcommander.driving.UnifiedDrivingAction
+import com.mosaabai.fleetcommander.driving.UnifiedDrivingDecisionStatus
+import com.mosaabai.fleetcommander.notifications.RideOfferEventBus
 import com.mosaabai.fleetcommander.driving.ShiftDistanceBudgetPolicy
 import com.mosaabai.fleetcommander.driving.ShiftDistanceBudgetStatus
 import com.mosaabai.fleetcommander.driving.EmptySearchCostEngine
@@ -55,8 +64,6 @@ import com.mosaabai.fleetcommander.driving.GpsSignalFreshnessPolicy
 import com.mosaabai.fleetcommander.driving.GpsSignalFreshnessStatus
 import com.mosaabai.fleetcommander.driving.ZoneIdentifierPolicy
 import com.mosaabai.fleetcommander.driving.LiveDrivingDecisionAdapter
-import com.mosaabai.fleetcommander.driving.InMotionVoiceAnnouncementGate
-import com.mosaabai.fleetcommander.driving.InMotionVoiceAnnouncementInput
 import com.mosaabai.fleetcommander.driving.LiveShiftDecisionInputs
 import com.mosaabai.fleetcommander.driving.LocationForegroundService
 import com.mosaabai.fleetcommander.driving.LocationTrackingPermissionBlockReason
@@ -164,7 +171,11 @@ fun LiveDrivingPanel(
         GpsSignalFreshnessStatus.INVALID_TIME -> Color(0xFFFFD38A)
         GpsSignalFreshnessStatus.NO_FIX -> DrivingPanelMuted
     }
-    val inMotionVoiceAnnouncementGate = remember { InMotionVoiceAnnouncementGate() }
+    val latestRideOffer by RideOfferEventBus.events.collectAsState(initial = null)
+    val latestRideOfferDecision by DrivingDecisionEventBus.current.collectAsState()
+    val drivingDecisionStabilityGate = remember { DrivingDecisionStabilityGate() }
+    val drivingDecisionAnnouncementGate = remember { DrivingDecisionAnnouncementGate() }
+    var unifiedDrivingDecision by remember { mutableStateOf<UnifiedDrivingDecision?>(null) }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -510,28 +521,39 @@ fun LiveDrivingPanel(
     }
 
     LaunchedEffect(
-        decision?.phase,
-        decision?.action,
-        decision?.headlineArabic,
+        latestRideOffer,
+        latestRideOfferDecision,
+        decision,
         telemetry.phase,
         telemetry.speedKmh,
-        telemetry.lastFixEpochMillis,
-        voiceOutputEnabled,
-        nowEpochMillis / 5_000L
+        gpsFreshness.status,
+        stableMovementZoneId,
+        nowEpochMillis / 5_000L,
     ) {
-        val message = inMotionVoiceAnnouncementGate.nextMessage(
-            InMotionVoiceAnnouncementInput(
+        val rawUnifiedDecision = UnifiedDrivingDecisionLoop.evaluate(
+            UnifiedDrivingDecisionFrame(
                 phase = telemetry.phase,
                 speedKmh = telemetry.speedKmh,
-                lastLocationFixEpochMillis = telemetry.lastFixEpochMillis,
+                gpsFreshness = gpsFreshness.status,
+                latestOffer = latestRideOffer,
+                // This card is published only for the same current live offer ID.
+                offerDecision = latestRideOfferDecision,
+                motionDecision = decision,
+                confirmedMovementZoneId = stableMovementZoneId,
                 nowEpochMillis = nowEpochMillis,
-                voiceEnabled = voiceOutputEnabled,
-                decision = decision,
-            )
+            ),
+        )
+        unifiedDrivingDecision = drivingDecisionStabilityGate.apply(rawUnifiedDecision, nowEpochMillis)
+    }
+
+    LaunchedEffect(unifiedDrivingDecision, voiceOutputEnabled, nowEpochMillis / 5_000L) {
+        val message = drivingDecisionAnnouncementGate.nextMessage(
+            unifiedDrivingDecision,
+            voiceOutputEnabled,
+            nowEpochMillis,
         )
         if (message != null) onSpeak(message)
     }
-
     fun choosePhase(phase: DrivingPhase) {
         scope.launch {
             runCatching { withContext(Dispatchers.IO) { telemetryStore.updatePhase(phase) } }
@@ -1176,34 +1198,59 @@ fun LiveDrivingPanel(
                     Text(forecast.reasonArabic, color = DrivingPanelMuted, fontSize = 9.sp)
                 }
 
-                if (decision != null) {
-                    val actionColor = when (decision.action.name) {
-                        "REPOSITION_TO_BETTER_ZONE", "ACCEPT_OFFER_TO_KEEP_GOAL_ON_TRACK" -> DrivingPanelAccent
-                        "SKIP_UNPROFITABLE_OFFER", "STOP_MOVING_AND_WAIT_SAFELY" -> Color(0xFFFFD38A)
+                unifiedDrivingDecision?.let { unified ->
+                    val actionColor = when (unified.action) {
+                        UnifiedDrivingAction.ACCEPT_OFFER, UnifiedDrivingAction.MOVE_TO_ZONE -> DrivingPanelAccent
+                        UnifiedDrivingAction.SKIP_OFFER, UnifiedDrivingAction.STOP_AND_WAIT,
+                        UnifiedDrivingAction.HOLD_POSITION -> Color(0xFFFFD38A)
                         else -> DrivingPanelText
                     }
-                    Text(decision.headlineArabic, color = actionColor, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                    Text(decision.spokenMessageArabic, color = DrivingPanelText, fontSize = 11.sp)
-                    Text(decision.reasonArabic, color = DrivingPanelMuted, fontSize = 10.sp)
-                    if (decision.interactionMode == DriverInteractionMode.VOICE_ONLY) {
-                        Text("وضع القيادة: صوت فقط — لا تتفاعل مع الشاشة أثناء الحركة.", color = Color(0xFFFFD38A), fontSize = 10.sp)
+                    Text(unified.headlineArabic, color = actionColor, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                    Text(unified.spokenMessageArabic, color = DrivingPanelText, fontSize = 11.sp)
+                    Text(unified.reasonArabic, color = DrivingPanelMuted, fontSize = 10.sp)
+                    if (unified.status == UnifiedDrivingDecisionStatus.PENDING_STABILITY) {
+                        Text(
+                            "لم يتم تثبيت أمر التحرك بعد؛ لا تبدأ إعادة التموضع الآن.",
+                            color = Color(0xFFFFD38A), fontSize = 10.sp,
+                        )
                     }
-                    if (telemetry.phase == DrivingPhase.SEARCHING_EMPTY && currentZoneEstimate == null) {
+                    if (unified.interactionMode == DriverInteractionMode.VOICE_ONLY) {
+                        Text(
+                            "وضع القيادة: صوت فقط — لا تتفاعل مع الشاشة أثناء الحركة.",
+                            color = Color(0xFFFFD38A), fontSize = 10.sp,
+                        )
+                    }
+                    if (unified.action == UnifiedDrivingAction.OFFER_NEEDS_EVALUATION) {
+                        Text(
+                            "العرض ملتقط من إشعار " + (latestRideOffer?.provider?.displayName ?: "تطبيق السائق") +
+                                " فقط. لا توجد بطاقة اقتصادية مرتبطة بنفس معرّف العرض؛ أكمل حساب الوصول والرحلة والعودة قبل إصدار قبول أو ترك.",
+                            color = Color(0xFFFFD38A), fontSize = 10.sp,
+                        )
+                    }
+                    unified.estimatedNetEgp?.let { net ->
+                        Text(
+                            "الصافي المتوقع للعرض: " + String.format(Locale.US, "%.2f", net) + " ج.م",
+                            color = DrivingPanelAccent, fontSize = 10.sp,
+                        )
+                    }
+                    if (telemetry.phase == DrivingPhase.SEARCHING_EMPTY && currentZoneEstimate == null &&
+                        unified.action !in setOf(
+                            UnifiedDrivingAction.OFFER_NEEDS_EVALUATION, UnifiedDrivingAction.ACCEPT_OFFER,
+                            UnifiedDrivingAction.WAIT_FOR_OFFER, UnifiedDrivingAction.SKIP_OFFER,
+                        )
+                    ) {
                         Text(
                             "لا توجد منطقة حالية مؤهلة: أدخل رمزًا مرتبطًا بخمس رحلات مكتملة حديثة على الأقل، مع صافي وتكاليف ووقت انتظار موثق.",
-                            color = DrivingPanelMuted, fontSize = 10.sp
-                        )
-                    } else if (telemetry.phase == DrivingPhase.SEARCHING_EMPTY && alternativeZoneEstimate == null) {
-                        Text(
-                            "لا يوجد بديل مؤهل حاليًا. لن أخمّن الطلب أو أوصي بانتقال دون أدلة كافية.",
-                            color = DrivingPanelMuted, fontSize = 10.sp
+                            color = DrivingPanelMuted, fontSize = 10.sp,
                         )
                     }
-                } else {
+                } ?: if (decision == null) {
                     Text(
                         "أكمل بيانات الهدف والوقت والكيلومترات، وسجل صافي الرحلات المكتملة. لا أفترض أن عدم وجود سجل يعني أن دخلك صفر.",
-                        color = Color(0xFFFFD38A), fontSize = 10.sp
+                        color = Color(0xFFFFD38A), fontSize = 10.sp,
                     )
+                } else {
+                    Text(decision.headlineArabic, color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 }
                 }
             }

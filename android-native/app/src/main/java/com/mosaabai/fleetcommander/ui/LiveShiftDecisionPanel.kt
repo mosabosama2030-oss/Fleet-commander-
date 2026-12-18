@@ -30,8 +30,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mosaabai.fleetcommander.core.LocalizedDecimalInput
-import com.mosaabai.fleetcommander.driving.DrivingDecisionVoiceGate
-import com.mosaabai.fleetcommander.driving.DrivingOfferVoiceInput
+import com.mosaabai.fleetcommander.driving.DrivingDecisionEventBus
 import com.mosaabai.fleetcommander.driving.DrivingPhase
 import com.mosaabai.fleetcommander.driving.DrivingTelemetryEventBus
 import com.mosaabai.fleetcommander.notifications.RideOfferEvent
@@ -81,7 +80,6 @@ fun LiveShiftDecisionPanel(
     val context = LocalContext.current
     val telemetry by DrivingTelemetryEventBus.snapshots.collectAsState()
     var nowEpochMillis by remember { mutableStateOf(System.currentTimeMillis()) }
-    val voiceGate = remember { DrivingDecisionVoiceGate() }
     val inboxStore = remember(context) { RideOfferInboxStore(context.applicationContext) }
 
     var currentOffer by remember { mutableStateOf<RideOfferEvent?>(null) }
@@ -271,27 +269,16 @@ fun LiveShiftDecisionPanel(
         }
     }
 
-    LaunchedEffect(
-        decisionState.decisionCard, currentOffer?.id, currentOffer?.receivedAtEpochMillis,
-        isLiveSignal, telemetry.phase, telemetry.speedKmh, telemetry.lastFixEpochMillis,
-        voiceOutputEnabled, nowEpochMillis / 5_000L,
-    ) {
-        val offer = currentOffer ?: return@LaunchedEffect
-        val message = voiceGate.nextMessage(
-            DrivingOfferVoiceInput(
-                phase = telemetry.phase,
-                speedKmh = telemetry.speedKmh,
-                lastLocationFixEpochMillis = telemetry.lastFixEpochMillis,
-                offerId = offer.id,
-                offerReceivedAtEpochMillis = offer.receivedAtEpochMillis,
-                nowEpochMillis = nowEpochMillis,
-                voiceEnabled = voiceOutputEnabled && isLiveSignal,
-                decision = decisionState.decisionCard,
-            )
+    LaunchedEffect(decisionState.decisionCard, currentOffer?.id, isLiveSignal, telemetry.phase) {
+        val liveOfferId = currentOffer?.id
+        val card = decisionState.decisionCard
+        DrivingDecisionEventBus.publish(
+            card?.takeIf {
+                isLiveSignal && telemetry.phase == DrivingPhase.SEARCHING_EMPTY &&
+                    liveOfferId != null && it.offerId == liveOfferId
+            },
         )
-        if (message != null) onSpeak(message)
     }
-
     val offer = currentOffer
     val currentZoneIdForFlow = telemetry.zoneCellId?.takeIf {
         telemetry.phase == DrivingPhase.SEARCHING_EMPTY &&
