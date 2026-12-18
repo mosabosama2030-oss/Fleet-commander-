@@ -130,6 +130,7 @@ Positive capacities are capped at the remaining goal gap; negative realized zone
 - When the driver changes phase, the distance anchor is reset to the last accepted fix so a segment is not charged to both phases.
 - If the accumulator is re-created while a persisted last-fix timestamp exists, the first accepted new fix is treated as an unobserved gap. The same applies when the time between accepted fixes exceeds 60 seconds.
 - Each such gap increments `unobservedGapCount`, preserves prior observed distance, and invalidates any previous odometer correction. The missing route is never estimated from a straight line.
+- A gap event and its correction invalidation are persisted immediately, even when the normal periodic/distance persistence threshold has not been reached.
 - Remaining shift kilometres are blocked while a GPS gap is unreconciled. The driver must enter the **total additional kilometres driven during all recorded gaps**, read from the vehicle trip meter. An explicit zero is allowed only after the driver confirms no movement during those intervals.
 - After a new gap, the prior correction is cleared and must be reconciled again. This prevents an old correction from silently authorizing later distance-budget decisions.
 
