@@ -126,8 +126,8 @@ fun H3LocalZoneGridPanel(
                                 style = Stroke(width = 1.5.dp.toPx()),
                             )
                             val center = Offset(
-                                x = offsetX + (cell.center.longitude * longitudeScale - minX) * scale,
-                                y = size.height - offsetY - (cell.center.latitude - minY) * scale,
+                                x = (offsetX + (cell.center.longitude * longitudeScale - minX) * scale).toFloat(),
+                                y = (size.height - offsetY - (cell.center.latitude - minY) * scale).toFloat(),
                             )
                             drawCircle(
                                 if (cell.isCurrent) GridCurrent else Color(0xFF9CB0BC),
