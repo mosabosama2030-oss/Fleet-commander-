@@ -136,6 +136,13 @@ class DrivingTelemetryStore(context: Context) {
         require(snapshot.accumulatedDistanceMeters.isFinite() && snapshot.accumulatedDistanceMeters >= 0.0) {
             "Accumulated distance is invalid"
         }
+        require(
+            listOf(
+                snapshot.emptySearchDistanceMeters,
+                snapshot.unpaidPickupDistanceMeters,
+                snapshot.passengerTripDistanceMeters,
+            ).all { it.isFinite() && it >= 0.0 } && snapshot.unobservedGapCount >= 0
+        ) { "Phase distance or GPS gap count is invalid" }
         snapshot.speedKmh?.let {
             require(it.isFinite() && it in 0.0..250.0) { "Speed is invalid" }
         }
@@ -182,11 +189,16 @@ class DrivingTelemetryStore(context: Context) {
                 writeNullableDouble(data, snapshot.shiftBudget.pickupRemainingKm)
                 writeNullableDouble(data, snapshot.shiftBudget.pickupRemainingMinutes)
                 writeNullableDouble(data, snapshot.shiftBudget.actualNetOverrideEgp)
+                writeNullableDouble(data, snapshot.shiftBudget.gpsGapDistanceCorrectionKm)
                 data.writeBoolean(snapshot.zoneCellId != null)
                 snapshot.zoneCellId?.let(data::writeUTF)
                 data.writeInt(snapshot.zoneResolution)
                 data.writeBoolean(snapshot.zoneEnteredAtEpochMillis != null)
                 snapshot.zoneEnteredAtEpochMillis?.let(data::writeLong)
+                data.writeDouble(snapshot.emptySearchDistanceMeters)
+                data.writeDouble(snapshot.unpaidPickupDistanceMeters)
+                data.writeDouble(snapshot.passengerTripDistanceMeters)
+                data.writeInt(snapshot.unobservedGapCount)
             }
             bytes.toByteArray()
         }
@@ -215,12 +227,17 @@ class DrivingTelemetryStore(context: Context) {
                     timeValueEgpPerHour = readNullableDouble(data),
                     pickupRemainingKm = readNullableDouble(data),
                     pickupRemainingMinutes = readNullableDouble(data),
-                    actualNetOverrideEgp = if (dataVersion >= 4) readNullableDouble(data) else null
+                    actualNetOverrideEgp = if (dataVersion >= 4) readNullableDouble(data) else null,
+                    gpsGapDistanceCorrectionKm = if (dataVersion >= 6) readNullableDouble(data) else null
                 )
             } else DrivingShiftBudget()
             val zoneCellId = if (dataVersion >= 5 && data.readBoolean()) data.readUTF() else null
             val zoneResolution = if (dataVersion >= 5) data.readInt() else H3ZoneCellAdapter.DEFAULT_RESOLUTION
             val zoneEnteredAt = if (dataVersion >= 5 && data.readBoolean()) data.readLong() else null
+            val emptySearchDistance = if (dataVersion >= 6) data.readDouble() else 0.0
+            val unpaidPickupDistance = if (dataVersion >= 6) data.readDouble() else 0.0
+            val passengerTripDistance = if (dataVersion >= 6) data.readDouble() else 0.0
+            val unobservedGapCount = if (dataVersion >= 6) data.readInt() else 0
             if (data.available() != 0) throw IOException("Driving telemetry has trailing bytes")
             val snapshot = DrivingTelemetrySnapshot(
                 phase = phase,
@@ -233,7 +250,11 @@ class DrivingTelemetryStore(context: Context) {
                 shiftBudget = budget,
                 zoneCellId = zoneCellId,
                 zoneResolution = zoneResolution,
-                zoneEnteredAtEpochMillis = zoneEnteredAt
+                zoneEnteredAtEpochMillis = zoneEnteredAt,
+                emptySearchDistanceMeters = emptySearchDistance,
+                unpaidPickupDistanceMeters = unpaidPickupDistance,
+                passengerTripDistanceMeters = passengerTripDistance,
+                unobservedGapCount = unobservedGapCount
             )
             try {
                 validate(snapshot)
@@ -331,7 +352,7 @@ class DrivingTelemetryStore(context: Context) {
         private const val NONCE_BYTES = 12
         private const val TAG_BITS = 128
         private const val MAX_FILE_BYTES = 4 * 1024
-        private const val FORMAT_VERSION = 5
+        private const val FORMAT_VERSION = 6
         private val HEADER = byteArrayOf(0x46, 0x43, 0x44, 0x54, 0x01) // FCDT v1
     }
 }

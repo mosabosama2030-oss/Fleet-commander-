@@ -209,11 +209,8 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
             "تعذر حساب تكلفة الوصول غير المدفوعة. أكمل بأمان وراجع بيانات السيارة لاحقًا.",
             "قيمة مسافة أو زمن الوصول غير صالحة.", validationErrors = errors
         )
-        val fuel = distance * v.fuelConsumptionLitersPer100Km / 100.0 * v.fuelPriceEgpPerLiter
-        val wear = distance * v.maintenanceCostEgpPerKm
-        val cost = fuel + wear
-        val timeCost = duration / 60.0 * v.timeValueEgpPerHour
-        if (!listOf(fuel, wear, cost, timeCost).all(Double::isFinite)) {
+        val operatingCosts = VehicleOperatingCostEngine.calculate(distance, duration, v)
+        if (operatingCosts == null) {
             return result(
                 InMotionAction.CONTINUE_TO_PICKUP, c, interaction, goalRisk(c.shift, null),
                 "تعذر حساب تكلفة الوصول بدقة",
@@ -222,6 +219,8 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
                 validationErrors = listOf("pickupEconomicsOverflow")
             )
         }
+        val cost = operatingCosts.fuelAndWearCostEgp
+        val timeCost = operatingCosts.timeCostEgp
         return result(
             InMotionAction.CONTINUE_TO_PICKUP, c, interaction, goalRisk(c.shift, null),
             "الوصول إلى الراكب تكلفة غير مدفوعة",
@@ -487,10 +486,18 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
             "بيانات تكلفة السيارة غير صالحة", "راجع إعدادات السيارة.",
             "مدخلات تكلفة الانتقال غير صالحة.", validationErrors = errors
         )
-        val fuel = travelKm * vehicle.fuelConsumptionLitersPer100Km / 100.0 * vehicle.fuelPriceEgpPerLiter
-        val wear = travelKm * vehicle.maintenanceCostEgpPerKm
-        val timeCost = travelMinutes / 60.0 * vehicle.timeValueEgpPerHour
-        val repositionCost = fuel + wear + timeCost
+        val operatingCosts = VehicleOperatingCostEngine.calculate(
+            distanceKm = travelKm,
+            durationMinutes = travelMinutes,
+            vehicle = vehicle,
+        ) ?: return result(
+            InMotionAction.NEEDS_DATA, c, interaction, ShiftGoalRisk.UNKNOWN,
+            "تكلفة الانتقال خارج النطاق الحسابي",
+            "لا تتحرك بناءً على تقدير تكلفة غير صالح؛ راجع مسافة وزمن الطريق وبيانات السيارة.",
+            "فشل محرك تكلفة تشغيل السيارة بسبب overflow أو مدخل غير صالح.",
+            validationErrors = listOf("repositionEconomicsOverflow")
+        )
+        val repositionCost = operatingCosts.totalCostEgp
         val currentZoneEstimate = requireNotNull(current)
         val alternativeZoneEstimate = requireNotNull(alternative)
         val goalGap = c.shift.targetNetEgp - c.shift.actualNetEgp
@@ -536,7 +543,8 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
             currentExpected * policy.minimumRepositionAdvantagePercent / 100.0
         )
         if (!listOf(
-                fuel, wear, timeCost, repositionCost, goalGap, currentExpected,
+                operatingCosts.fuelCostEgp, operatingCosts.wearCostEgp,
+                operatingCosts.timeCostEgp, repositionCost, goalGap, currentExpected,
                 alternativeExpected, advantage, requiredAdvantage,
             ).all(Double::isFinite)
         ) return result(

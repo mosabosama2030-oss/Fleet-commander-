@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ride_offer_accessibility_description">قراءة النص الظاهر لعروض الرحلات داخل Uber Driver وDiDi Captain فقط. لا يتم التقاط صور أو الضغط على الأزرار أو تنفيذ إجراءات نيابة عن السائق.</string>
+</resources>

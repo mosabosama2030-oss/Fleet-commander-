@@ -37,7 +37,9 @@ data class DrivingShiftBudget(
     val pickupRemainingKm: Double? = null,
     val pickupRemainingMinutes: Double? = null,
     /** Explicit driver-entered net earned before/within this shift when ride records are incomplete. */
-    val actualNetOverrideEgp: Double? = null
+    val actualNetOverrideEgp: Double? = null,
+    /** Manually reconciled kilometres missed during GPS gaps, measured from the vehicle trip meter. */
+    val gpsGapDistanceCorrectionKm: Double? = null
 ) {
     fun isValid(): Boolean =
         targetNetEgp?.let { it.isFinite() && it >= 0.0 } != false &&
@@ -47,7 +49,8 @@ data class DrivingShiftBudget(
             timeValueEgpPerHour?.let { it.isFinite() && it > 0.0 } != false &&
             pickupRemainingKm?.let { it.isFinite() && it >= 0.0 } != false &&
             pickupRemainingMinutes?.let { it.isFinite() && it >= 0.0 } != false &&
-            actualNetOverrideEgp?.let { it.isFinite() } != false
+            actualNetOverrideEgp?.let { it.isFinite() } != false &&
+            gpsGapDistanceCorrectionKm?.let { it.isFinite() && it >= 0.0 } != false
 }
 
 data class DrivingTelemetrySnapshot(
@@ -63,10 +66,25 @@ data class DrivingTelemetrySnapshot(
     val zoneCellId: String? = null,
     val zoneResolution: Int = H3ZoneCellAdapter.DEFAULT_RESOLUTION,
     /** Time the current H3 cell became the active empty-search area. */
-    val zoneEnteredAtEpochMillis: Long? = null
+    val zoneEnteredAtEpochMillis: Long? = null,
+    /** Phase-scoped distance; raw coordinates remain memory-only. */
+    val emptySearchDistanceMeters: Double = 0.0,
+    val unpaidPickupDistanceMeters: Double = 0.0,
+    val passengerTripDistanceMeters: Double = 0.0,
+    /** Accepted fixes separated by an unobserved interval. Each one invalidates the prior gap correction. */
+    val unobservedGapCount: Int = 0
 ) {
     val accumulatedDistanceKm: Double
         get() = accumulatedDistanceMeters / 1_000.0
+
+    val emptySearchDistanceKm: Double
+        get() = emptySearchDistanceMeters / 1_000.0
+
+    val unpaidPickupDistanceKm: Double
+        get() = unpaidPickupDistanceMeters / 1_000.0
+
+    val passengerTripDistanceKm: Double
+        get() = passengerTripDistanceMeters / 1_000.0
 }
 
 /** Starts a fresh shift while preserving the driver's H3 resolution preference. */
@@ -80,6 +98,10 @@ fun DrivingTelemetrySnapshot.forNewShift(
         phase = DrivingPhase.UNKNOWN,
         shiftId = shiftId,
         accumulatedDistanceMeters = 0.0,
+        emptySearchDistanceMeters = 0.0,
+        unpaidPickupDistanceMeters = 0.0,
+        passengerTripDistanceMeters = 0.0,
+        unobservedGapCount = 0,
         speedKmh = null,
         lastFixEpochMillis = null,
         rejectedFixCount = 0,
@@ -92,6 +114,7 @@ fun DrivingTelemetrySnapshot.forNewShift(
 
 enum class LocationFixDisposition {
     ACCEPTED_FIRST_FIX,
+    ACCEPTED_AFTER_GAP,
     ACCEPTED_WITH_DISTANCE,
     ACCEPTED_WITHOUT_DISTANCE,
     REJECTED_INVALID,
@@ -115,6 +138,8 @@ class LocationAccumulator(
     private val minimumAccuracyMeters: Double = 35.0,
     private val minimumMovementMeters: Double = 8.0,
     private val maximumPlausibleSpeedMetersPerSecond: Double = 44.44,
+    private val maximumFixGapMillis: Long = 60_000L,
+    private val minimumZoneTransitionObservations: Int = 2,
     private val zoneCellIndexer: (Double, Double, Int) -> String? = H3ZoneCellAdapter::cellAddress
 ) {
     var snapshot: DrivingTelemetrySnapshot = initialSnapshot
@@ -122,6 +147,16 @@ class LocationAccumulator(
 
     private var previousPoint: LocationPoint? = null
     private var distanceAnchorPoint: LocationPoint? = null
+    private var pendingZoneCellId: String? = null
+    private var pendingZoneObservations: Int = 0
+
+    init {
+        require(minimumAccuracyMeters.isFinite() && minimumAccuracyMeters > 0.0)
+        require(minimumMovementMeters.isFinite() && minimumMovementMeters >= 0.0)
+        require(maximumPlausibleSpeedMetersPerSecond.isFinite() && maximumPlausibleSpeedMetersPerSecond > 0.0)
+        require(maximumFixGapMillis > 0L)
+        require(minimumZoneTransitionObservations >= 2)
+    }
 
     @Synchronized
     fun setPhase(phase: DrivingPhase): DrivingTelemetrySnapshot {
@@ -131,6 +166,11 @@ class LocationAccumulator(
             snapshot.phase != DrivingPhase.SEARCHING_EMPTY ->
                 snapshot.zoneCellId?.let { now }
             else -> snapshot.zoneEnteredAtEpochMillis
+        }
+        if (phase != snapshot.phase) {
+            clearPendingZoneTransition()
+            // Do not charge displacement spanning two explicitly different operating phases.
+            distanceAnchorPoint = previousPoint
         }
         snapshot = snapshot.copy(
             phase = phase,
@@ -147,6 +187,7 @@ class LocationAccumulator(
         }
         if (snapshot.zoneResolution == resolution) return snapshot
         val now = System.currentTimeMillis()
+        clearPendingZoneTransition()
         val point = previousPoint
         val cell = point?.let {
             zoneCellIndexer(it.latitude, it.longitude, resolution)
@@ -191,25 +232,50 @@ class LocationAccumulator(
         if (previous == null) {
             previousPoint = point
             distanceAnchorPoint = point
-            val cell = zoneCellIndexer(
-                point.latitude, point.longitude, snapshot.zoneResolution
-            )
-            val enteredAt = if (snapshot.phase == DrivingPhase.SEARCHING_EMPTY && cell != null) {
-                if (cell == snapshot.zoneCellId) snapshot.zoneEnteredAtEpochMillis ?: point.timestampEpochMillis
-                else point.timestampEpochMillis
-            } else null
+            val restartedAfterPersistedFix = snapshot.lastFixEpochMillis != null
+            val zone = resolveZoneCell(point)
             snapshot = snapshot.copy(
                 speedKmh = point.speedMetersPerSecond?.times(3.6)?.takeIf { it.isFinite() && it in 0.0..250.0 },
                 lastFixEpochMillis = point.timestampEpochMillis,
-                zoneCellId = cell,
-                zoneEnteredAtEpochMillis = enteredAt,
+                zoneCellId = zone.first,
+                zoneEnteredAtEpochMillis = zone.second,
+                unobservedGapCount = if (restartedAfterPersistedFix) incrementGapCount(snapshot.unobservedGapCount) else snapshot.unobservedGapCount,
+                shiftBudget = if (restartedAfterPersistedFix) snapshot.shiftBudget.copy(gpsGapDistanceCorrectionKm = null) else snapshot.shiftBudget,
                 updatedAtEpochMillis = maxOf(snapshot.updatedAtEpochMillis, point.timestampEpochMillis)
             )
-            return LocationFixResult(LocationFixDisposition.ACCEPTED_FIRST_FIX, snapshot)
+            return LocationFixResult(
+                if (restartedAfterPersistedFix) LocationFixDisposition.ACCEPTED_AFTER_GAP
+                else LocationFixDisposition.ACCEPTED_FIRST_FIX,
+                snapshot
+            )
         }
 
         val elapsedMillis = point.timestampEpochMillis - previous.timestampEpochMillis
         if (elapsedMillis <= 0L) return reject(LocationFixDisposition.REJECTED_NON_MONOTONIC)
+
+        // A long sampling gap cannot be represented by a straight-line chord: the
+        // vehicle may have stopped, turned, or taken a different road in between.
+        // Re-anchor without adding distance, then resume normal accumulation.
+        if (elapsedMillis > maximumFixGapMillis) {
+            previousPoint = point
+            distanceAnchorPoint = point
+            // A long gap breaks location continuity; a pre-gap candidate cannot
+            // count as one of the consecutive observations for an H3 transition.
+            clearPendingZoneTransition()
+            val zone = resolveZoneCell(point)
+            snapshot = snapshot.copy(
+                speedKmh = point.speedMetersPerSecond
+                    ?.times(3.6)
+                    ?.takeIf { it.isFinite() && it in 0.0..250.0 },
+                lastFixEpochMillis = point.timestampEpochMillis,
+                zoneCellId = zone.first,
+                zoneEnteredAtEpochMillis = zone.second,
+                unobservedGapCount = incrementGapCount(snapshot.unobservedGapCount),
+                shiftBudget = snapshot.shiftBudget.copy(gpsGapDistanceCorrectionKm = null),
+                updatedAtEpochMillis = maxOf(snapshot.updatedAtEpochMillis, point.timestampEpochMillis)
+            )
+            return LocationFixResult(LocationFixDisposition.ACCEPTED_AFTER_GAP, snapshot)
+        }
 
         val stepDistance = haversineMeters(previous.latitude, previous.longitude, point.latitude, point.longitude)
         val elapsedSeconds = elapsedMillis / 1_000.0
@@ -233,19 +299,20 @@ class LocationAccumulator(
             ?.takeIf { it.isFinite() && it in 0.0..250.0 }
             ?: (stepDistance / elapsedSeconds * 3.6).takeIf { it.isFinite() && it in 0.0..250.0 }
 
-        val cell = zoneCellIndexer(
-            point.latitude, point.longitude, snapshot.zoneResolution
-        )
-        val enteredAt = if (snapshot.phase == DrivingPhase.SEARCHING_EMPTY && cell != null) {
-            if (cell == snapshot.zoneCellId) snapshot.zoneEnteredAtEpochMillis ?: point.timestampEpochMillis
-            else point.timestampEpochMillis
-        } else null
+        val zone = resolveZoneCell(point)
+        val countedDistance = if (shouldAddDistance) distanceFromAnchor else 0.0
         snapshot = snapshot.copy(
-            accumulatedDistanceMeters = snapshot.accumulatedDistanceMeters + if (shouldAddDistance) distanceFromAnchor else 0.0,
+            accumulatedDistanceMeters = snapshot.accumulatedDistanceMeters + countedDistance,
+            emptySearchDistanceMeters = snapshot.emptySearchDistanceMeters +
+                if (snapshot.phase == DrivingPhase.SEARCHING_EMPTY) countedDistance else 0.0,
+            unpaidPickupDistanceMeters = snapshot.unpaidPickupDistanceMeters +
+                if (snapshot.phase == DrivingPhase.APPROACHING_PICKUP_UNPAID) countedDistance else 0.0,
+            passengerTripDistanceMeters = snapshot.passengerTripDistanceMeters +
+                if (snapshot.phase == DrivingPhase.PASSENGER_ONBOARD) countedDistance else 0.0,
             speedKmh = acceptedSpeed,
             lastFixEpochMillis = point.timestampEpochMillis,
-            zoneCellId = cell,
-            zoneEnteredAtEpochMillis = enteredAt,
+            zoneCellId = zone.first,
+            zoneEnteredAtEpochMillis = zone.second,
             updatedAtEpochMillis = maxOf(snapshot.updatedAtEpochMillis, point.timestampEpochMillis)
         )
         return LocationFixResult(
@@ -254,6 +321,58 @@ class LocationAccumulator(
             snapshot
         )
     }
+
+    /**
+     * A boundary crossing is committed only after consecutive accepted fixes agree.
+     * This prevents a single noisy GPS sample from resetting the driver's zone dwell.
+     * The first known cell is accepted immediately because there is no prior boundary
+     * to validate against.
+     */
+    private fun resolveZoneCell(point: LocationPoint): Pair<String?, Long?> {
+        val observedCell = runCatching {
+            zoneCellIndexer(point.latitude, point.longitude, snapshot.zoneResolution)
+        }.getOrNull() ?: return snapshot.zoneCellId to snapshot.zoneEnteredAtEpochMillis
+
+        val currentCell = snapshot.zoneCellId
+        if (currentCell == null) {
+            clearPendingZoneTransition()
+            return observedCell to if (snapshot.phase == DrivingPhase.SEARCHING_EMPTY) {
+                point.timestampEpochMillis
+            } else null
+        }
+
+        if (observedCell == currentCell) {
+            clearPendingZoneTransition()
+            val enteredAt = if (snapshot.phase == DrivingPhase.SEARCHING_EMPTY) {
+                snapshot.zoneEnteredAtEpochMillis ?: point.timestampEpochMillis
+            } else null
+            return currentCell to enteredAt
+        }
+
+        if (pendingZoneCellId == observedCell) {
+            if (pendingZoneObservations < Int.MAX_VALUE) pendingZoneObservations += 1
+        } else {
+            pendingZoneCellId = observedCell
+            pendingZoneObservations = 1
+        }
+
+        if (pendingZoneObservations < minimumZoneTransitionObservations) {
+            return currentCell to snapshot.zoneEnteredAtEpochMillis
+        }
+
+        clearPendingZoneTransition()
+        return observedCell to if (snapshot.phase == DrivingPhase.SEARCHING_EMPTY) {
+            point.timestampEpochMillis
+        } else null
+    }
+
+    private fun clearPendingZoneTransition() {
+        pendingZoneCellId = null
+        pendingZoneObservations = 0
+    }
+
+    private fun incrementGapCount(current: Int): Int =
+        if (current < Int.MAX_VALUE) current + 1 else Int.MAX_VALUE
 
     private fun reject(disposition: LocationFixDisposition): LocationFixResult {
         snapshot = snapshot.copy(
@@ -304,10 +423,13 @@ class LiveDrivingDecisionAdapter(
             DrivingPhase.PASSENGER_ONBOARD -> InMotionPhase.PASSENGER_ONBOARD
         }
         val lastFix = telemetry.lastFixEpochMillis
-        val ageSeconds = if (lastFix == null || lastFix <= 0L || nowEpochMillis < lastFix) {
+        val ageSeconds = if (lastFix == null || lastFix <= 0L || nowEpochMillis < lastFix || nowEpochMillis <= 0L) {
             Long.MAX_VALUE / 1_000L
         } else {
-            (nowEpochMillis - lastFix) / 1_000L
+            // Round upward so 30.001 seconds is 31, not 30. This keeps the
+            // engine's 30-second gate aligned with millisecond freshness policy.
+            val ageMillis = nowEpochMillis - lastFix
+            ageMillis / 1_000L + if (ageMillis % 1_000L == 0L) 0L else 1L
         }
         return engine.evaluate(
             InMotionContext(
