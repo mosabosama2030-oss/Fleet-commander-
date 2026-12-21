@@ -114,11 +114,21 @@ class RideOfferAccessibilityService : AccessibilityService() {
                 val node = nodes.removeLast()
                 visited += 1
                 try {
-                    if (!node.isPassword) {
-                        appendDistinct(node.text?.toString(), seen, result)
-                        appendDistinct(node.contentDescription?.toString(), seen, result)
+                    val isPasswordNode = node.isPassword
+                    if (!isPasswordNode) {
+                        // Bound each framework CharSequence before materializing it as a String.
+                        appendDistinct(node.text, seen, result)
+                        appendDistinct(node.contentDescription, seen, result)
                     }
-                    for (index in 0 until node.childCount) {
+                    val childCount = if (isPasswordNode) 0 else node.childCount
+                    val childrenToEnqueue = AccessibilityNodeTraversalPolicy.childrenToEnqueue(
+                        isPasswordNode = isPasswordNode,
+                        childCount = childCount,
+                        visitedCount = visited,
+                        queuedCount = nodes.size,
+                        maximumNodes = MAX_NODES,
+                    )
+                    for (index in 0 until childrenToEnqueue) {
                         node.getChild(index)?.let(nodes::addLast)
                     }
                 } finally {
@@ -131,11 +141,13 @@ class RideOfferAccessibilityService : AccessibilityService() {
         return result.toString().take(MAX_TEXT_CHARS)
     }
 
-    private fun appendDistinct(value: String?, seen: MutableSet<String>, result: StringBuilder) {
-        val clean = value
-            ?.replace(Regex("""\s+"""), " ")
-            ?.trim()
-            ?.takeIf { it.isNotBlank() }
+    private fun appendDistinct(value: CharSequence?, seen: MutableSet<String>, result: StringBuilder) {
+        value ?: return
+        val boundedValue = value.subSequence(0, minOf(value.length, MAX_TEXT_CHARS)).toString()
+        val clean = boundedValue
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+            .takeIf { it.isNotBlank() }
             ?: return
         if (!seen.add(clean)) return
         if (result.isNotEmpty()) result.append('\n')
