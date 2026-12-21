@@ -31,6 +31,10 @@ class RideOfferAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
+        if (!AccessibilityScreenConsent.hasCurrentConsent(applicationContext)) {
+            lastOfferFingerprint = null
+            return
+        }
         val signal = when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> AccessibilityEventThrottle.Signal.WINDOW_STATE_CHANGED
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> AccessibilityEventThrottle.Signal.WINDOW_CONTENT_CHANGED
@@ -38,10 +42,20 @@ class RideOfferAccessibilityService : AccessibilityService() {
         }
         if (!eventThrottle.shouldProcess(signal, SystemClock.elapsedRealtime())) return
 
-        val sourcePackage = event.packageName?.toString() ?: return
-        val provider = RideProvider.fromPackageName(sourcePackage) ?: return
-        val root = rootInActiveWindow ?: return
+        val sourcePackage = event.packageName?.toString() ?: run {
+            lastOfferFingerprint = null
+            return
+        }
+        val provider = RideProvider.fromPackageName(sourcePackage) ?: run {
+            lastOfferFingerprint = null
+            return
+        }
+        val root = rootInActiveWindow ?: run {
+            lastOfferFingerprint = null
+            return
+        }
         if (root.packageName?.toString() != provider.packageName) {
+            lastOfferFingerprint = null
             root.recycle()
             return
         }
@@ -51,7 +65,10 @@ class RideOfferAccessibilityService : AccessibilityService() {
         } finally {
             root.recycle()
         }
-        if (visibleText.isBlank()) return
+        if (visibleText.isBlank()) {
+            lastOfferFingerprint = null
+            return
+        }
 
         val now = System.currentTimeMillis()
         val parsed = RideOfferParser.parse(
@@ -67,21 +84,29 @@ class RideOfferAccessibilityService : AccessibilityService() {
             return
         }
 
+        if (!AccessibilityScreenConsent.hasCurrentConsent(applicationContext)) {
+            lastOfferFingerprint = null
+            return
+        }
+        if (!::ingestor.isInitialized) return
+
         val offerFingerprint = semanticFingerprint(parsed)
         if (offerFingerprint == lastOfferFingerprint) return
         lastOfferFingerprint = offerFingerprint
 
-        if (!::ingestor.isInitialized) return
         serviceScope.launch {
+            if (!AccessibilityScreenConsent.hasCurrentConsent(applicationContext)) return@launch
             runCatching {
                 ingestor.appendAndPublish(parsed.copy(id = "screen-${offerFingerprint.take(112)}"))
             }
         }
     }
 
-    override fun onInterrupt() = Unit
+    override fun onInterrupt() {
+        lastOfferFingerprint = null
+    }
 
-    override fun onDestroy() {
+        override fun onDestroy() {
         serviceScope.cancel()
         super.onDestroy()
     }
