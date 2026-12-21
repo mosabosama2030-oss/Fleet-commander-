@@ -1,19 +1,26 @@
 # مصفوفة اختبار وقبول PR #160–#162 — GROK-2
 
+## دليل تصنيف الأدلة
+- **VERIFIED:** حقيقة مباشرة مثبتة بمصدر/Commit/CI محدد.
+- **INFERRED:** استنتاج من الأدلة، وليس حقيقة تنفيذية مستقلة.
+- **PROPOSED:** توصية أو قرار مقترح لا يصبح معتمدًا دون Human Director.
+- **UNKNOWN / NOT RUN:** غير مثبت أو لم يُنفذ؛ لا يُعامل كنجاح.
+
+
 **التاريخ:** 2026-12-21  
-**Base SHA:** \`7eb9597a081b033dbb002d5cc4ab9f786187a177\`  
+**Base SHA:** `7eb9597a081b033dbb002d5cc4ab9f786187a177`  
 **الغرض:** تحويل مراجعة المعمارية إلى حالات قابلة للتنفيذ. هذه وثيقة اختبار مقترحة وليست إثبات تشغيل.
 
 ## 1. حالات التنفيذ الحالية
 
 | النطاق | الرأس/التشغيل | النتيجة | ما لا تغطيه |
 |---|---|---|---|
-| PR #160 | \`ab314d0281d420c12ff831f9c3c447be33906deb\` / run 50162602979 | CI SUCCESS | صلاحيات حقيقية بعد revoke، OEM، هاتف فعلي |
-| PR #161 | \`c51fc5fff3572fcebc9d1eba5affdc9b976a1da7\` / run 50650987142 | CI SUCCESS | GPS القاهرة، خريطة طرق، Uber/DiDi UI |
-| PR #162 | \`bdcd45f4c24c604ea4153c84a3bccd347948f21e\` / run 50406052688 | CI SUCCESS من lookup للرأس | ضغط/تبديل تطبيقات على الهاتف، مواءمة قاعدة الفرع |
+| PR #160 | `ab314d0281d420c12ff831f9c3c447be33906deb` / run 50162602979 | CI SUCCESS | صلاحيات حقيقية بعد revoke، OEM، هاتف فعلي |
+| PR #161 | `c51fc5fff3572fcebc9d1eba5affdc9b976a1da7` / run 50650987142 | CI SUCCESS | GPS القاهرة، خريطة طرق، Uber/DiDi UI |
+| PR #162 | `bdcd45f4c24c604ea4153c84a3bccd347948f21e` / run 50406052688 | CI SUCCESS من lookup للرأس | ضغط/تبديل تطبيقات على الهاتف، مواءمة قاعدة الفرع |
 | هاتف فعلي / طريق | — | NOT RUN | كل الحالات أدناه التي تتطلب جهازًا |
 
-CI job: \`Kotlin Native unit tests and debug APK\`؛ تضمنت الخطوات Run unit tests وAssemble Debug APK والتحقق من APK ورفع artifact. لا تعادل Release أو قبول جهاز.
+CI job: `Kotlin Native unit tests and debug APK`؛ تضمنت الخطوات Run unit tests وAssemble Debug APK والتحقق من APK ورفع artifact. لا تعادل Release أو قبول جهاز.
 
 ## 2. مصفوفة الاختبار
 
