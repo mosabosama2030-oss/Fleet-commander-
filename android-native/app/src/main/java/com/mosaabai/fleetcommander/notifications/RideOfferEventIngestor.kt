@@ -8,7 +8,8 @@ import kotlinx.coroutines.withContext
 
 /** Single persistence-before-publish path for approved on-device offer sources. */
 internal class RideOfferEventIngestor(context: Context) {
-    private val inboxStore = RideOfferInboxStore(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val inboxStore = RideOfferInboxStore(appContext)
     private var publisherInitialized = false
 
     suspend fun appendAndPublish(
