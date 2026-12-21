@@ -15,9 +15,10 @@
 
 | النطاق | الرأس/التشغيل | النتيجة | ما لا تغطيه |
 |---|---|---|---|
-| PR #160 | `ab314d0281d420c12ff831f9c3c447be33906deb` / run 50162602979 | CI SUCCESS | صلاحيات حقيقية بعد revoke، OEM، هاتف فعلي |
-| PR #161 | `c51fc5fff3572fcebc9d1eba5affdc9b976a1da7` / run 50650987142 | CI SUCCESS | GPS القاهرة، خريطة طرق، Uber/DiDi UI |
-| PR #162 | `bdcd45f4c24c604ea4153c84a3bccd347948f21e` / run 50406052688 | CI SUCCESS من lookup للرأس | ضغط/تبديل تطبيقات على الهاتف، مواءمة قاعدة الفرع |
+| PR #160 | `ab314d0281d420c12ff831f9c3c447be33906deb` / run 50162602979 | CI SUCCESS؛ PR merged | صلاحيات حقيقية بعد revoke، OEM، هاتف فعلي |
+| PR #161 | `c51fc5fff3572fcebc9d1eba5affdc9b976a1da7` / run 50650987142 | CI SUCCESS؛ PR merged | GPS القاهرة، خريطة طرق، Uber/DiDi UI |
+| PR #162 | `66feeaea69fdd59f0b6c429c475401f1aee711c0` / runs 50886434582 + 50886429876 | CI SUCCESS على exact head | ضغط/تبديل تطبيقات على الهاتف، قبول القاهرة |
+| PR #166 | `b155268f1122ddba4a14ceba42e4958d28795a58` / push 50887247179 + PR 50887258840 | IN PROGRESS / QUEUED عند آخر قراءة | لا تنقل نجاح رأس سابق إلى هذا الرأس |
 | هاتف فعلي / طريق | — | NOT RUN | كل الحالات أدناه التي تتطلب جهازًا |
 
 CI job: `Kotlin Native unit tests and debug APK`؛ تضمنت الخطوات Run unit tests وAssemble Debug APK والتحقق من APK ورفع artifact. لا تعادل Release أو قبول جهاز.
@@ -42,12 +43,16 @@ CI job: `Kotlin Native unit tests and debug APK`؛ تضمنت الخطوات Run
 | INTAKE-06 | Privacy | parser/log/error path | لا raw screen/notification text في التخزين أو logs | Unit + source audit | جزئي؛ يلزم تدقيق كل مسارات الأخطاء |
 | INTAKE-07 | Source disable | تعطيل Access service من Android | يتوقف event intake وتظهر حالة disabled بعد refresh | Device | NOT RUN |
 | INTAKE-08 | Real UI | Uber/DiDi عرض فعلي، عربي/إنجليزي، نافذة منبثقة | استخراج الحقول الصحيحة ومعنى المسافة دون نقر | Device | NOT RUN |
+| INTAKE-09 | Queue bound | root بعقد أبناء كثيرة جدًا (>220) | عدد العقد المزارة + الموضوعة في الطابور لا يتجاوز 220 | Unit + Device | Unit CI SUCCESS على #162 head 66fee؛ Device NOT RUN |
+| INTAKE-10 | Password subtree | عقدة password ذات descendants نصية | لا تقرأ العقدة ولا تزور descendants | Unit policy + Device | Unit CI SUCCESS على #162 head 66fee؛ Android framework NOT RUN |
+| INTAKE-11 | Text bound | CharSequence أكبر من 1,200 حرف | قص قبل materialization؛ لا يتجاوز buffer الحد | Unit/source + Device | Source fix؛ CI SUCCESS على #162 head 66fee؛ Device NOT RUN |
 | DEDUPE-01 | Cross-source | نفس العرض في Notification وAccessibility خلال 8s | صف واحد/نشر واحد | Unit | CI SUCCESS |
 | DEDUPE-02 | Difference | اختلاف fare أو currency أو provider أو route | لا دمج | Unit | CI SUCCESS جزئي |
 | DEDUPE-03 | Distance | اختلاف distance meaning أو قيمة بعد rounding | لا دمج إلا وفق policy | Unit | CI SUCCESS |
 | DEDUPE-04 | Partial | نقص fare/route أو distance meaning UNKNOWN | يحتفظ بالحدث الجزئي ولا يخمن | Unit | CI SUCCESS |
 | DEDUPE-05 | Ordering | timestamp قديم أو خارج نافذة 8s | لا يعد duplicate وفق حدود الدالة | Unit | CI SUCCESS |
 | DEDUPE-06 | Concurrency | مزودان يكتبان في وقت واحد | serialized persistence-before-publish | Instrumentation/Stress | Unit path present; storage stress NOT RUN |
+| DEDUPE-07 | Numeric overflow | fare/distance = NaN/Infinity/Double.MAX_VALUE أو overflow بعد scaling | لا تكوين signature متصادم؛ يحتفظ بالحدث الجزئي/غير الصالح دون دمجه | Unit | Overflow regression CI SUCCESS على #162 head 66fee |
 | ECON-01 | Economics | عرض بلا fare basis أو commission أو pickup/return costs | NEEDS_DATA؛ لا ACCEPT/SKIP | Unit | CI SUCCESS |
 | ECON-02 | Economics | card.offerId لا يطابق live offer id | NEEDS_DATA؛ لا يستخدم الحساب القديم | Unit | CI SUCCESS |
 | ECON-03 | Money | NaN/Infinity/negative/implausible costs | INVALID/NEEDS_DATA | Unit | CI SUCCESS |
@@ -102,10 +107,12 @@ CI job: `Kotlin Native unit tests and debug APK`؛ تضمنت الخطوات Run
 
 ## 5. اختبار موافقة قراءة الشاشة — PR #166
 
-**Current head:** `2094cb7d12eabb394d12d019eae4899f599ab879`  
-**CI:** GitHub Actions push run `50878738777` — **SUCCESS** على exact head `2094cb7d…`. Unit tests وDebug APK assembly وAPK verification وartifact upload كلها نجحت.
+**Current reconciled head:** `b155268f1122ddba4a14ceba42e4958d28795a58`  
+**Latest prior-head CI:** push run `50886506564` — **SUCCESS** على head السابق `9276a5a…` (unit tests وDebug APK وverify وartifact upload).
 
-**Previous-head evidence:** push run `50877981368` وpull_request run `50877987936` نجحا على SHA السابق `56fb8822ef823fef98b8f286d9c3bdf58927754f` قبل تعديل الحفاظ على سياق نشر أحداث Notification.
+**Current-head CI:** push run `50887247179` وpull_request run `50887258840` على exact head أعلاه؛ الأول IN_PROGRESS والثاني QUEUED عند آخر قراءة. لا تسجل current head PASS قبل اكتمالهما.
+
+**Prior validated heads:** push + pull_request runs `50877981368` and `50877987936` SUCCESS on `56fb8822…`; push + pull_request run `50878738777` and `50878747436` SUCCESS on `2094cb7d…`. Both precede the current reconciliation commit.
 
 | ID | السيناريو | المتوقع | الحالة |
 |---|---|---|---|
@@ -119,4 +126,4 @@ CI job: `Kotlin Native unit tests and debug APK`؛ تضمنت الخطوات Run
 
 **Failure/fix trace:** run `50877644772` على الرأس السابق `7079adabe5231039fd1248f67f4a5be85da5b927` فشل في Kotlin compilation بسبب مرجع `appContext`؛ عُرّف application context في الرأس الحالي ثم نجح run `50878738777`.
 
-**Acceptance status:** CI_VERIFIED_FOR_EXACT_HEAD / ANDROID_DEVICE_AND_UBER_DIDI_UI_NOT_RUN / PLAY_CONSOLE_NOT_VERIFIED / CAIRO_ROAD_ACCEPTANCE_NOT_RUN.
+**Acceptance status:** PRIOR_HEADS_CI_VERIFIED / CURRENT_HEAD_CI_PENDING / ANDROID_DEVICE_AND_UBER_DIDI_UI_NOT_RUN / PLAY_CONSOLE_NOT_VERIFIED / CAIRO_ROAD_ACCEPTANCE_NOT_RUN.
