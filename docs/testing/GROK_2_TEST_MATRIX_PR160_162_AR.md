@@ -102,14 +102,19 @@ CI job: `Kotlin Native unit tests and debug APK`؛ تضمنت الخطوات Run
 
 ## 5. اختبار موافقة قراءة الشاشة — PR #166
 
+**Current head:** `56fb8822ef823fef98b8f286d9c3bdf58927754f`  
+**CI:** GitHub Actions push run `50877981368` — **SUCCESS** على exact head. Unit tests وDebug APK assembly وAPK verification وartifact upload كلها نجحت.
+
 | ID | السيناريو | المتوقع | الحالة |
 |---|---|---|---|
-| CONSENT-01 | لا توجد موافقة أو نسخة قديمة | AccessibilityService لا تجلب root ولا تقرأ النص | Unit gate implemented; CI pending |
-| CONSENT-02 | موافقة النسخة الحالية | السماح بقراءة الحقول بعد package allowlist | Unit helper implemented; CI pending |
-| CONSENT-03 | سحب الموافقة قبل callback | توقف القراءة فورًا | Static gate; Device NOT RUN |
-| CONSENT-04 | سحب الموافقة بعد parsing وقبل persist | لا يحفظ ولا ينشر الحدث | second check before persist; race/Device NOT RUN |
-| CONSENT-05 | تغيّر disclosure version | الموافقة القديمة لا تُقبل | Unit test added; CI pending |
+| CONSENT-01 | لا توجد موافقة أو نسخة قديمة | AccessibilityService لا تجلب root ولا تقرأ النص | Source gate present; CI SUCCESS; Device NOT RUN |
+| CONSENT-02 | موافقة النسخة الحالية | السماح بقراءة الحقول بعد package allowlist | Version helper + UI grant; CI SUCCESS; Device NOT RUN |
+| CONSENT-03 | سحب الموافقة قبل callback | لا يبدأ screen read بعد اكتمال السحب | Shared consent lock; concurrency unit test CI SUCCESS; Device NOT RUN |
+| CONSENT-04 | سحب الموافقة أثناء bounded read أو بين parsing وpersist | تنتظر عملية السحب القسم الحرج؛ وبعد اكتمالها لا يُحفظ/ينشر حدث جديد | Read and final append/publish are gated; concurrency unit CI SUCCESS; Device NOT RUN |
+| CONSENT-05 | تغيّر disclosure version | الموافقة القديمة لا تُقبل | Unit test; CI SUCCESS |
 | CONSENT-06 | الخدمة مفعّلة في Android دون موافقة داخل التطبيق | لا قراءة حتى موافقة Fleet Commander | Static gate; Device NOT RUN |
 | CONSENT-07 | الرجوع من إعدادات Android | Refresh يعرض حالة الخدمة والموافقة | UI path present; Device NOT RUN |
 
-PR #166 current head: `82de93bdd21bff1033a6263bbdc3dd4dbff5eda4`. Runs `50846537789` (push) and `50846565198` (pull_request) were IN_PROGRESS at last check. Do not mark PASS until run conclusion is SUCCESS.
+**Failure/fix trace:** run `50877644772` على الرأس السابق `7079adabe5231039fd1248f67f4a5be85da5b927` فشل في Kotlin compilation بسبب مرجع `appContext`؛ عُرّف application context في الرأس الحالي ثم نجح run `50877981368`.
+
+**Acceptance status:** CI_VERIFIED_FOR_EXACT_HEAD / ANDROID_DEVICE_AND_UBER_DIDI_UI_NOT_RUN / PLAY_CONSOLE_NOT_VERIFIED / CAIRO_ROAD_ACCEPTANCE_NOT_RUN.
