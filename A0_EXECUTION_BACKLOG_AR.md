@@ -218,7 +218,7 @@
 | A0-05 / 06 / 08 / 09 | UNKNOWN / BLOCKED كما سبق | قواعد الإيراد والتسعير والمصروف والصافي لم تعتمد |
 | A0-14 | PROPOSED كما سبق | لا يوجد ERD معتمد |
 | A0-15 | PROPOSED — non-binding draft | لا يوجد OpenAPI أو قرار auth/backend أو نموذج بيانات نهائي |
-| A0-17 | PARTIAL — PR #166 يضيف إفصاحًا وموافقة محلية وقفلًا لتسلسل القراءة/الحفظ مع السحب؛ CI SUCCESS على exact head `56fb8822ef823fef98b8f286d9c3bdf58927754f`؛ Play Console وthreat model والاحتفاظ لم تُغلق |
+| A0-17 | PARTIAL — PR #166 يضيف إفصاحًا وموافقة محلية وقفلًا لتسلسل القراءة/الحفظ مع السحب؛ CI SUCCESS على exact head `2094cb7d12eabb394d12d019eae4899f599ab879`؛ Play Console وthreat model والاحتفاظ لم تُغلق |
 | A0-20 | PARTIAL | مصفوفة اختبارات مقترحة؛ اختبارات الهاتف والطريق NOT RUN |
 | A0-21 | PROPOSED | ADR لا-أفعال تلقائية ونطاق intake ينتظران اعتماد المدير |
 | A0-22 | NOT STARTED | لا توقيع إغلاق A0 |
@@ -238,9 +238,10 @@
 ### 9.5 موافقة قراءة الشاشة داخل التطبيق — PR #166 (آخر تحديث 2026-12-21)
 
 - **PROPOSED / OPEN / DRAFT:** PR #166 ما زال مفتوحًا وغير مدمج.
-- **VERIFIED STATIC — current head:** `56fb8822ef823fef98b8f286d9c3bdf58927754f`.
+- **VERIFIED STATIC — current head:** `2094cb7d12eabb394d12d019eae4899f599ab879`.
 - **VERIFIED CODE:** موافقة versioned؛ الإفصاح عن الحقول والغرض والتخزين المحلي؛ قفل واحد يزامن قراءة شجرة الشاشة والتحليل والحفظ والنشر مع grant/revoke؛ إعادة فحص الموافقة داخل مسار الحفظ قبل append/publish؛ اختبار تزامن للقفل.
-- **VERIFIED CI — exact head:** GitHub Actions push run `50877981368` انتهى SUCCESS على SHA أعلاه. Run unit tests وAssemble Debug APK وVerify debug APK وUpload debug APK كلها SUCCESS.
+- **VERIFIED CI — exact head:** GitHub Actions push run `50878738777` انتهى SUCCESS على SHA أعلاه. Run unit tests وAssemble Debug APK وVerify debug APK وUpload debug APK كلها SUCCESS.
+- **VERIFIED CI — previous head:** SHA `56fb8822ef823fef98b8f286d9c3bdf58927754f` مرّ أيضًا في push run `50877981368` وpull_request run `50877987936`. التغيير اللاحق في `2094cb7d…` يحافظ على سياق نشر أحداث Notification كما كان قبل تعديل الخصوصية، ونجح CI عليه.
 - **VERIFIED FAILURE/FIX HISTORY:** المحاولة السابقة على SHA `7079adabe5231039fd1248f67f4a5be85da5b927` فشلت بسبب مرجع `appContext` غير معرّف؛ أضيفت خاصية application context في SHA الحالي وأعيد الاختبار بنجاح.
 - **NOT RUN:** Android handset/instrumentation acceptance، Uber/DiDi current UI compatibility، Play Console declaration ومراجعة المتجر، ومراجعة الامتثال النهائية وقبول طريق القاهرة.
 - لا تُغلق A0-17؛ الموافقة داخل التطبيق لا تحسم الأساس القانوني أو الاحتفاظ أو إقرار Google Play.
