@@ -123,23 +123,40 @@
 **STATUS:** STATIC_REVIEW_COMPLETE / A0_OPEN / PR_REVIEW_AND_DEVICE_ACCEPTANCE_PENDING / NO_MERGE / NO_DEPLOY.
 
 
-## 7. تحديث لاحق — موافقة قراءة الشاشة داخل التطبيق، PR #166
+## 7. تحديث الحالة بعد دمج GPS — 2026-12-21
 
-**VERIFIED — current head:** PR #166 مفتوح Draft، والرأس الحالي `2094cb7d12eabb394d12d019eae4899f599ab879`، ومبني على رأس PR #162 `bdcd45f4c24c604ea4153c84a3bccd347948f21e`.
+**VERIFIED — GitHub state:**
+- PR #160 merged by repository owner at merge commit e1eba10ad31b59ccce908bf51b8978925ac3b2f5.
+- PR #161 merged by repository owner at merge commit / main head fa12fb82eeeb603fa8bf50535e664db1a2655578.
+- PR #162 remains OPEN / DRAFT, base main fa12fb82…, head 66feeaea69fdd59f0b6c429c475401f1aee711c0.
+- PR #166 remains OPEN / DRAFT, base #162 head 66feeaea…, current head b155268f1122ddba4a14ceba42e4958d28795a58. A two-parent reconciliation commit incorporated the updated #162 tree into #166 without force-push. GitHub compare reports #166 ahead 19 / behind 0 from #162 and mergeable=true.
+- PR #164 remains OPEN; its documentation branch is being rebuilt against main fa12fb82… because the previous A0 snapshot was based on main 7eb9597a….
 
-**VERIFIED — implementation:** 
-- تخزين موافقة versioned، وإفصاح منفصل، وزرا grant/revoke.
-- قفل process-wide مشترك بين grant/revoke وقراءة شجرة الشاشة والتحليل.
-- قفل الموافقة يستمر في مسار screen intake النهائي خلال التحقق ثم الحفظ المشفر والنشر؛ لا تُحفظ/تنشر شاشة بعد اكتمال سحب الموافقة.
-- اختبار وحدة لتسلسل عملية السحب مع عملية قراءة/حفظ جارية.
-- لا screenshots/OCR ولا نقر/gestures أو قبول/رفض رحلة؛ لا نص خام أو شجرة شاشة في التخزين.
+**VERIFIED — #162 CI exact head:**
+- PR run 50886434582 and push run 50886429876 both completed SUCCESS on 66feeaea….
+- Kotlin unit tests, Debug APK assembly, APK existence verification, and artifact upload all SUCCESS.
 
-**VERIFIED — CI exact head:** push run `50878738777` انتهى `SUCCESS` على SHA الحالي `2094cb7d…`. خطوات Run unit tests وAssemble debug APK وVerify debug APK وUpload debug APK نجحت.
+**VERIFIED — #166 prior exact head:**
+- Push run 50886506564 completed SUCCESS on 9276a5a…, including unit tests, Debug APK assembly, APK verification, and artifact upload.
+- This successful head preceded the base-alignment merge commit; its success is not attributed automatically to the new head.
 
-**VERIFIED — previous head:** على SHA السابق `56fb8822ef823fef98b8f286d9c3bdf58927754f` نجح push run `50877981368` وpull_request run `50877987936`. التعديل الأخير في `2094cb7d…` أبقى نشر أحداث Notification على سياق التنفيذ الأصلي، ولم يغيّر حارس screen consent.
+**IN PROGRESS — #166 reconciled head:**
+- Current head b155268f1122ddba4a14ceba42e4958d28795a58.
+- Push run 50887247179: IN_PROGRESS at update time.
+- Pull-request run 50887258840: QUEUED at update time.
+- Do not mark the current head PASS until both current-head workflows complete; the exact-head push and PR workflows must remain distinct evidence.
 
-**VERIFIED — correction history:** run `50877644772` على الرأس السابق `7079adabe5231039fd1248f67f4a5be85da5b927` فشل في ترجمة Kotlin بسبب `appContext` غير معرّف؛ أُصلح في الرأس الحالي وأعاد CI النجاح.
+## 8. إصلاحات إضافية على حدود Accessibility وDedupe
 
-**UNKNOWN / NOT RUN:** Android device/instrumentation acceptance، التوافق مع نسخ Uber/DiDi الفعلية، Play Console declaration ومراجعة المتجر، مراجعة الامتثال القانونية/الخصوصية، وقبول طريق القاهرة.
+**VERIFIED IN SOURCE / CI:** على #162 head 66feeaea…:
+- AccessibilityNodeTraversalPolicy يحد عدد الأبناء المضافة للطابور بحسب (visited + queued)، فلا يكفي الآن أن يكون عدد العقد المزارة أقل من 220 بينما الطابور يحتوي عشرات الآلاف.
+- العقدة password لا تقرأ نصها أو contentDescription ولا تدخل أبناءها إلى الطابور.
+- النص المادي من CharSequence يُقص إلى 1,200 حرف قبل materialization إلى String.
+- RideOfferDuplicatePolicy يرفض القيم non-finite أو غير الموجبة أو التي تتجاوز مجال Long بعد scaling، فلا تتصادم قيم Double ضخمة نتيجة التشبع.
+- أضيفت unit tests لميزانية الطابور، password subtree، overflow في fare/distance؛ ونجح CI على exact head #162.
 
-هذا الإصلاح لا يجعل A0-17 مكتملًا ولا يحول موافقة التطبيق إلى قبول Google Play. سلسلة الاعتماد ما زالت #161 → #162 → #166، ويلزم إصلاح base/rebase لـ#162 قبل النظر في الدمج.
+**VERIFIED IN SOURCE / PENDING CURRENT-HEAD CI:** هذه الإصلاحات نفسها أُدخلت على فرع #166 إلى جانب consent gate؛ لا يُعلن نجاحها على #166 current head قبل run 50887247179 و50887258840.
+
+**UNKNOWN / NOT RUN:** Android device/instrumentation، OEM lifecycle، Uber/DiDi production UI، Play Console declaration، legal/privacy/retention review، Cairo-road acceptance.
+
+هذه الوثيقة لا تعتمد ADRs كقرارات منتج، ولا تغلق A0. سلسلة الاعتماد: #161 merged → #162 open → #166 open. لا دمج هنا.
