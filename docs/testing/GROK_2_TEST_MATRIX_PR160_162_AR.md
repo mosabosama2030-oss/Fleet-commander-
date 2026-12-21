@@ -102,8 +102,10 @@ CI job: `Kotlin Native unit tests and debug APK`؛ تضمنت الخطوات Run
 
 ## 5. اختبار موافقة قراءة الشاشة — PR #166
 
-**Current head:** `56fb8822ef823fef98b8f286d9c3bdf58927754f`  
-**CI:** GitHub Actions push run `50877981368` — **SUCCESS** على exact head. Unit tests وDebug APK assembly وAPK verification وartifact upload كلها نجحت.
+**Current head:** `2094cb7d12eabb394d12d019eae4899f599ab879`  
+**CI:** GitHub Actions push run `50878738777` — **SUCCESS** على exact head `2094cb7d…`. Unit tests وDebug APK assembly وAPK verification وartifact upload كلها نجحت.
+
+**Previous-head evidence:** push run `50877981368` وpull_request run `50877987936` نجحا على SHA السابق `56fb8822ef823fef98b8f286d9c3bdf58927754f` قبل تعديل الحفاظ على سياق نشر أحداث Notification.
 
 | ID | السيناريو | المتوقع | الحالة |
 |---|---|---|---|
@@ -115,6 +117,6 @@ CI job: `Kotlin Native unit tests and debug APK`؛ تضمنت الخطوات Run
 | CONSENT-06 | الخدمة مفعّلة في Android دون موافقة داخل التطبيق | لا قراءة حتى موافقة Fleet Commander | Static gate; Device NOT RUN |
 | CONSENT-07 | الرجوع من إعدادات Android | Refresh يعرض حالة الخدمة والموافقة | UI path present; Device NOT RUN |
 
-**Failure/fix trace:** run `50877644772` على الرأس السابق `7079adabe5231039fd1248f67f4a5be85da5b927` فشل في Kotlin compilation بسبب مرجع `appContext`؛ عُرّف application context في الرأس الحالي ثم نجح run `50877981368`.
+**Failure/fix trace:** run `50877644772` على الرأس السابق `7079adabe5231039fd1248f67f4a5be85da5b927` فشل في Kotlin compilation بسبب مرجع `appContext`؛ عُرّف application context في الرأس الحالي ثم نجح run `50878738777`.
 
 **Acceptance status:** CI_VERIFIED_FOR_EXACT_HEAD / ANDROID_DEVICE_AND_UBER_DIDI_UI_NOT_RUN / PLAY_CONSOLE_NOT_VERIFIED / CAIRO_ROAD_ACCEPTANCE_NOT_RUN.
