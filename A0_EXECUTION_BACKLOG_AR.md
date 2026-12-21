@@ -244,3 +244,15 @@
 - **VERIFIED FAILURE/FIX HISTORY:** المحاولة السابقة على SHA `7079adabe5231039fd1248f67f4a5be85da5b927` فشلت بسبب مرجع `appContext` غير معرّف؛ أضيفت خاصية application context في SHA الحالي وأعيد الاختبار بنجاح.
 - **NOT RUN:** Android handset/instrumentation acceptance، Uber/DiDi current UI compatibility، Play Console declaration ومراجعة المتجر، ومراجعة الامتثال النهائية وقبول طريق القاهرة.
 - لا تُغلق A0-17؛ الموافقة داخل التطبيق لا تحسم الأساس القانوني أو الاحتفاظ أو إقرار Google Play.
+
+
+### 9.6 حالة حماية main وشرط المراجعة — تحقق حي 2026-12-21
+
+- **VERIFIED:** GitHub branch API أعاد `main.protected=true` ورأس `main` هو `7eb9597a081b033dbb002d5cc4ab9f786187a177`.
+- **VERIFIED:** Ruleset `main-protection-fc-governance`، ID `28809713`، نشط على `refs/heads/main`، و`bypass_actors=[]` و`current_user_can_bypass=never`.
+- **VERIFIED — live parameters:** `required_approving_review_count=0`، `required_reviewers=[]`، `require_code_owner_review=false`، `require_last_push_approval=false`، `required_review_thread_resolution=false`. طرق الدمج المسموحة: merge/squash/rebase.
+- **VERIFIED:** `require_extra_approval_for_unattributed_changes=true`؛ توثيق GitHub يوضح أن هذا الحقل يضيف مراجعة فقط عندما يكون عدد الموافقات المطلوب أكبر من صفر، ولذلك لا يرفع count=0 إلى موافقة مطلوبة بذاته.
+- **CONFLICT:** `docs/agents/AGENT_READ_MONITOR_ACCESS_AR.md` و`docs/agents/TEAM_OPERATING_MODEL_AR.md` يسجلان أن Ruleset يطلب موافقة واحدة وموافقة من غير آخر من دفع التغييرات؛ هذه العبارة لا تطابق قيم Ruleset الحية التي قرأها الموصل في هذا الفحص.
+- **PROJECT GUARDRAIL:** تعليمات `AGENTS.md` ونموذج التشغيل ما زالا يشترطان مراجعة مستقلة قبل الدمج في دفعة PR الحالية. عدم وجود approval requirement تقني في Ruleset لا يلغي هذا الشرط الإجرائي.
+- **VERIFIED:** لا توجد مراجعات مستقلة مسجلة في PRs #160 و#161 و#162 و#164 و#166 عند آخر فحص. لذلك تبقى الطلبات بلا دمج، مع بقاء مراجعة مستقلة مطلوبة قبل الدمج.
+- **ACTION REQUIRED:** مراجعة إعداد Ruleset والسياسة المكتوبة في Issue/PR منفصل، دون تعديل Ruleset أو تجاوز حماية main في هذه المهمة.
