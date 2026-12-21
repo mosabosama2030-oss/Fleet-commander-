@@ -238,7 +238,7 @@
 ### 9.5 موافقة قراءة الشاشة — PR #166 (2026-12-21)
 
 - **PROPOSED / OPEN:** PR #166 يضيف موافقة داخلية versioned قبل تشغيل Accessibility intake، وإفصاح الحقول والغرض والتخزين المحلي، وإمكانية السحب.
-- **VERIFIED STATIC:** فحص SHA \`82de93bdd21bff1033a6263bbdc3dd4dbff5eda4\` أكد وجود الحارس قبل قراءة root والتحقق قبل الحفظ/النشر واختبار النسخة.
-- **CI IN PROGRESS AT LAST CHECK:** push run \`50846537789\` وpull_request run \`50846565198\`. لا يوجد نجاح نهائي مثبت في هذا الملحق بعد.
+- **VERIFIED STATIC:** فحص SHA `82de93bdd21bff1033a6263bbdc3dd4dbff5eda4` أكد وجود الحارس قبل قراءة root والتحقق قبل الحفظ/النشر واختبار النسخة.
+- **CI IN PROGRESS AT LAST CHECK:** push run `50846537789` وpull_request run `50846565198`. لا يوجد نجاح نهائي مثبت في هذا الملحق بعد.
 - **NOT RUN:** Android handset acceptance وPlay Console declaration ومراجعة المتجر واختبار القاهرة.
 - لا تُغلق A0-17؛ الموافقة المحلية لا تحسم الأساس القانوني أو الاحتفاظ أو متطلبات المتجر.
