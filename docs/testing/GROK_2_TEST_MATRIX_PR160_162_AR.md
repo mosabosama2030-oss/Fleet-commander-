@@ -98,3 +98,18 @@ CI job: `Kotlin Native unit tests and debug APK`؛ تضمنت الخطوات Run
 - لم يتغير أي قرار A0 أو قاعدة مالية دون موافقة Human Director.
 
 **STATUS:** TEST_MATRIX_PROPOSED / CI_VERIFIED_FOR_LISTED_HEADS / DEVICE_AND_CAIRO_ACCEPTANCE_NOT_RUN / QA_SIGNOFF_PENDING.
+
+
+## 5. اختبار موافقة قراءة الشاشة — PR #166
+
+| ID | السيناريو | المتوقع | الحالة |
+|---|---|---|---|
+| CONSENT-01 | لا توجد موافقة أو نسخة قديمة | AccessibilityService لا تجلب root ولا تقرأ النص | Unit gate implemented; CI pending |
+| CONSENT-02 | موافقة النسخة الحالية | السماح بقراءة الحقول بعد package allowlist | Unit helper implemented; CI pending |
+| CONSENT-03 | سحب الموافقة قبل callback | توقف القراءة فورًا | Static gate; Device NOT RUN |
+| CONSENT-04 | سحب الموافقة بعد parsing وقبل persist | لا يحفظ ولا ينشر الحدث | second check before persist; race/Device NOT RUN |
+| CONSENT-05 | تغيّر disclosure version | الموافقة القديمة لا تُقبل | Unit test added; CI pending |
+| CONSENT-06 | الخدمة مفعّلة في Android دون موافقة داخل التطبيق | لا قراءة حتى موافقة Fleet Commander | Static gate; Device NOT RUN |
+| CONSENT-07 | الرجوع من إعدادات Android | Refresh يعرض حالة الخدمة والموافقة | UI path present; Device NOT RUN |
+
+PR #166 current head: \`82de93bdd21bff1033a6263bbdc3dd4dbff5eda4\`. Runs \`50846537789\` (push) and \`50846565198\` (pull_request) were IN_PROGRESS at last check. Do not mark PASS until run conclusion is SUCCESS.
