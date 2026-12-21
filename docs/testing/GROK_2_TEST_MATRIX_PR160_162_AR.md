@@ -17,8 +17,8 @@
 |---|---|---|---|
 | PR #160 | `ab314d0281d420c12ff831f9c3c447be33906deb` / run 50162602979 | CI SUCCESS؛ PR merged | صلاحيات حقيقية بعد revoke، OEM، هاتف فعلي |
 | PR #161 | `c51fc5fff3572fcebc9d1eba5affdc9b976a1da7` / run 50650987142 | CI SUCCESS؛ PR merged | GPS القاهرة، خريطة طرق، Uber/DiDi UI |
-| PR #162 | `66feeaea69fdd59f0b6c429c475401f1aee711c0` / runs 50886434582 + 50886429876 | CI SUCCESS على exact head | ضغط/تبديل تطبيقات على الهاتف، قبول القاهرة |
-| PR #166 | `b155268f1122ddba4a14ceba42e4958d28795a58` / push 50887247179 + PR 50887258840 | IN PROGRESS / QUEUED عند آخر قراءة | لا تنقل نجاح رأس سابق إلى هذا الرأس |
+| PR #162 | `5b47c97bc8b9f328193ff5837e456b6796d81d71` / runs 50888913727 + 50888924207 | CI SUCCESS exact head | ضغط/تبديل تطبيقات على الهاتف، قبول القاهرة |
+| PR #166 | `89985ba7186397fd3ae27608653baad9fad63a8e` / push 50889053073 + PR 50889062369 | CI SUCCESS exact head | هاتف فعلي / Play Console / القاهرة NOT RUN |
 | هاتف فعلي / طريق | — | NOT RUN | كل الحالات أدناه التي تتطلب جهازًا |
 
 CI job: `Kotlin Native unit tests and debug APK`؛ تضمنت الخطوات Run unit tests وAssemble Debug APK والتحقق من APK ورفع artifact. لا تعادل Release أو قبول جهاز.
@@ -46,6 +46,8 @@ CI job: `Kotlin Native unit tests and debug APK`؛ تضمنت الخطوات Run
 | INTAKE-09 | Queue bound | root بعقد أبناء كثيرة جدًا (>220) | عدد العقد المزارة + الموضوعة في الطابور لا يتجاوز 220 | Unit + Device | Unit CI SUCCESS على #162 head 66fee؛ Device NOT RUN |
 | INTAKE-10 | Password subtree | عقدة password ذات descendants نصية | لا تقرأ العقدة ولا تزور descendants | Unit policy + Device | Unit CI SUCCESS على #162 head 66fee؛ Android framework NOT RUN |
 | INTAKE-11 | Text bound | CharSequence أكبر من 1,200 حرف | قص قبل materialization؛ لا يتجاوز buffer الحد | Unit/source + Device | Source fix؛ CI SUCCESS على #162 head 66fee؛ Device NOT RUN |
+| INTAKE-12 | Stale Accessibility node | نافذة التطبيق تتغير/عقدة تختفي أثناء traversal أو recycle | getter/getChild/recycle failure لا يسبب crash؛ password uncertainty تمنع traversal | Unit/source audit + Device | Source guard + CI SUCCESS exact #162/#166; Device NOT RUN |
+| INTAKE-13 | Notification extras | CharSequence ضخم أو unparcel/getCharSequence يرمي exception | قص قبل String conversion؛ كل جزء وعدد الأجزاء والجسم الكلي bounded؛ تجاهل القيمة غير القابلة للقراءة | Unit + Device | Policy regression tests + CI SUCCESS exact #162/#166; Device NOT RUN |
 | DEDUPE-01 | Cross-source | نفس العرض في Notification وAccessibility خلال 8s | صف واحد/نشر واحد | Unit | CI SUCCESS |
 | DEDUPE-02 | Difference | اختلاف fare أو currency أو provider أو route | لا دمج | Unit | CI SUCCESS جزئي |
 | DEDUPE-03 | Distance | اختلاف distance meaning أو قيمة بعد rounding | لا دمج إلا وفق policy | Unit | CI SUCCESS |
@@ -107,12 +109,12 @@ CI job: `Kotlin Native unit tests and debug APK`؛ تضمنت الخطوات Run
 
 ## 5. اختبار موافقة قراءة الشاشة — PR #166
 
-**Current reconciled head:** `b155268f1122ddba4a14ceba42e4958d28795a58`  
-**Latest prior-head CI:** push run `50886506564` — **SUCCESS** على head السابق `9276a5a…` (unit tests وDebug APK وverify وartifact upload).
+**Current reconciled head:** `89985ba7186397fd3ae27608653baad9fad63a8e`  
+**Base:** PR #162 exact head `5b47c97bc8b9f328193ff5837e456b6796d81d71`.
 
-**Current-head CI:** push run `50887247179` وpull_request run `50887258840` على exact head أعلاه؛ كلاهما **SUCCESS**. Unit tests وDebug APK assembly وAPK verification وartifact upload كلها SUCCESS.
+**Current-head CI:** push run `50889053073` and pull_request run `50889062369` — **SUCCESS** on exact current head. Unit tests, Debug APK assembly, APK verification and artifact upload all SUCCESS.
 
-**Prior validated heads:** push + pull_request runs `50877981368` and `50877987936` SUCCESS on `56fb8822…`; push + pull_request run `50878738777` and `50878747436` SUCCESS on `2094cb7d…`. Both precede the current reconciliation commit.
+**Current #162 intake CI:** push run `50888913727` and pull_request run `50888924207` — **SUCCESS** on exact #162 head, including the shared notification-text and stale-node hardening.
 
 | ID | السيناريو | المتوقع | الحالة |
 |---|---|---|---|
