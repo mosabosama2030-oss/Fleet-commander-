@@ -50,54 +50,45 @@ class RideOfferAccessibilityService : AccessibilityService() {
             lastOfferFingerprint = null
             return
         }
-        val root = rootInActiveWindow ?: run {
-            lastOfferFingerprint = null
-            return
-        }
-        if (root.packageName?.toString() != provider.packageName) {
-            lastOfferFingerprint = null
-            root.recycle()
-            return
-        }
-
-        val visibleText = try {
-            collectBoundedText(root)
-        } finally {
-            root.recycle()
-        }
-        if (visibleText.isBlank()) {
-            lastOfferFingerprint = null
-            return
-        }
-
-        val now = System.currentTimeMillis()
-        val parsed = RideOfferParser.parse(
-            sourcePackage = provider.packageName,
-            title = null,
-            body = visibleText,
-            receivedAtEpochMillis = now,
-            stableId = "screen-pending",
-            screenContext = true,
-        )
-        if (parsed == null) {
-            lastOfferFingerprint = null
-            return
-        }
-
-        if (!AccessibilityScreenConsent.hasCurrentConsent(applicationContext)) {
-            lastOfferFingerprint = null
-            return
-        }
         if (!::ingestor.isInitialized) return
+
+        // Keep the bounded tree read and parse inside the consent critical section.
+        // A successful revoke therefore cannot return while a new screen read is active.
+        val parsed = AccessibilityScreenConsent.withCurrentConsent(applicationContext) {
+            val root = rootInActiveWindow ?: return@withCurrentConsent null
+            try {
+                if (root.packageName?.toString() != provider.packageName) {
+                    return@withCurrentConsent null
+                }
+                val visibleText = collectBoundedText(root)
+                if (visibleText.isBlank()) return@withCurrentConsent null
+
+                RideOfferParser.parse(
+                    sourcePackage = provider.packageName,
+                    title = null,
+                    body = visibleText,
+                    receivedAtEpochMillis = System.currentTimeMillis(),
+                    stableId = "screen-pending",
+                    screenContext = true,
+                )
+            } finally {
+                root.recycle()
+            }
+        } ?: run {
+            lastOfferFingerprint = null
+            return
+        }
 
         val offerFingerprint = semanticFingerprint(parsed)
         if (offerFingerprint == lastOfferFingerprint) return
         lastOfferFingerprint = offerFingerprint
 
         serviceScope.launch {
-            if (!AccessibilityScreenConsent.hasCurrentConsent(applicationContext)) return@launch
             runCatching {
-                ingestor.appendAndPublish(parsed.copy(id = "screen-${offerFingerprint.take(112)}"))
+                ingestor.appendAndPublish(
+                    parsed.copy(id = "screen-${offerFingerprint.take(112)}"),
+                    requireScreenConsent = true,
+                )
             }
         }
     }
