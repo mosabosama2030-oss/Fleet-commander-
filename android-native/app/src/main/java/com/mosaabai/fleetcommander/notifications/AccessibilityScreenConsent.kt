@@ -49,9 +49,8 @@ internal object AccessibilityScreenConsent {
         }.getOrDefault(false)
     }
 
-    internal fun withConsentLock(action: () -> Unit) {
+    internal fun <T> withConsentLock(action: () -> T): T =
         synchronized(consentLock) { action() }
-    }
 
     private fun readCurrentConsent(context: Context): Boolean = runCatching {
         val storedVersion = context.applicationContext
