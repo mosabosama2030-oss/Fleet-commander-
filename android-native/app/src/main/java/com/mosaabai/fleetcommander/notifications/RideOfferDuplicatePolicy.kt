@@ -18,21 +18,34 @@ object RideOfferDuplicatePolicy {
     }
 
     private fun signature(event: RideOfferEvent): Signature? {
-        val fare = event.fareAmount?.takeIf { it.isFinite() && it > 0.0 } ?: return null
-        val distance = event.distanceKm?.takeIf { it.isFinite() && it > 0.0 } ?: return null
+        val fare = event.fareAmount ?: return null
+        val distance = event.distanceKm ?: return null
+        val fareMinorUnits = scaledPositiveLong(fare, 100.0) ?: return null
+        val distanceMeters = scaledPositiveLong(distance, 1_000.0) ?: return null
         if (event.distanceMeaning == RideDistanceMeaning.UNKNOWN) return null
         val pickup = normalizeRoute(event.pickup) ?: return null
         val destination = normalizeRoute(event.destination) ?: return null
         val currency = event.currency?.trim()?.uppercase(Locale.ROOT)?.takeIf { it.isNotEmpty() } ?: return null
         return Signature(
             provider = event.provider,
-            fareMinorUnits = kotlin.math.round(fare * 100.0).toLong(),
+            fareMinorUnits = fareMinorUnits,
             currency = currency,
-            distanceMeters = kotlin.math.round(distance * 1_000.0).toLong(),
+            distanceMeters = distanceMeters,
             distanceMeaning = event.distanceMeaning,
             pickup = pickup,
             destination = destination,
         )
+    }
+
+    private fun scaledPositiveLong(value: Double, multiplier: Double): Long? {
+        if (!value.isFinite() || value <= 0.0) return null
+        val scaled = value * multiplier
+        if (!scaled.isFinite()) return null
+        val rounded = kotlin.math.round(scaled)
+        // Double cannot represent Long.MAX_VALUE exactly; reject the upper edge rather than
+        // allowing saturation to collapse unrelated extreme values into the same signature.
+        if (rounded < 1.0 || rounded >= Long.MAX_VALUE.toDouble()) return null
+        return rounded.toLong()
     }
 
     private fun normalizeRoute(value: String?): String? =
