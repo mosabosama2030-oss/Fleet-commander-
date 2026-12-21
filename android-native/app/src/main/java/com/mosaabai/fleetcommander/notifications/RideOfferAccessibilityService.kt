@@ -55,9 +55,11 @@ class RideOfferAccessibilityService : AccessibilityService() {
         // Keep the bounded tree read and parse inside the consent critical section.
         // A successful revoke therefore cannot return while a new screen read is active.
         val parsed = AccessibilityScreenConsent.withCurrentConsent(applicationContext) {
-            val root = rootInActiveWindow ?: return@withCurrentConsent null
+            val root = runCatching { rootInActiveWindow }.getOrNull()
+                ?: return@withCurrentConsent null
             try {
-                if (root.packageName?.toString() != provider.packageName) {
+                val rootPackage = runCatching { root.packageName?.toString() }.getOrNull()
+                if (rootPackage != provider.packageName) {
                     return@withCurrentConsent null
                 }
                 val visibleText = collectBoundedText(root)
@@ -72,7 +74,7 @@ class RideOfferAccessibilityService : AccessibilityService() {
                     screenContext = true,
                 )
             } finally {
-                root.recycle()
+                runCatching { root.recycle() }
             }
         } ?: run {
             lastOfferFingerprint = null
@@ -114,13 +116,16 @@ class RideOfferAccessibilityService : AccessibilityService() {
                 val node = nodes.removeLast()
                 visited += 1
                 try {
-                    val isPasswordNode = node.isPassword
+                    // Window contents can change while traversing. Fail closed on stale nodes.
+                    val isPasswordNode = runCatching { node.isPassword }.getOrDefault(true)
                     if (!isPasswordNode) {
                         // Bound each framework CharSequence before materializing it as a String.
-                        appendDistinct(node.text, seen, result)
-                        appendDistinct(node.contentDescription, seen, result)
+                        appendDistinct(runCatching { node.text }.getOrNull(), seen, result)
+                        appendDistinct(runCatching { node.contentDescription }.getOrNull(), seen, result)
                     }
-                    val childCount = if (isPasswordNode) 0 else node.childCount
+                    val childCount = runCatching {
+                        if (isPasswordNode) 0 else node.childCount
+                    }.getOrDefault(0)
                     val childrenToEnqueue = AccessibilityNodeTraversalPolicy.childrenToEnqueue(
                         isPasswordNode = isPasswordNode,
                         childCount = childCount,
@@ -129,14 +134,14 @@ class RideOfferAccessibilityService : AccessibilityService() {
                         maximumNodes = MAX_NODES,
                     )
                     for (index in 0 until childrenToEnqueue) {
-                        node.getChild(index)?.let(nodes::addLast)
+                        runCatching { node.getChild(index) }.getOrNull()?.let(nodes::addLast)
                     }
                 } finally {
-                    if (node !== root) node.recycle()
+                    if (node !== root) runCatching { node.recycle() }
                 }
             }
         } finally {
-            while (nodes.isNotEmpty()) nodes.removeLast().recycle()
+            while (nodes.isNotEmpty()) runCatching { nodes.removeLast().recycle() }
         }
         return result.toString().take(MAX_TEXT_CHARS)
     }
