@@ -4,6 +4,7 @@ on:
   pull_request:
     branches:
       - main
+      - agent/CHATGPT-1/FC-OFFER-INTAKE-QUALITY-02
       - agent/CHATGPT-1/FC-ANDROID-KOTLIN-01
       - agent/CHATGPT-1/FC-LOCAL-VAULT-01
       - agent/CHATGPT-1/FC-SHIFT-CLOCK-01
@@ -59,6 +60,7 @@ on:
       - agent/CHATGPT-1/FC-INMOTION-VOICE-STABILITY-01
       - agent/CHATGPT-1/FC-UNPAID-PICKUP-OVERFLOW-GUARD-01
       - agent/CHATGPT-1/FC-OFFER-INTAKE-QUALITY-02
+      - agent/CHATGPT-1/FC-A11Y-CONSENT-GATE-01-P162
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"
