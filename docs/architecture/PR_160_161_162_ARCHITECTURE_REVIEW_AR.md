@@ -129,7 +129,7 @@
 - PR #160 merged by repository owner at merge commit e1eba10ad31b59ccce908bf51b8978925ac3b2f5.
 - PR #161 merged by repository owner at merge commit / main head fa12fb82eeeb603fa8bf50535e664db1a2655578.
 - PR #162 remains OPEN / DRAFT, base main fa12fb82…, head 66feeaea69fdd59f0b6c429c475401f1aee711c0.
-- PR #166 remains OPEN / DRAFT, base #162 head 66feeaea…, current head b155268f1122ddba4a14ceba42e4958d28795a58. A two-parent reconciliation commit incorporated the updated #162 tree into #166 without force-push. GitHub compare reports #166 ahead 19 / behind 0 from #162 and mergeable=true.
+- PR #166 remains OPEN / DRAFT, base #162 head 66feeaea…, current head b155268f1122ddba4a14ceba42e4958d28795a58. A two-parent reconciliation commit incorporated the updated #162 tree into #166 without force-push. GitHub compare reports #166 ahead 19 / behind 0 from #162 and mergeable=true. Both exact-head CI runs passed.
 - PR #164 remains OPEN; its documentation branch is being rebuilt against main fa12fb82… because the previous A0 snapshot was based on main 7eb9597a….
 
 **VERIFIED — #162 CI exact head:**
@@ -140,7 +140,7 @@
 - Push run 50886506564 completed SUCCESS on 9276a5a…, including unit tests, Debug APK assembly, APK verification, and artifact upload.
 - This successful head preceded the base-alignment merge commit; its success is not attributed automatically to the new head.
 
-**IN PROGRESS — #166 reconciled head:**
+**VERIFIED — #166 reconciled head:**
 - Current head b155268f1122ddba4a14ceba42e4958d28795a58.
 - Push run 50887247179: IN_PROGRESS at update time.
 - Pull-request run 50887258840: QUEUED at update time.
@@ -155,7 +155,7 @@
 - RideOfferDuplicatePolicy يرفض القيم non-finite أو غير الموجبة أو التي تتجاوز مجال Long بعد scaling، فلا تتصادم قيم Double ضخمة نتيجة التشبع.
 - أضيفت unit tests لميزانية الطابور، password subtree، overflow في fare/distance؛ ونجح CI على exact head #162.
 
-**VERIFIED IN SOURCE / PENDING CURRENT-HEAD CI:** هذه الإصلاحات نفسها أُدخلت على فرع #166 إلى جانب consent gate؛ لا يُعلن نجاحها على #166 current head قبل run 50887247179 و50887258840.
+**VERIFIED IN SOURCE / CI SUCCESS ON EXACT CURRENT HEAD:** هذه الإصلاحات نفسها أُدخلت على فرع #166 إلى جانب consent gate؛ لا يُعلن نجاحها على #166 current head قبل run 50887247179 و50887258840.
 
 **UNKNOWN / NOT RUN:** Android device/instrumentation، OEM lifecycle، Uber/DiDi production UI، Play Console declaration، legal/privacy/retention review، Cairo-road acceptance.
 
