@@ -28,18 +28,19 @@ internal class RideOfferEventIngestor(context: Context) {
             return@withLock false
         }
 
-        withContext(Dispatchers.IO) {
-            val persistAndPublish = {
-                inboxStore.append(event)
-                RideOfferEventBus.publish(event)
-            }
-            if (requireScreenConsent) {
+        if (requireScreenConsent) {
+            withContext(Dispatchers.IO) {
                 // Hold the consent lock across the final check, durable append and
                 // publication; a concurrent revoke waits for this block to finish.
-                AccessibilityScreenConsent.withCurrentConsent(appContext, persistAndPublish) ?: false
-            } else {
-                persistAndPublish()
+                AccessibilityScreenConsent.withCurrentConsent(appContext) {
+                    inboxStore.append(event)
+                    RideOfferEventBus.publish(event)
+                } ?: false
             }
+        } else {
+            // Preserve the original notification-source publication context.
+            withContext(Dispatchers.IO) { inboxStore.append(event) }
+            RideOfferEventBus.publish(event)
         }
     }
 
