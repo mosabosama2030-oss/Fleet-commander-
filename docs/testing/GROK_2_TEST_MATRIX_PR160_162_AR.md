@@ -110,7 +110,7 @@ CI job: `Kotlin Native unit tests and debug APK`؛ تضمنت الخطوات Run
 **Current reconciled head:** `b155268f1122ddba4a14ceba42e4958d28795a58`  
 **Latest prior-head CI:** push run `50886506564` — **SUCCESS** على head السابق `9276a5a…` (unit tests وDebug APK وverify وartifact upload).
 
-**Current-head CI:** push run `50887247179` وpull_request run `50887258840` على exact head أعلاه؛ الأول IN_PROGRESS والثاني QUEUED عند آخر قراءة. لا تسجل current head PASS قبل اكتمالهما.
+**Current-head CI:** push run `50887247179` وpull_request run `50887258840` على exact head أعلاه؛ كلاهما **SUCCESS**. Unit tests وDebug APK assembly وAPK verification وartifact upload كلها SUCCESS.
 
 **Prior validated heads:** push + pull_request runs `50877981368` and `50877987936` SUCCESS on `56fb8822…`; push + pull_request run `50878738777` and `50878747436` SUCCESS on `2094cb7d…`. Both precede the current reconciliation commit.
 
@@ -126,4 +126,4 @@ CI job: `Kotlin Native unit tests and debug APK`؛ تضمنت الخطوات Run
 
 **Failure/fix trace:** run `50877644772` على الرأس السابق `7079adabe5231039fd1248f67f4a5be85da5b927` فشل في Kotlin compilation بسبب مرجع `appContext`؛ عُرّف application context في الرأس الحالي ثم نجح run `50878738777`.
 
-**Acceptance status:** PRIOR_HEADS_CI_VERIFIED / CURRENT_HEAD_CI_PENDING / ANDROID_DEVICE_AND_UBER_DIDI_UI_NOT_RUN / PLAY_CONSOLE_NOT_VERIFIED / CAIRO_ROAD_ACCEPTANCE_NOT_RUN.
+**Acceptance status:** CI_VERIFIED_FOR_EXACT_HEAD / ANDROID_DEVICE_AND_UBER_DIDI_UI_NOT_RUN / PLAY_CONSOLE_NOT_VERIFIED / CAIRO_ROAD_ACCEPTANCE_NOT_RUN.
