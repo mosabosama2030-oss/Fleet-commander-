@@ -106,7 +106,7 @@ class RideOfferAccessibilityService : AccessibilityService() {
         lastOfferFingerprint = null
     }
 
-        override fun onDestroy() {
+    override fun onDestroy() {
         serviceScope.cancel()
         super.onDestroy()
     }
