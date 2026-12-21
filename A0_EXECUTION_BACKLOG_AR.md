@@ -196,9 +196,9 @@
 |---|---|---|---|
 | #160 | CLOSED / MERGED | main 7eb9597a → head ab314d02; merge commit e1eba10ad31b59ccce908bf51b8978925ac3b2f5 | دمج في 2026-12-21؛ لا تعاد محاولة دمجه |
 | #161 | CLOSED / MERGED | main 7eb9597a → head c51fc5ff; merge commit fa12fb82eeeb603fa8bf50535e664db1a2655578 | دمج في 2026-12-21؛ main الحالي عند merge commit |
-| #162 | OPEN / DRAFT | main fa12fb82 → head الحالي 66feeaea69fdd59f0b6c429c475401f1aee711c0 | فرع intake تابع للكود المدمج في #161؛ CI للرأس الحالي قيد التنفيذ |
+| #162 | OPEN / DRAFT | main fa12fb82 → head الحالي 5b47c97bc8b9f328193ff5837e456b6796d81d71 | فرع intake تابع للكود المدمج في #161؛ CI push 50888913727 وpull_request 50888924207 SUCCESS على exact head |
 | #164 | OPEN / READY | main fa12fb82 → docs branch | وثائق فقط؛ يجب تحديث A0 من نسخة main الحالية قبل الدمج |
-| #166 | OPEN / DRAFT | base branch #162 at 66feeaea69fdd59f0b6c429c475401f1aee711c0 → head current b155268f1122ddba4a14ceba42e4958d28795a58 | موافقة شاشة القراءة؛ CI على الرأس الجديد قيد التنفيذ، والفرع يحتاج مواءمة مع تحديث #162 |
+| #166 | OPEN / DRAFT | base branch #162 at 66feeaea69fdd59f0b6c429c475401f1aee711c0 → head current 89985ba7186397fd3ae27608653baad9fad63a8e | موافقة شاشة القراءة؛ CI push 50889053073 وpull_request 50889062369 SUCCESS على exact head؛ branch based on #162 exact head 5b47c97... |
 
 ملاحظة: #160 و#161 أصبحا مدمجين في GitHub من صاحب المستودع؛ هذا ليس دمجًا نفذته هذه الجولة. لا يُدمج #162 قبل مراجعة diff ونتيجة CI الحالية، ولا يُدمج #166 منفصلًا عن #162.
 
@@ -206,12 +206,14 @@
 
 - #160: run 50162602979 SUCCESS على رأسه قبل الدمج.
 - #161: run 50650987142 SUCCESS على رأسه قبل الدمج.
-- #162: run 50406052688 SUCCESS على الرأس السابق bdcd45f4c24c604ea4153c84a3bccd347948f21e، وكان base وقت التشغيل main عند fa12fb82eeeb603fa8bf50535e664db1a2655578.
-- #166: runs 50878738777 (push) و50878747436 (pull_request) SUCCESS على الرأس السابق 2094cb7d12eabb394d12d019eae4899f599ab879، مع Unit Tests وDebug APK وAPK verification وartifact upload.
-- الرؤوس النهائية #162 66feeaea… و#166 b155268f… نجحت في CI على exact head. #162: 50886429876 + 50886434582؛ #166: 50887247179 + 50887258840. لا ينقل نجاح رأس قديم إلى رأس جديد.
-- نجاح Debug CI لا يثبت Release موقّعًا أو توافق OEM أو قبول هاتف/طريق.
+- Main بعد دمج #160/#161: push run 50885295817 SUCCESS على exact main head fa12fb82....
+- #162 current head 5b47c97bc8b9f328193ff5837e456b6796d81d71: push run 50888913727 SUCCESS وpull_request run 50888924207 SUCCESS.
+- #166 current head 89985ba7186397fd3ae27608653baad9fad63a8e: push run 50889053073 SUCCESS وpull_request run 50889062369 SUCCESS.
+- All four #162/#166 runs completed Kotlin Unit Tests, Debug APK assembly, APK verification and artifact upload successfully on the exact heads above.
+- Earlier heads and old run IDs remain historical evidence only; no result is transferred across SHAs.
+- Debug CI does not prove signed Release, OEM compatibility, physical-device behavior, Play approval or Cairo road acceptance.
 
-### 9.3 تغييرات جودة intake المضافة — VERIFIED SOURCE / CI PENDING ON CURRENT HEAD
+### 9.3 تغييرات جودة intake المضافة — VERIFIED SOURCE / CI SUCCESS ON EXACT CURRENT HEAD
 
 - سياسة dedupe تقارن provider، fare/currency، distance meaning/value، pickup وdestination داخل نافذة 8 ثوانٍ؛ الأحداث الجزئية أو ذات معنى مسافة UNKNOWN لا تُدمج بالتخمين.
 - Accessibility throttle يبقي انتقالات النوافذ فورية ويحد أحداث تغيّر المحتوى إلى 400ms.
@@ -219,7 +221,7 @@
 - عقدة password تقطع قراءة النص واجتياز descendants.
 - النص المادي من CharSequence يُقص إلى حد 1,200 حرف قبل تحويله إلى String.
 - جرى رفض قيم fare/distance التي تتجاوز المجال القابل للتحويل الآمن إلى Long عند تكوين بصمة dedupe؛ يمنع تشبع التحويل من دمج قيم قصوى غير متكافئة.
-- أضيفت اختبارات مستقلة لميزانية الطابور، password subtree، وتجاوز المجال الرقمي. CI SUCCESS على exact heads: #162 `66feeaea…` في 50886434582/50886429876، و#166 `b155268f…` في 50887247179/50887258840.
+- أضيفت اختبارات مستقلة لميزانية الطابور، password subtree، وتجاوز المجال الرقمي. CI SUCCESS على exact heads: #162 `5b47c97…` في 50888913727/50888924207، و#166 `89985ba…` في 50889053073/50889062369.
 
 ### 9.4 بوابات لم تُغلق — UNKNOWN / NOT RUN
 
@@ -232,11 +234,12 @@
 
 ### 9.5 موافقة قراءة الشاشة — PR #166
 
-- VERIFIED IN SOURCE: موافقة داخل التطبيق versioned، إفصاح للحقول والغرض والتخزين، زرا موافقة/سحب، وقفل مشترك يغطي bounded read/parse وfinal consent check والحفظ/النشر.
-- VERIFIED CI ON PREVIOUS HEAD: 2094cb7d… نجح في 50878738777 و50878747436.
-- CURRENT HEAD: 9276a5a097f59e8461f58fae4507dccdf418b8e8 يتضمن حد الطابور ومنع اجتياز password subtree، ولا يسجل PASS قبل اكتمال CI الحالي.
+- VERIFIED IN SOURCE: موافقة داخل التطبيق versioned، disclosure، grant/revoke، وقفل process-wide يغطي bounded read/parse وfinal consent check والحفظ المشفر والنشر.
+- Current #166 head: `89985ba7186397fd3ae27608653baad9fad63a8e`; base is #162 current head `5b47c97bc8b9f328193ff5837e456b6796d81d71`.
+- PUSH CI `50889053073` SUCCESS and PULL_REQUEST CI `50889062369` SUCCESS on the exact current head; tests, Debug APK, verification and artifact upload all SUCCESS.
+- The current head includes stale-window fail-closed behavior, safe node recycle handling and bounded notification text extraction via the shared #162 policy.
 - NOT RUN: Android handset/instrumentation، Play Console declaration/review، privacy/legal/retention review، Cairo-road acceptance.
-- PR #166 يجب أن يبقى تابعًا لـ#162؛ لا release لقراءة الشاشة من دون هذا الحارس ومراجعة مستقلة.
+- A0-17 remains PARTIAL; this PR does not authorize Accessibility release.
 
 ### 9.6 الحماية الحية لـmain والتعارض مع الوثائق — VERIFIED
 
@@ -252,4 +255,4 @@
 - AGENTS.md على main يصف Local-first: تستمر الوظائف المحلية الحتمية والبيانات المخزنة محليًا دون اتصال، بينما العروض والطلب والنموذج الحي تحتاج اتصالًا.
 - قد يعني الأول تعطيل العروض الحية دون اتصال، أو رفض offline mode بالكامل. لا يحسم هذا الملحق التفسير ولا يغير الكود؛ يلزم تطابق صريح مع سجل قرارات Human Director.
 
-STATUS: MAIN_HAS_MERGED_GPS_STACK / OFFER_INTAKE_PR_OPEN / SCREEN_CONSENT_PR_OPEN / CURRENT_HEAD_CI_PENDING / A0_OPEN / DEVICE_ACCEPTANCE_NOT_RUN / NO_DEPENDENCY_MERGE_OR_RELEASE.
+STATUS: MAIN_HAS_MERGED_GPS_STACK / INTAKE_AND_CONSENT_PR_CHAINS_ALIGNED / CURRENT_HEAD_CI_SUCCESS / A0_OPEN / DEVICE_ACCEPTANCE_NOT_RUN / NO_MERGE / NO_RELEASE.
