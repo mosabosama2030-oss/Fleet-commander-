@@ -125,7 +125,7 @@
 
 ## 7. تحديث لاحق — موافقة قراءة الشاشة داخل التطبيق، PR #166
 
-**VERIFIED — current head:** PR #166 مفتوح Draft، والرأس الحالي `56fb8822ef823fef98b8f286d9c3bdf58927754f`، ومبني على رأس PR #162 `bdcd45f4c24c604ea4153c84a3bccd347948f21e`.
+**VERIFIED — current head:** PR #166 مفتوح Draft، والرأس الحالي `2094cb7d12eabb394d12d019eae4899f599ab879`، ومبني على رأس PR #162 `bdcd45f4c24c604ea4153c84a3bccd347948f21e`.
 
 **VERIFIED — implementation:** 
 - تخزين موافقة versioned، وإفصاح منفصل، وزرا grant/revoke.
@@ -134,7 +134,9 @@
 - اختبار وحدة لتسلسل عملية السحب مع عملية قراءة/حفظ جارية.
 - لا screenshots/OCR ولا نقر/gestures أو قبول/رفض رحلة؛ لا نص خام أو شجرة شاشة في التخزين.
 
-**VERIFIED — CI exact head:** push run `50877981368` انتهى `SUCCESS` على SHA الحالي. خطوات Run unit tests وAssemble debug APK وVerify debug APK وUpload debug APK نجحت.
+**VERIFIED — CI exact head:** push run `50878738777` انتهى `SUCCESS` على SHA الحالي `2094cb7d…`. خطوات Run unit tests وAssemble debug APK وVerify debug APK وUpload debug APK نجحت.
+
+**VERIFIED — previous head:** على SHA السابق `56fb8822ef823fef98b8f286d9c3bdf58927754f` نجح push run `50877981368` وpull_request run `50877987936`. التعديل الأخير في `2094cb7d…` أبقى نشر أحداث Notification على سياق التنفيذ الأصلي، ولم يغيّر حارس screen consent.
 
 **VERIFIED — correction history:** run `50877644772` على الرأس السابق `7079adabe5231039fd1248f67f4a5be85da5b927` فشل في ترجمة Kotlin بسبب `appContext` غير معرّف؛ أُصلح في الرأس الحالي وأعاد CI النجاح.
 
