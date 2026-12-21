@@ -1,5 +1,12 @@
 # ADR-002 — لا توجد أفعال تلقائية على رحلات Uber/DiDi
 
+## دليل تصنيف الأدلة
+- **VERIFIED:** حقيقة مباشرة مثبتة بمصدر/Commit/CI محدد.
+- **INFERRED:** استنتاج من الأدلة، وليس حقيقة تنفيذية مستقلة.
+- **PROPOSED:** توصية أو قرار مقترح لا يصبح معتمدًا دون Human Director.
+- **UNKNOWN / NOT RUN:** غير مثبت أو لم يُنفذ؛ لا يُعامل كنجاح.
+
+
 - **الحالة:** PROPOSED — مبدأ أمان مقترح، ينتظر اعتماد Human Director.
 - **التاريخ:** 2026-12-21
 - **النطاق:** كل شاشات التطبيق، محركات القرار، خدمات Android، وأي تكامل لاحق.
@@ -15,7 +22,7 @@ Fleet Commander **نظام دعم قرار استشاري فقط**. يجب أن 
 ### محظورات التنفيذ
 
 - عدم النقر أو اللمس أو تنفيذ gesture على Uber Driver أو DiDi Captain.
-- عدم استدعاء \`AccessibilityNodeInfo.performAction\` أو \`performGlobalAction\` للضغط/التنقل.
+- عدم استدعاء `AccessibilityNodeInfo.performAction` أو `performGlobalAction` للضغط/التنقل.
 - عدم قبول أو رفض أو إلغاء رحلة نيابةً عن السائق.
 - عدم بدء Navigation أو إرسال عنوان إلى تطبيق آخر تلقائيًا.
 - عدم تحريك المركبة أو تشغيل المحرك/الأنظمة.
@@ -24,8 +31,8 @@ Fleet Commander **نظام دعم قرار استشاري فقط**. يجب أن 
 
 ## قواعد تصميم القرار
 
-1. يجب أن يحمل كل قرار \`requiresDriverConfirmation=true\`.
-2. يجب أن يحمل كل قرار \`automaticRideActionPerformed=false\`.
+1. يجب أن يحمل كل قرار `requiresDriverConfirmation=true`.
+2. يجب أن يحمل كل قرار `automaticRideActionPerformed=false`.
 3. لا ينتج ACCEPT/SKIP عند غياب مدخلات مالية لازمة أو عدم مطابقة offer ID.
 4. لا يصدر MOVE عند GPS stale أو مسار غير مؤكد أو منطقة غير مثبتة.
 5. يجب إظهار سبب التوصية ومصدر البيانات وعمر الإشارة وما هو UNKNOWN.
