@@ -171,8 +171,8 @@
 - A0-30: NOT STARTED.
 
 - PR #160 و#161: CLOSED / MERGED بواسطة صاحب المستودع بتاريخ 2026-12-21؛ main = fa12fb82eeeb603fa8bf50535e664db1a2655578.
-- PR #162: OPEN / DRAFT؛ head 66feeaea69fdd59f0b6c429c475401f1aee711c0، CI run 50886434582 SUCCESS.
-- PR #166: OPEN / DRAFT؛ تمت مواءمة فرعه مع #162 عبر merge commit ثنائي الأصل b155268f1122ddba4a14ceba42e4958d28795a58؛ CI على الرأس الجديد كان قيد التنفيذ عند هذا التحديث.
+- PR #162: OPEN / DRAFT؛ head 66feeaea69fdd59f0b6c429c475401f1aee711c0، pull_request run 50886434582 وpush run 50886429876 كلاهما SUCCESS.
+- PR #166: OPEN / DRAFT؛ تمت مواءمة فرعه مع #162 عبر merge commit ثنائي الأصل b155268f1122ddba4a14ceba42e4958d28795a58؛ CI push run 50887247179 وpull_request run 50887258840 كلاهما SUCCESS على exact head b155268f1122ddba4a14ceba42e4958d28795a58.
 - لا توجد مراجعات مستقلة مسجلة على #162/#164/#166 وقت الفحص.
 - لا يُعلن إصدار ميداني؛ هاتف Android وUber/DiDi الحالي وGoogle Play وقبول طريق القاهرة NOT RUN.
 
@@ -198,7 +198,7 @@
 | #161 | CLOSED / MERGED | main 7eb9597a → head c51fc5ff; merge commit fa12fb82eeeb603fa8bf50535e664db1a2655578 | دمج في 2026-12-21؛ main الحالي عند merge commit |
 | #162 | OPEN / DRAFT | main fa12fb82 → head الحالي 66feeaea69fdd59f0b6c429c475401f1aee711c0 | فرع intake تابع للكود المدمج في #161؛ CI للرأس الحالي قيد التنفيذ |
 | #164 | OPEN / READY | main fa12fb82 → docs branch | وثائق فقط؛ يجب تحديث A0 من نسخة main الحالية قبل الدمج |
-| #166 | OPEN / DRAFT | base branch #162 → head الحالي 9276a5a097f59e8461f58fae4507dccdf418b8e8 | موافقة شاشة القراءة؛ CI على الرأس الجديد قيد التنفيذ، والفرع يحتاج مواءمة مع تحديث #162 |
+| #166 | OPEN / DRAFT | base branch #162 at 66feeaea69fdd59f0b6c429c475401f1aee711c0 → head current b155268f1122ddba4a14ceba42e4958d28795a58 | موافقة شاشة القراءة؛ CI على الرأس الجديد قيد التنفيذ، والفرع يحتاج مواءمة مع تحديث #162 |
 
 ملاحظة: #160 و#161 أصبحا مدمجين في GitHub من صاحب المستودع؛ هذا ليس دمجًا نفذته هذه الجولة. لا يُدمج #162 قبل مراجعة diff ونتيجة CI الحالية، ولا يُدمج #166 منفصلًا عن #162.
 
@@ -208,7 +208,7 @@
 - #161: run 50650987142 SUCCESS على رأسه قبل الدمج.
 - #162: run 50406052688 SUCCESS على الرأس السابق bdcd45f4c24c604ea4153c84a3bccd347948f21e، وكان base وقت التشغيل main عند fa12fb82eeeb603fa8bf50535e664db1a2655578.
 - #166: runs 50878738777 (push) و50878747436 (pull_request) SUCCESS على الرأس السابق 2094cb7d12eabb394d12d019eae4899f599ab879، مع Unit Tests وDebug APK وAPK verification وartifact upload.
-- الرؤوس الحالية #162 66feeaea… و#166 9276a5a… تتضمن إصلاحات لاحقة؛ كانت CI الخاصة بها IN_PROGRESS عند تحديث هذا الملحق. لا ينقل نجاح رأس قديم إلى رأس جديد.
+- الرؤوس النهائية #162 66feeaea… و#166 b155268f… نجحت في CI على exact head. #162: 50886429876 + 50886434582؛ #166: 50887247179 + 50887258840. لا ينقل نجاح رأس قديم إلى رأس جديد.
 - نجاح Debug CI لا يثبت Release موقّعًا أو توافق OEM أو قبول هاتف/طريق.
 
 ### 9.3 تغييرات جودة intake المضافة — VERIFIED SOURCE / CI PENDING ON CURRENT HEAD
@@ -219,7 +219,7 @@
 - عقدة password تقطع قراءة النص واجتياز descendants.
 - النص المادي من CharSequence يُقص إلى حد 1,200 حرف قبل تحويله إلى String.
 - جرى رفض قيم fare/distance التي تتجاوز المجال القابل للتحويل الآمن إلى Long عند تكوين بصمة dedupe؛ يمنع تشبع التحويل من دمج قيم قصوى غير متكافئة.
-- أضيفت اختبارات مستقلة لميزانية الطابور، password subtree، وتجاوز المجال الرقمي. نتائج CI للرؤوس التي تحمل هذه التغييرات ما زالت قيد التنفيذ عند آخر تحقق.
+- أضيفت اختبارات مستقلة لميزانية الطابور، password subtree، وتجاوز المجال الرقمي. CI SUCCESS على exact heads: #162 `66feeaea…` في 50886434582/50886429876، و#166 `b155268f…` في 50887247179/50887258840.
 
 ### 9.4 بوابات لم تُغلق — UNKNOWN / NOT RUN
 
