@@ -40,16 +40,17 @@ class RideOfferAccessibilityService : AccessibilityService() {
 
         val sourcePackage = event.packageName?.toString() ?: return
         val provider = RideProvider.fromPackageName(sourcePackage) ?: return
-        val root = rootInActiveWindow ?: return
-        if (root.packageName?.toString() != provider.packageName) {
-            root.recycle()
+        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
+        val rootPackage = runCatching { root.packageName?.toString() }.getOrNull()
+        if (rootPackage != provider.packageName) {
+            runCatching { root.recycle() }
             return
         }
 
         val visibleText = try {
             collectBoundedText(root)
         } finally {
-            root.recycle()
+            runCatching { root.recycle() }
         }
         if (visibleText.isBlank()) return
 
@@ -98,13 +99,16 @@ class RideOfferAccessibilityService : AccessibilityService() {
                 val node = nodes.removeLast()
                 visited += 1
                 try {
-                    val isPasswordNode = node.isPassword
+                    // Window contents can change while traversing. Fail closed on stale nodes.
+                    val isPasswordNode = runCatching { node.isPassword }.getOrDefault(true)
                     if (!isPasswordNode) {
                         // Bound each framework CharSequence before materializing it as a String.
-                        appendDistinct(node.text, seen, result)
-                        appendDistinct(node.contentDescription, seen, result)
+                        appendDistinct(runCatching { node.text }.getOrNull(), seen, result)
+                        appendDistinct(runCatching { node.contentDescription }.getOrNull(), seen, result)
                     }
-                    val childCount = if (isPasswordNode) 0 else node.childCount
+                    val childCount = runCatching {
+                        if (isPasswordNode) 0 else node.childCount
+                    }.getOrDefault(0)
                     val childrenToEnqueue = AccessibilityNodeTraversalPolicy.childrenToEnqueue(
                         isPasswordNode = isPasswordNode,
                         childCount = childCount,
@@ -113,14 +117,14 @@ class RideOfferAccessibilityService : AccessibilityService() {
                         maximumNodes = MAX_NODES,
                     )
                     for (index in 0 until childrenToEnqueue) {
-                        node.getChild(index)?.let(nodes::addLast)
+                        runCatching { node.getChild(index) }.getOrNull()?.let(nodes::addLast)
                     }
                 } finally {
-                    if (node !== root) node.recycle()
+                    if (node !== root) runCatching { node.recycle() }
                 }
             }
         } finally {
-            while (nodes.isNotEmpty()) nodes.removeLast().recycle()
+            while (nodes.isNotEmpty()) runCatching { nodes.removeLast().recycle() }
         }
         return result.toString().take(MAX_TEXT_CHARS)
     }
