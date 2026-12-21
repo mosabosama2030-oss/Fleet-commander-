@@ -1,5 +1,12 @@
 # سجل مهام إغلاق A0 — Fleet Commander
 
+## دليل تصنيف الأدلة
+- **VERIFIED:** حقيقة مباشرة مثبتة بمصدر/Commit/CI محدد.
+- **INFERRED:** استنتاج من الأدلة، وليس حقيقة تنفيذية مستقلة.
+- **PROPOSED:** توصية أو قرار مقترح لا يصبح معتمدًا دون Human Director.
+- **UNKNOWN / NOT RUN:** غير مثبت أو لم يُنفذ؛ لا يُعامل كنجاح.
+
+
 - المستودع: `mosabosama2030-oss/Fleet-commander-`
 - الفرع: `docs/a0-captain-requirements`
 - الحالة: `WORKING REGISTER — A0 OPEN`
@@ -182,21 +189,21 @@
 
 ## 9. مطابقة الأدلة مع الكود والطلبات — 2026-12-21
 
-**Baseline:** \`main\` عند \`7eb9597a081b033dbb002d5cc4ab9f786187a177\`. هذا القسم لا يغيّر قرار إغلاق A0 ولا يحول وجود الكود إلى اعتماد متطلبات.
+**Baseline:** `main` عند `7eb9597a081b033dbb002d5cc4ab9f786187a177`. هذا القسم لا يغيّر قرار إغلاق A0 ولا يحول وجود الكود إلى اعتماد متطلبات.
 
 ### 9.1 PRs محل المطابقة
 
 | PR | الرأس | ملفات/تغييرات | CI | القبول الميداني |
 |---|---|---|---|---|
-| #160 | \`ab314d0281d420c12ff831f9c3c447be33906deb\` | حارس بدء GPS وإعادة التحقق من الأذونات في LocationForegroundService | SUCCESS — run 50162602979 | NOT RUN |
-| #161 | \`c51fc5fff3572fcebc9d1eba5affdc9b976a1da7\` | 57 ملفًا؛ GPS/H3/offer intake/decision loop/UI/tests/docs | SUCCESS — run 50650987142 | NOT RUN |
-| #162 | \`bdcd45f4c24c604ea4153c84a3bccd347948f21e\` | dedupe/throttle/recycle/ingestion mutex/tests/docs | SUCCESS — run 50406052688 من الاستعلام على SHA الرأس | NOT RUN |
+| #160 | `ab314d0281d420c12ff831f9c3c447be33906deb` | حارس بدء GPS وإعادة التحقق من الأذونات في LocationForegroundService | SUCCESS — run 50162602979 | NOT RUN |
+| #161 | `c51fc5fff3572fcebc9d1eba5affdc9b976a1da7` | 57 ملفًا؛ GPS/H3/offer intake/decision loop/UI/tests/docs | SUCCESS — run 50650987142 | NOT RUN |
+| #162 | `bdcd45f4c24c604ea4153c84a3bccd347948f21e` | dedupe/throttle/recycle/ingestion mutex/tests/docs | SUCCESS — run 50406052688 من الاستعلام على SHA الرأس | NOT RUN |
 
 كل تشغيل Android Native أعلاه نفّذ Kotlin unit tests وAssemble Debug APK وAPK verification وartifact upload. لا يعني ذلك اختبارًا على Android فعلي أو Release موقّعًا.
 
 ### 9.2 ما يثبته المصدر — VERIFIED
 
-- حارس #160 الموجود في \`LocationForegroundService.kt\` موجود أيضًا في رأس #161؛ #160 لا يمثل تغييرًا مستقلًا إضافيًا عند جمع الاثنين.
+- حارس #160 الموجود في `LocationForegroundService.kt` موجود أيضًا في رأس #161؛ #160 لا يمثل تغييرًا مستقلًا إضافيًا عند جمع الاثنين.
 - PR #161 يضيف AccessiblityService اختيارية مقيدة بحزم Uber/DiDi، دون إضافة runtime permissions جديدة إلى Manifest مقارنة بـmain.
 - PR #162 يضيف throttling للأحداث، dedupe دلاليًا للحدث المكتمل، وإدارة دورة حياة العقد، وقفلًا مشتركًا داخل العملية لمسار الحفظ قبل النشر.
 - حلقة القرار تضع الراكب الحالي والذهاب غير المدفوع للاستلام قبل تقييم عرض جديد، وتمنع القبول/الترك إذا كانت بطاقة العرض ناقصة أو لا تطابق offer ID.
