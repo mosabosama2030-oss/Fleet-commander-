@@ -57,7 +57,7 @@
 | A0-14 | P0 | اعتماد نموذج البيانات والعلاقات والقيود | PROPOSED — DRAFT EXISTS | ERD نهائي يحدد المفاتيح والملكية والقيود والتواريخ والحذف |
 | A0-15 | P0 | تصميم عقد API مشترك للويب وAndroid | PROPOSED — مسودة غير ملزمة أضيفت في docs/api/A0_15_API_CONTRACT_DRAFT_AR.md؛ ليست OpenAPI معتمدة ولا جاهزة للتنفيذ | OpenAPI/contract draft يغطي حالات الاستخدام، المصادقة، الأخطاء، idempotency والترقيم |
 | A0-16 | P1 | اختيار تقنية Web وتقنية Android | UNKNOWN — HUMAN DECISION | مقارنة موثقة للتكلفة والصيانة والأداء والأمان وإمكانية الوصول، ثم قرار بشري |
-| A0-17 | P0 | تحديد المتطلبات الأمنية والخصوصية | PARTIAL — مبادئ مكتوبة ومراجعة سياسة Accessibility API؛ الإفصاح/الموافقة والتهديدات والاحتفاظ لم تُغلق | threat model، ملكية السجلات، جلسات، uploads، logs، retention، deletion |
+| A0-17 | P0 | تحديد المتطلبات الأمنية والخصوصية | PARTIAL — إفصاح وموافقة محلية مضافة في PR #166 (CI pending)؛ Play Console declaration والتهديدات والاحتفاظ لم تُغلق | threat model، ملكية السجلات، جلسات، uploads، logs، retention، deletion |
 | A0-18 | P1 | تحديد أهداف الأداء والتوفر وحدود الاستخدام | UNKNOWN | قيم رقمية معقولة بعد تحديد الاستضافة وعدد المستخدمين وحجم الملفات |
 | A0-19 | P1 | تحديد النسخ الاحتياطي والاستعادة والمراقبة | UNKNOWN | RPO/RTO مبدئيان، سياسة backup، اختبار restore، health/alerting |
 | A0-20 | P0 | بناء مصفوفة القبول والاختبارات | PARTIAL — توجد استراتيجية ومصفوفة PR #160–#162؛ قبول الهاتف/الطريق NOT RUN | حالات اختبار مرقمة وبيانات متوقعة تغطي الحساب والصلاحيات والفشل والتقارير |
@@ -233,3 +233,12 @@
 6. يجب مواءمة قاعدة PR #162 التابعة مع آخر رأس لـ#161 وإعادة مراجعة diff قبل الدمج.
 
 **STATUS:** CODE_EVIDENCE_RECONCILED / A0_OPEN / API_DRAFT_NON_BINDING / DEVICE_ACCEPTANCE_NOT_RUN / NO_MERGE.
+
+
+### 9.5 موافقة قراءة الشاشة — PR #166 (2026-12-21)
+
+- **PROPOSED / OPEN:** PR #166 يضيف موافقة داخلية versioned قبل تشغيل Accessibility intake، وإفصاح الحقول والغرض والتخزين المحلي، وإمكانية السحب.
+- **VERIFIED STATIC:** فحص SHA \`82de93bdd21bff1033a6263bbdc3dd4dbff5eda4\` أكد وجود الحارس قبل قراءة root والتحقق قبل الحفظ/النشر واختبار النسخة.
+- **CI IN PROGRESS AT LAST CHECK:** push run \`50846537789\` وpull_request run \`50846565198\`. لا يوجد نجاح نهائي مثبت في هذا الملحق بعد.
+- **NOT RUN:** Android handset acceptance وPlay Console declaration ومراجعة المتجر واختبار القاهرة.
+- لا تُغلق A0-17؛ الموافقة المحلية لا تحسم الأساس القانوني أو الاحتفاظ أو متطلبات المتجر.
