@@ -218,7 +218,7 @@
 | A0-05 / 06 / 08 / 09 | UNKNOWN / BLOCKED كما سبق | قواعد الإيراد والتسعير والمصروف والصافي لم تعتمد |
 | A0-14 | PROPOSED كما سبق | لا يوجد ERD معتمد |
 | A0-15 | PROPOSED — non-binding draft | لا يوجد OpenAPI أو قرار auth/backend أو نموذج بيانات نهائي |
-| A0-17 | PARTIAL | سياسة Accessibility تتطلب إفصاحًا وموافقة وإقرار متجر؛ threat model والاحتفاظ لم يكتمل |
+| A0-17 | PARTIAL — PR #166 يضيف إفصاحًا وموافقة محلية وقفلًا لتسلسل القراءة/الحفظ مع السحب؛ CI SUCCESS على exact head `56fb8822ef823fef98b8f286d9c3bdf58927754f`؛ Play Console وthreat model والاحتفاظ لم تُغلق |
 | A0-20 | PARTIAL | مصفوفة اختبارات مقترحة؛ اختبارات الهاتف والطريق NOT RUN |
 | A0-21 | PROPOSED | ADR لا-أفعال تلقائية ونطاق intake ينتظران اعتماد المدير |
 | A0-22 | NOT STARTED | لا توقيع إغلاق A0 |
@@ -235,10 +235,12 @@
 **STATUS:** CODE_EVIDENCE_RECONCILED / A0_OPEN / API_DRAFT_NON_BINDING / DEVICE_ACCEPTANCE_NOT_RUN / NO_MERGE.
 
 
-### 9.5 موافقة قراءة الشاشة — PR #166 (2026-12-21)
+### 9.5 موافقة قراءة الشاشة داخل التطبيق — PR #166 (آخر تحديث 2026-12-21)
 
-- **PROPOSED / OPEN:** PR #166 يضيف موافقة داخلية versioned قبل تشغيل Accessibility intake، وإفصاح الحقول والغرض والتخزين المحلي، وإمكانية السحب.
-- **VERIFIED STATIC:** فحص SHA `82de93bdd21bff1033a6263bbdc3dd4dbff5eda4` أكد وجود الحارس قبل قراءة root والتحقق قبل الحفظ/النشر واختبار النسخة.
-- **CI IN PROGRESS AT LAST CHECK:** push run `50846537789` وpull_request run `50846565198`. لا يوجد نجاح نهائي مثبت في هذا الملحق بعد.
-- **NOT RUN:** Android handset acceptance وPlay Console declaration ومراجعة المتجر واختبار القاهرة.
-- لا تُغلق A0-17؛ الموافقة المحلية لا تحسم الأساس القانوني أو الاحتفاظ أو متطلبات المتجر.
+- **PROPOSED / OPEN / DRAFT:** PR #166 ما زال مفتوحًا وغير مدمج.
+- **VERIFIED STATIC — current head:** `56fb8822ef823fef98b8f286d9c3bdf58927754f`.
+- **VERIFIED CODE:** موافقة versioned؛ الإفصاح عن الحقول والغرض والتخزين المحلي؛ قفل واحد يزامن قراءة شجرة الشاشة والتحليل والحفظ والنشر مع grant/revoke؛ إعادة فحص الموافقة داخل مسار الحفظ قبل append/publish؛ اختبار تزامن للقفل.
+- **VERIFIED CI — exact head:** GitHub Actions push run `50877981368` انتهى SUCCESS على SHA أعلاه. Run unit tests وAssemble Debug APK وVerify debug APK وUpload debug APK كلها SUCCESS.
+- **VERIFIED FAILURE/FIX HISTORY:** المحاولة السابقة على SHA `7079adabe5231039fd1248f67f4a5be85da5b927` فشلت بسبب مرجع `appContext` غير معرّف؛ أضيفت خاصية application context في SHA الحالي وأعيد الاختبار بنجاح.
+- **NOT RUN:** Android handset/instrumentation acceptance، Uber/DiDi current UI compatibility، Play Console declaration ومراجعة المتجر، ومراجعة الامتثال النهائية وقبول طريق القاهرة.
+- لا تُغلق A0-17؛ الموافقة داخل التطبيق لا تحسم الأساس القانوني أو الاحتفاظ أو إقرار Google Play.
