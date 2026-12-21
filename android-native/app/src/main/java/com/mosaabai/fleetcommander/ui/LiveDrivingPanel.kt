@@ -895,6 +895,11 @@ fun LiveDrivingPanel(
                         "خلية GPS الحالية: ${telemetry.zoneCellId ?: "غير متاحة"} · الدقة R${telemetry.zoneResolution}",
                         color = DrivingPanelMuted, fontSize = 9.sp
                     )
+                    H3LocalZoneGridPanel(
+                        currentCellId = telemetry.zoneCellId,
+                        resolution = telemetry.zoneResolution,
+                        samples = operations.zoneOperatingSamples,
+                    )
                     Text("تسجيل نافذة تشغيل مكتملة", color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 11.sp)
                     Text(
                         "سجّل منطقة واحدة وفترة مكتملة، تشمل الانتظار والدوران والوصول والرحلات وكل التكاليف الفعلية. لا تستخدم التقديرات.",
