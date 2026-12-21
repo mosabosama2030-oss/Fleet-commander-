@@ -1,12 +1,5 @@
 # سجل مهام إغلاق A0 — Fleet Commander
 
-## دليل تصنيف الأدلة
-- **VERIFIED:** حقيقة مباشرة مثبتة بمصدر/Commit/CI محدد.
-- **INFERRED:** استنتاج من الأدلة، وليس حقيقة تنفيذية مستقلة.
-- **PROPOSED:** توصية أو قرار مقترح لا يصبح معتمدًا دون Human Director.
-- **UNKNOWN / NOT RUN:** غير مثبت أو لم يُنفذ؛ لا يُعامل كنجاح.
-
-
 - المستودع: `mosabosama2030-oss/Fleet-commander-`
 - الفرع: `docs/a0-captain-requirements`
 - الحالة: `WORKING REGISTER — A0 OPEN`
@@ -42,7 +35,7 @@
 | ID | الأولوية | المهمة | الحالة الحالية | شرط الإغلاق |
 |---|---|---|---|---|
 | A0-01 | P0 | تثبيت نطاق المستخدم والمنصات والاتصال | DONE — VERIFIED | القرار البشري موثق في المتطلبات وهذا السجل |
-| A0-02 | P0 | تدقيق المراجع السابقة وفصل ما يصلح عن ما لا يصلح | PARTIAL — مراجعة ساكنة إضافية لـPR #160–#162 موثقة؛ لا تغلق التدقيق أو القبول الميداني | إعادة فحص الملفات الفعلية من مصادر مثبتة SHA، وتوثيق نتائج ثابتة قابلة لإعادة الإنتاج |
+| A0-02 | P0 | تدقيق المراجع السابقة وفصل ما يصلح عن ما لا يصلح | PARTIAL — مراجعة PR #160–#162 موثقة مع رؤوس SHA ونتائج CI؛ لا يغلق ذلك تدقيق المراجع الكامل أو قبول الهاتف/الطريق | إعادة فحص الملفات الفعلية من مصادر مثبتة SHA، وتوثيق نتائج ثابتة قابلة لإعادة الإنتاج |
 | A0-03 | P0 | توثيق دورة عمل الكابتن الفعلية من بداية اليوم إلى إغلاقه | BLOCKED — INPUT REQUIRED | سيناريو واقعي منقح، يشمل الحالات العادية والاستثنائية |
 | A0-04 | P0 | حسم عدد المركبات وربط المركبة بالشيفت | UNKNOWN — HUMAN DECISION | قرار صريح: مركبة واحدة أم عدة مركبات، وقواعد التبديل/التاريخ |
 | A0-05 | P0 | حسم مصادر الرحلات والإيرادات | UNKNOWN — HUMAN DECISION | تحديد الإدخال اليدوي/الملفات/مصدر رسمي، والحقول المطلوبة ومصدر الحقيقة |
@@ -55,12 +48,12 @@
 | A0-12 | P1 | سياسة صور العداد والمرفقات | UNKNOWN — HUMAN DECISION | هل الصور إلزامية؟ أنواع الملفات، الحجم، الخصوصية، الاحتفاظ والحذف |
 | A0-13 | P0 | اعتماد المصادقة واستعادة الحساب | UNKNOWN — HUMAN DECISION | وسيلة الدخول، التحقق، الاستعادة، انتهاء الجلسة والإبطال |
 | A0-14 | P0 | اعتماد نموذج البيانات والعلاقات والقيود | PROPOSED — DRAFT EXISTS | ERD نهائي يحدد المفاتيح والملكية والقيود والتواريخ والحذف |
-| A0-15 | P0 | تصميم عقد API مشترك للويب وAndroid | PROPOSED — مسودة غير ملزمة أضيفت في docs/api/A0_15_API_CONTRACT_DRAFT_AR.md؛ ليست OpenAPI معتمدة ولا جاهزة للتنفيذ | OpenAPI/contract draft يغطي حالات الاستخدام، المصادقة، الأخطاء، idempotency والترقيم |
+| A0-15 | P0 | تصميم عقد API مشترك للويب وAndroid | PROPOSED — مسودة غير ملزمة موجودة في docs/api/A0_15_API_CONTRACT_DRAFT_AR.md؛ لا OpenAPI معتمدة ولا جاهزية تنفيذ قبل إغلاق A0-13/14 والقرارات التابعة | OpenAPI/contract draft يغطي حالات الاستخدام، المصادقة، الأخطاء، idempotency والترقيم |
 | A0-16 | P1 | اختيار تقنية Web وتقنية Android | UNKNOWN — HUMAN DECISION | مقارنة موثقة للتكلفة والصيانة والأداء والأمان وإمكانية الوصول، ثم قرار بشري |
-| A0-17 | P0 | تحديد المتطلبات الأمنية والخصوصية | PARTIAL — إفصاح وموافقة محلية مضافة في PR #166 (push CI وpull_request CI SUCCESS على exact head)؛ Play Console declaration والتهديدات والاحتفاظ لم تُغلق | threat model، ملكية السجلات، جلسات، uploads، logs، retention، deletion |
+| A0-17 | P0 | تحديد المتطلبات الأمنية والخصوصية | PARTIAL — مبادئ الخصوصية موجودة؛ PR #166 المفتوح يضيف إفصاحًا وموافقة محلية وقفل سحب آمن، لكنه غير مدمج؛ Play Console وthreat model والاحتفاظ والحذف لم تُغلق | threat model، ملكية السجلات، جلسات، uploads، logs، retention، deletion |
 | A0-18 | P1 | تحديد أهداف الأداء والتوفر وحدود الاستخدام | UNKNOWN | قيم رقمية معقولة بعد تحديد الاستضافة وعدد المستخدمين وحجم الملفات |
 | A0-19 | P1 | تحديد النسخ الاحتياطي والاستعادة والمراقبة | UNKNOWN | RPO/RTO مبدئيان، سياسة backup، اختبار restore، health/alerting |
-| A0-20 | P0 | بناء مصفوفة القبول والاختبارات | PARTIAL — توجد استراتيجية ومصفوفة PR #160–#162؛ قبول الهاتف/الطريق NOT RUN | حالات اختبار مرقمة وبيانات متوقعة تغطي الحساب والصلاحيات والفشل والتقارير |
+| A0-20 | P0 | بناء مصفوفة القبول والاختبارات | PARTIAL — استراتيجية ومصفوفة GROK-2 موجودتان؛ CI يثبت اختبارات الوحدة وDebug APK على رؤوس محددة فقط؛ اختبار الهاتف والطريق NOT RUN | حالات اختبار مرقمة وبيانات متوقعة تغطي الحساب والصلاحيات والفشل والتقارير |
 | A0-21 | P1 | تحديد حدود مساعد ذكاء الكابتن وخوارزميات دعم القرار؛ دون افتراض MCP | PROPOSED — DESIGN DRAFT ADDED | اعتماد نطاق «توصية لا تنفيذ ذاتي»، وحالات الاستخدام، وحدود البيانات والصلاحيات |
 | A0-22 | P0 | مراجعة اكتمال A0 وتوقيع الاعتماد | NOT STARTED | كل P0 مغلق أو مستثنى بقرار موثق، المخاطر المتبقية معلنة، موافقة Human Director |
 | A0-23 | P1 | اعتماد حالات استخدام وكيل ذكاء الكابتن وأولوياتها | NOT STARTED | قائمة أسئلة/قرارات محددة للكابتن، مع المدخلات والمخرجات والمخاطر ومعايير الفائدة |
@@ -184,84 +177,68 @@
 ---
 **تنبيه:** لا إغلاق ولا دمج لـPR #1، ولا بدء كود التطبيق، قبل تحقق بوابة A0 وموافقة Human Director.
 
+## 9. مطابقة الأدلة الحية مع الكود وطلبات الدمج — تحديث 2026-12-21
 
----
+### 9.1 حالة PRs الحالية — VERIFIED
 
-## 9. مطابقة الأدلة مع الكود والطلبات — 2026-12-21
+| PR | الحالة الحالية | Base / Head | دليل التنفيذ |
+|---|---|---|---|
+| #160 | CLOSED / MERGED | main 7eb9597a → head ab314d02; merge commit e1eba10ad31b59ccce908bf51b8978925ac3b2f5 | دمج في 2026-12-21؛ لا تعاد محاولة دمجه |
+| #161 | CLOSED / MERGED | main 7eb9597a → head c51fc5ff; merge commit fa12fb82eeeb603fa8bf50535e664db1a2655578 | دمج في 2026-12-21؛ main الحالي عند merge commit |
+| #162 | OPEN / DRAFT | main fa12fb82 → head الحالي 66feeaea69fdd59f0b6c429c475401f1aee711c0 | فرع intake تابع للكود المدمج في #161؛ CI للرأس الحالي قيد التنفيذ |
+| #164 | OPEN / READY | main fa12fb82 → docs branch | وثائق فقط؛ يجب تحديث A0 من نسخة main الحالية قبل الدمج |
+| #166 | OPEN / DRAFT | base branch #162 → head الحالي 9276a5a097f59e8461f58fae4507dccdf418b8e8 | موافقة شاشة القراءة؛ CI على الرأس الجديد قيد التنفيذ، والفرع يحتاج مواءمة مع تحديث #162 |
 
-**Baseline:** `main` عند `7eb9597a081b033dbb002d5cc4ab9f786187a177`. هذا القسم لا يغيّر قرار إغلاق A0 ولا يحول وجود الكود إلى اعتماد متطلبات.
+ملاحظة: #160 و#161 أصبحا مدمجين في GitHub من صاحب المستودع؛ هذا ليس دمجًا نفذته هذه الجولة. لا يُدمج #162 قبل مراجعة diff ونتيجة CI الحالية، ولا يُدمج #166 منفصلًا عن #162.
 
-### 9.1 PRs محل المطابقة
+### 9.2 أدلة CI وحدودها — VERIFIED
 
-| PR | الرأس | ملفات/تغييرات | CI | القبول الميداني |
-|---|---|---|---|---|
-| #160 | `ab314d0281d420c12ff831f9c3c447be33906deb` | حارس بدء GPS وإعادة التحقق من الأذونات في LocationForegroundService | SUCCESS — run 50162602979 | NOT RUN |
-| #161 | `c51fc5fff3572fcebc9d1eba5affdc9b976a1da7` | 57 ملفًا؛ GPS/H3/offer intake/decision loop/UI/tests/docs | SUCCESS — run 50650987142 | NOT RUN |
-| #162 | `bdcd45f4c24c604ea4153c84a3bccd347948f21e` | dedupe/throttle/recycle/ingestion mutex/tests/docs | SUCCESS — run 50406052688 من الاستعلام على SHA الرأس | NOT RUN |
+- #160: run 50162602979 SUCCESS على رأسه قبل الدمج.
+- #161: run 50650987142 SUCCESS على رأسه قبل الدمج.
+- #162: run 50406052688 SUCCESS على الرأس السابق bdcd45f4c24c604ea4153c84a3bccd347948f21e، وكان base وقت التشغيل main عند fa12fb82eeeb603fa8bf50535e664db1a2655578.
+- #166: runs 50878738777 (push) و50878747436 (pull_request) SUCCESS على الرأس السابق 2094cb7d12eabb394d12d019eae4899f599ab879، مع Unit Tests وDebug APK وAPK verification وartifact upload.
+- الرؤوس الحالية #162 66feeaea… و#166 9276a5a… تتضمن إصلاحات لاحقة؛ كانت CI الخاصة بها IN_PROGRESS عند تحديث هذا الملحق. لا ينقل نجاح رأس قديم إلى رأس جديد.
+- نجاح Debug CI لا يثبت Release موقّعًا أو توافق OEM أو قبول هاتف/طريق.
 
-كل تشغيل Android Native أعلاه نفّذ Kotlin unit tests وAssemble Debug APK وAPK verification وartifact upload. لا يعني ذلك اختبارًا على Android فعلي أو Release موقّعًا.
+### 9.3 تغييرات جودة intake المضافة — VERIFIED SOURCE / CI PENDING ON CURRENT HEAD
 
-### 9.2 ما يثبته المصدر — VERIFIED
+- سياسة dedupe تقارن provider، fare/currency، distance meaning/value، pickup وdestination داخل نافذة 8 ثوانٍ؛ الأحداث الجزئية أو ذات معنى مسافة UNKNOWN لا تُدمج بالتخمين.
+- Accessibility throttle يبقي انتقالات النوافذ فورية ويحد أحداث تغيّر المحتوى إلى 400ms.
+- أصلح PR #162 إعادة تدوير عقد Accessibility، وأُضيف الآن حد أقصى لعدد العقد الموضوعة في الطابور، لا عدد العقد التي تتم زيارتها فقط.
+- عقدة password تقطع قراءة النص واجتياز descendants.
+- النص المادي من CharSequence يُقص إلى حد 1,200 حرف قبل تحويله إلى String.
+- جرى رفض قيم fare/distance التي تتجاوز المجال القابل للتحويل الآمن إلى Long عند تكوين بصمة dedupe؛ يمنع تشبع التحويل من دمج قيم قصوى غير متكافئة.
+- أضيفت اختبارات مستقلة لميزانية الطابور، password subtree، وتجاوز المجال الرقمي. نتائج CI للرؤوس التي تحمل هذه التغييرات ما زالت قيد التنفيذ عند آخر تحقق.
 
-- حارس #160 الموجود في `LocationForegroundService.kt` موجود أيضًا في رأس #161؛ #160 لا يمثل تغييرًا مستقلًا إضافيًا عند جمع الاثنين.
-- PR #161 يضيف AccessiblityService اختيارية مقيدة بحزم Uber/DiDi، دون إضافة runtime permissions جديدة إلى Manifest مقارنة بـmain.
-- PR #162 يضيف throttling للأحداث، dedupe دلاليًا للحدث المكتمل، وإدارة دورة حياة العقد، وقفلًا مشتركًا داخل العملية لمسار الحفظ قبل النشر.
-- حلقة القرار تضع الراكب الحالي والذهاب غير المدفوع للاستلام قبل تقييم عرض جديد، وتمنع القبول/الترك إذا كانت بطاقة العرض ناقصة أو لا تطابق offer ID.
-- H3 هنا خلايا محلية تربط بعينات السائق المسجلة؛ لا توجد إشارة طلب حي أو تغطية طرق/مرور.
-- بوابة LLM الخارجية تضبط شروط مكان المعالجة داخل مصر والمجانية وموافقة المدير على false افتراضيًا.
+### 9.4 بوابات لم تُغلق — UNKNOWN / NOT RUN
 
-### 9.3 الحالات التي لم تغلق
+1. A0-05/06/08/09: قواعد الإيراد والتسعير والمصروف والصافي لم يعتمدها Human Director.
+2. A0-14: لا يوجد ERD معتمد يحدد العلاقات والملكية والقيود والحذف.
+3. A0-15: API draft غير ملزم؛ لا Backend ولا Auth ولا OpenAPI تنفيذية معتمدة.
+4. A0-17: لا Play Console declaration أو قرار احتفاظ/حذف أو threat model مكتمل.
+5. A0-20: اختبار هاتف فعلي، Uber/DiDi UI الحالي، OEM/lifecycle، وقبول طريق القاهرة NOT RUN.
+6. A0-22: لا توقيع إغلاق A0.
 
-| A0 | الحالة المحدثة | السبب |
-|---|---|---|
-| A0-02 | PARTIAL | مراجعة PR محددة أضيفت؛ تدقيق المراجع الكامل والقبول لا يزال مطلوبًا |
-| A0-05 / 06 / 08 / 09 | UNKNOWN / BLOCKED كما سبق | قواعد الإيراد والتسعير والمصروف والصافي لم تعتمد |
-| A0-14 | PROPOSED كما سبق | لا يوجد ERD معتمد |
-| A0-15 | PROPOSED — non-binding draft | لا يوجد OpenAPI أو قرار auth/backend أو نموذج بيانات نهائي |
-| A0-17 | PARTIAL — PR #166 يضيف إفصاحًا وموافقة محلية وقفلًا لتسلسل القراءة/الحفظ مع السحب؛ CI SUCCESS على exact head `2094cb7d12eabb394d12d019eae4899f599ab879`؛ Play Console وthreat model والاحتفاظ لم تُغلق |
-| A0-20 | PARTIAL | مصفوفة اختبارات مقترحة؛ اختبارات الهاتف والطريق NOT RUN |
-| A0-21 | PROPOSED | ADR لا-أفعال تلقائية ونطاق intake ينتظران اعتماد المدير |
-| A0-22 | NOT STARTED | لا توقيع إغلاق A0 |
+### 9.5 موافقة قراءة الشاشة — PR #166
 
-### 9.4 بوابات تمنع اعتبار البناء مكتملًا
+- VERIFIED IN SOURCE: موافقة داخل التطبيق versioned، إفصاح للحقول والغرض والتخزين، زرا موافقة/سحب، وقفل مشترك يغطي bounded read/parse وfinal consent check والحفظ/النشر.
+- VERIFIED CI ON PREVIOUS HEAD: 2094cb7d… نجح في 50878738777 و50878747436.
+- CURRENT HEAD: 9276a5a097f59e8461f58fae4507dccdf418b8e8 يتضمن حد الطابور ومنع اجتياز password subtree، ولا يسجل PASS قبل اكتمال CI الحالي.
+- NOT RUN: Android handset/instrumentation، Play Console declaration/review، privacy/legal/retention review، Cairo-road acceptance.
+- PR #166 يجب أن يبقى تابعًا لـ#162؛ لا release لقراءة الشاشة من دون هذا الحارس ومراجعة مستقلة.
 
-1. لا تعتمد أرقام EGP أو thresholds الافتراضية في محرك الحركة كسياسة مالية؛ يجب اعتماد A0-05/06/08/09.
-2. لا تعلن نجاح قراءة Uber/DiDi قبل اختبار إصدارات التطبيقات الحالية على هاتف مستهدف.
-3. لا توزع تطبيقًا يستخدم AccessibilityService قبل إغلاق متطلبات الإفصاح/الموافقة وPlay Console.
-4. لا تعلن خريطة الطلب الحي؛ مصدر H3 المرصود هو سجل التشغيل المحلي.
-5. لا تدمج الطلبات دون reviewer مستقل وCI على exact head؛ لا تتجاوز حماية الفرع.
-6. يجب مواءمة قاعدة PR #162 التابعة مع آخر رأس لـ#161 وإعادة مراجعة diff قبل الدمج.
+### 9.6 الحماية الحية لـmain والتعارض مع الوثائق — VERIFIED
 
-**STATUS:** CODE_EVIDENCE_RECONCILED / A0_OPEN / API_DRAFT_NON_BINDING / DEVICE_ACCEPTANCE_NOT_RUN / NO_MERGE.
+- main محمي، ورأسه الحالي fa12fb82eeeb603fa8bf50535e664db1a2655578.
+- Ruleset 28809713 نشط على refs/heads/main، وbypass_actors=[] وcurrent_user_can_bypass=never.
+- القيم الحية: required_approving_review_count=0, required_reviewers=[], require_code_owner_review=false, require_last_push_approval=false, required_review_thread_resolution=false.
+- هذه القيم لا تطابق وصفًا أقدم في docs/agents/AGENT_READ_MONITOR_ACCESS_AR.md وTEAM_OPERATING_MODEL_AR.md يقول إن موافقة واحدة مستقلة مطلوبة. لم تُعدّل Ruleset أو ملفات الحوكمة في هذه المهمة.
+- PROJECT GUARDRAIL: تبقى المراجعة المستقلة شرطًا إجرائيًا بموجب تعليمات المشروع حتى لو لم يفرضها Ruleset حاليًا. لا يوجد Bypass ولا صلاحية لتعديل قواعد الحماية هنا.
 
+### 9.7 تعارض صياغة Offline — CONFLICT / HUMAN DECISION
 
-### 9.5 موافقة قراءة الشاشة داخل التطبيق — PR #166 (آخر تحديث 2026-12-21)
+- التقرير المرسل في 2026-12-21 لخص القرار بأنه Offline = No.
+- AGENTS.md على main يصف Local-first: تستمر الوظائف المحلية الحتمية والبيانات المخزنة محليًا دون اتصال، بينما العروض والطلب والنموذج الحي تحتاج اتصالًا.
+- قد يعني الأول تعطيل العروض الحية دون اتصال، أو رفض offline mode بالكامل. لا يحسم هذا الملحق التفسير ولا يغير الكود؛ يلزم تطابق صريح مع سجل قرارات Human Director.
 
-- **PROPOSED / OPEN / DRAFT:** PR #166 ما زال مفتوحًا وغير مدمج.
-- **VERIFIED STATIC — current head:** `2094cb7d12eabb394d12d019eae4899f599ab879`.
-- **VERIFIED CODE:** موافقة versioned؛ الإفصاح عن الحقول والغرض والتخزين المحلي؛ قفل واحد يزامن قراءة شجرة الشاشة والتحليل والحفظ والنشر مع grant/revoke؛ إعادة فحص الموافقة داخل مسار الحفظ قبل append/publish؛ اختبار تزامن للقفل.
-- **VERIFIED CI — exact head:** GitHub Actions push run `50878738777` انتهى SUCCESS على SHA أعلاه. Run unit tests وAssemble Debug APK وVerify debug APK وUpload debug APK كلها SUCCESS.
-- **VERIFIED CI — previous head:** SHA `56fb8822ef823fef98b8f286d9c3bdf58927754f` مرّ أيضًا في push run `50877981368` وpull_request run `50877987936`. التغيير اللاحق في `2094cb7d…` يحافظ على سياق نشر أحداث Notification كما كان قبل تعديل الخصوصية، ونجح CI عليه.
-- **VERIFIED FAILURE/FIX HISTORY:** المحاولة السابقة على SHA `7079adabe5231039fd1248f67f4a5be85da5b927` فشلت بسبب مرجع `appContext` غير معرّف؛ أضيفت خاصية application context في SHA الحالي وأعيد الاختبار بنجاح.
-- **NOT RUN:** Android handset/instrumentation acceptance، Uber/DiDi current UI compatibility، Play Console declaration ومراجعة المتجر، ومراجعة الامتثال النهائية وقبول طريق القاهرة.
-- لا تُغلق A0-17؛ الموافقة داخل التطبيق لا تحسم الأساس القانوني أو الاحتفاظ أو إقرار Google Play.
-
-
-### 9.6 حالة حماية main وشرط المراجعة — تحقق حي 2026-12-21
-
-- **VERIFIED:** GitHub branch API أعاد `main.protected=true` ورأس `main` هو `7eb9597a081b033dbb002d5cc4ab9f786187a177`.
-- **VERIFIED:** Ruleset `main-protection-fc-governance`، ID `28809713`، نشط على `refs/heads/main`، و`bypass_actors=[]` و`current_user_can_bypass=never`.
-- **VERIFIED — live parameters:** `required_approving_review_count=0`، `required_reviewers=[]`، `require_code_owner_review=false`، `require_last_push_approval=false`، `required_review_thread_resolution=false`. طرق الدمج المسموحة: merge/squash/rebase.
-- **VERIFIED:** `require_extra_approval_for_unattributed_changes=true`؛ توثيق GitHub يوضح أن هذا الحقل يضيف مراجعة فقط عندما يكون عدد الموافقات المطلوب أكبر من صفر، ولذلك لا يرفع count=0 إلى موافقة مطلوبة بذاته.
-- **CONFLICT:** `docs/agents/AGENT_READ_MONITOR_ACCESS_AR.md` و`docs/agents/TEAM_OPERATING_MODEL_AR.md` يسجلان أن Ruleset يطلب موافقة واحدة وموافقة من غير آخر من دفع التغييرات؛ هذه العبارة لا تطابق قيم Ruleset الحية التي قرأها الموصل في هذا الفحص.
-- **PROJECT GUARDRAIL:** تعليمات `AGENTS.md` ونموذج التشغيل ما زالا يشترطان مراجعة مستقلة قبل الدمج في دفعة PR الحالية. عدم وجود approval requirement تقني في Ruleset لا يلغي هذا الشرط الإجرائي.
-- **VERIFIED:** لا توجد مراجعات مستقلة مسجلة في PRs #160 و#161 و#162 و#164 و#166 عند آخر فحص. لذلك تبقى الطلبات بلا دمج، مع بقاء مراجعة مستقلة مطلوبة قبل الدمج.
-- **ACTION REQUIRED:** مراجعة إعداد Ruleset والسياسة المكتوبة في Issue/PR منفصل، دون تعديل Ruleset أو تجاوز حماية main في هذه المهمة.
-
-
-### 9.7 تعارض مصدر الحقيقة — قرار Offline
-
-- **VERIFIED — التقرير المرسل من Human Director بتاريخ 2026-12-21:** يلخص قرار التشغيل بأنه `Offline = No`.
-- **VERIFIED — تعليمات main في `AGENTS.md`:** تصف المنتج بأنه `Local-first`؛ تستمر الوظائف المحلية الحتمية والبيانات المخزنة محليًا دون إنترنت، بينما العروض والطلب والنموذج الحي تحتاج اتصالًا، ولا توجد مزامنة خادمية تلقائية.
-- **CONFLICT / HUMAN DECISION:** الصياغتان غير متطابقتين؛ قد يكون المقصود بـ`Offline = No` تعطيل التشغيل الحي دون اتصال، أو نفي offline mode بالكامل. لا أفسر ذلك نيابة عن المدير ولا أغير الكود بناءً عليه.
-- **STATUS:** A0 decision unresolved until the exact meaning is reconciled against the latest decision log. No offline/online architecture change was made in these PRs.
+STATUS: MAIN_HAS_MERGED_GPS_STACK / OFFER_INTAKE_PR_OPEN / SCREEN_CONSENT_PR_OPEN / CURRENT_HEAD_CI_PENDING / A0_OPEN / DEVICE_ACCEPTANCE_NOT_RUN / NO_DEPENDENCY_MERGE_OR_RELEASE.
