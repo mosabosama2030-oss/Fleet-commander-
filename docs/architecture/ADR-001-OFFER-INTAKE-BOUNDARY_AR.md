@@ -1,13 +1,20 @@
 # ADR-001 — حدود استقبال عروض الرحلات (Offer Intake Boundary)
 
+## دليل تصنيف الأدلة
+- **VERIFIED:** حقيقة مباشرة مثبتة بمصدر/Commit/CI محدد.
+- **INFERRED:** استنتاج من الأدلة، وليس حقيقة تنفيذية مستقلة.
+- **PROPOSED:** توصية أو قرار مقترح لا يصبح معتمدًا دون Human Director.
+- **UNKNOWN / NOT RUN:** غير مثبت أو لم يُنفذ؛ لا يُعامل كنجاح.
+
+
 - **الحالة:** PROPOSED — للمراجعة البشرية، غير معتمد.
 - **التاريخ:** 2026-12-21
 - **النطاق:** Android offer intake فقط.
-- **المصدر المرجعي:** main \`7eb9597a081b033dbb002d5cc4ab9f786187a177\`؛ PR #161/#162.
+- **المصدر المرجعي:** main `7eb9597a081b033dbb002d5cc4ab9f786187a177`؛ PR #161/#162.
 
 ## السياق
 
-يحتاج Fleet Commander قراءة عرض Uber/DiDi الظاهر للكابتن لتكوين \`RideOfferEvent\` منظم. لا توجد واجهات API رسمية معتمدة لهذا الاستخدام في هذا المسار. يوفر Android مصدرين مختلفين في الصلاحيات والموثوقية: Notification Listener، وAccessibilityService اختيارية.
+يحتاج Fleet Commander قراءة عرض Uber/DiDi الظاهر للكابتن لتكوين `RideOfferEvent` منظم. لا توجد واجهات API رسمية معتمدة لهذا الاستخدام في هذا المسار. يوفر Android مصدرين مختلفين في الصلاحيات والموثوقية: Notification Listener، وAccessibilityService اختيارية.
 
 ## القرار المقترح
 
