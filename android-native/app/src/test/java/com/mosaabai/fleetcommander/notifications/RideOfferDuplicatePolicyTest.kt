@@ -47,4 +47,14 @@ class RideOfferDuplicatePolicyTest {
         assertTrue(RideOfferDuplicatePolicy.isDuplicate(near, listOf(original), windowMillis = 2_000L))
         assertFalse(RideOfferDuplicatePolicy.isDuplicate(near, listOf(original), windowMillis = 0L))
     }
+
+    @Test fun overflowingMoneyOrDistanceValuesAreNotCollapsed() {
+        val original = event("extreme", 10_000L, fare = Double.MAX_VALUE)
+        val candidate = event("extreme-copy", 10_001L, fare = Double.MAX_VALUE)
+        assertFalse(RideOfferDuplicatePolicy.isDuplicate(candidate, listOf(original)))
+
+        val longDistance = event("long-distance", 10_000L, distance = Double.MAX_VALUE)
+        val longDistanceCopy = event("long-distance-copy", 10_001L, distance = Double.MAX_VALUE)
+        assertFalse(RideOfferDuplicatePolicy.isDuplicate(longDistanceCopy, listOf(longDistance)))
+    }
 }
