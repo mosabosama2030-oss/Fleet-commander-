@@ -11,7 +11,10 @@ internal class RideOfferEventIngestor(context: Context) {
     private val inboxStore = RideOfferInboxStore(context.applicationContext)
     private var publisherInitialized = false
 
-    suspend fun appendAndPublish(event: RideOfferEvent): Boolean = ingestionMutex.withLock {
+    suspend fun appendAndPublish(
+        event: RideOfferEvent,
+        requireScreenConsent: Boolean = false,
+    ): Boolean = ingestionMutex.withLock {
         val existingEvents = withContext(Dispatchers.IO) { inboxStore.load() }
         if (!publisherInitialized) {
             RideOfferEventBus.initializeLatestTimestamp(
@@ -25,9 +28,18 @@ internal class RideOfferEventIngestor(context: Context) {
         }
 
         withContext(Dispatchers.IO) {
-            inboxStore.append(event)
+            val persistAndPublish = {
+                inboxStore.append(event)
+                RideOfferEventBus.publish(event)
+            }
+            if (requireScreenConsent) {
+                // Hold the consent lock across the final check, durable append and
+                // publication; a concurrent revoke waits for this block to finish.
+                AccessibilityScreenConsent.withCurrentConsent(appContext, persistAndPublish) ?: false
+            } else {
+                persistAndPublish()
+            }
         }
-        RideOfferEventBus.publish(event)
     }
 
     private companion object {
