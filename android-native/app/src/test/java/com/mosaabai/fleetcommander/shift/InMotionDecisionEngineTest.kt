@@ -477,7 +477,7 @@ class InMotionDecisionEngineTest {
         )
 
         assertEquals(InMotionAction.NEEDS_DATA, result.action)
-        assertTrue(result.validationErrors.contains("zoneEconomicsOverflow"))
+        assertTrue(result.validationErrors.contains("repositionEconomicsOverflow"))
         assertFalse(result.automaticRideActionPerformed)
     }
 

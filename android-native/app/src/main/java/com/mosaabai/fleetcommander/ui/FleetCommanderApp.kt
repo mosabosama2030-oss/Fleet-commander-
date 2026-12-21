@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -24,6 +26,9 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -38,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -59,6 +65,7 @@ import com.mosaabai.fleetcommander.ai.LlmChatTurn
 import com.mosaabai.fleetcommander.ai.ProviderApiClient
 import com.mosaabai.fleetcommander.ai.ProviderApiException
 import com.mosaabai.fleetcommander.core.assistantOrbModeFor
+import com.mosaabai.fleetcommander.core.FleetOperationalContext
 import com.mosaabai.fleetcommander.core.AssistantPolicy
 import com.mosaabai.fleetcommander.core.ChatMessage
 import com.mosaabai.fleetcommander.core.FleetAppState
@@ -79,6 +86,14 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.first
 import java.util.UUID
+
+private enum class CommanderDestination(val label: String, val glyph: String) {
+    COMMANDER("القائد", "◉"),
+    OFFERS("الرحلات", "⇄"),
+    DRIVING("القيادة", "⌖"),
+    SHIFT("الشيفت", "◷"),
+    INTELLIGENCE("الذكاء", "✧"),
+}
 
 private val Night = Color(0xFF07121B)
 private val Panel = Color(0xFF10212D)
@@ -102,7 +117,7 @@ fun FleetCommanderApp() {
     var storageBusy by remember { mutableStateOf(false) }
     var storageStatus by remember { mutableStateOf("جارٍ فتح الذاكرة المحلية المشفرة…") }
     var activeLlmConfiguration by remember { mutableStateOf<ActiveLlmConfiguration?>(null) }
-    var llmConfigurationReady by remember { mutableStateOf(false) }
+    var llmConfigurationReady by remember { mutableStateOf(true) }
     var providerSettingsResetToken by remember { mutableStateOf(0) }
     var settingsVisible by remember { mutableStateOf(false) }
     var voiceInputEnabled by remember { mutableStateOf(true) }
@@ -110,6 +125,7 @@ fun FleetCommanderApp() {
     var assistantResponding by remember { mutableStateOf(false) }
     var vehicleProfileRevision by remember { mutableStateOf(0) }
     var localDataResetToken by remember { mutableStateOf(0) }
+    var selectedDestination by rememberSaveable { mutableStateOf(CommanderDestination.COMMANDER) }
 
     val voiceController = remember(context) {
         OnDeviceVoiceController(
@@ -154,6 +170,17 @@ fun FleetCommanderApp() {
             shiftSessions.addAll(stored.shiftSessions)
             lastAssistantReply = initial.lastOrNull { !it.fromCaptain }?.text
                 ?: "لا يوجد رد سابق محفوظ."
+            runCatching {
+                withContext(Dispatchers.IO) {
+                    ProviderCredentialsVault(context.applicationContext).load().toActiveConfiguration()
+                }
+            }.onSuccess { savedConfiguration ->
+                activeLlmConfiguration = savedConfiguration
+                llmConfigurationReady = true
+            }.onFailure {
+                activeLlmConfiguration = null
+                llmConfigurationReady = true
+            }
             storageReady = true
             storageStatus = "تم تحميل سجل المحادثة المحلي المشفر."
         } catch (_: Exception) {
@@ -200,10 +227,24 @@ fun FleetCommanderApp() {
                 var response = ""
                 var providerResponseSucceeded = true
                 try {
+                    val activeShiftAtPrompt = shiftSessions.singleOrNull { it.endedAtEpochMillis == null }
                     response = withContext(Dispatchers.IO) {
                         if (selectedLlm == null) {
                             AssistantPolicy.reply(clean)
                         } else {
+                            val latestOffer = runCatching {
+                                RideOfferInboxStore(context.applicationContext).load()
+                                    .maxByOrNull { it.receivedAtEpochMillis }
+                            }.getOrNull()
+                            val vehicleProfile = runCatching {
+                                driverOperationsStore.load().vehicleProfile
+                            }.getOrNull()
+                            val operationalContext = FleetOperationalContext.build(
+                                nowEpochMillis = System.currentTimeMillis(),
+                                activeShift = activeShiftAtPrompt,
+                                latestOffer = latestOffer,
+                                vehicleProfile = vehicleProfile,
+                            )
                             ProviderApiClient.generateReply(
                                 provider = selectedLlm.provider,
                                 apiKey = selectedLlm.apiKey,
@@ -211,7 +252,7 @@ fun FleetCommanderApp() {
                                 history = previous.takeLast(8).map {
                                     LlmChatTurn(fromCaptain = it.fromCaptain, text = it.text)
                                 },
-                                userText = clean,
+                                userText = FleetOperationalContext.attach(clean, operationalContext),
                             )
                         }
                     }.take(20_000)
@@ -270,12 +311,7 @@ fun FleetCommanderApp() {
     ) {
         androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Surface(modifier = Modifier.fillMaxSize(), color = Night) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Brush.verticalGradient(listOf(Color(0xFF0B1B27), Night)))
-                        .padding(horizontal = 18.dp, vertical = 14.dp),
-                ) {
+                Column(modifier = Modifier.fillMaxSize()) {
                     AssistantSettingsDialog(
                         visible = settingsVisible,
                         voiceInputEnabled = voiceInputEnabled,
@@ -292,183 +328,248 @@ fun FleetCommanderApp() {
                         },
                         onDismiss = { settingsVisible = false },
                     )
-                    Header(onSettingsClick = { settingsVisible = true })
-                    Spacer(Modifier.height(14.dp))
-                    CommanderHero(
-                        voiceState = voiceState,
-                        assistantResponding = assistantResponding,
-                        liveModelEnabled = activeLlmConfiguration != null,
-                    )
-                    Spacer(Modifier.height(12.dp))
-                    StatusNotice()
-                    Spacer(Modifier.height(6.dp))
-                    ProviderSettingsPanel(
-                        onActiveConfigurationChanged = { activeLlmConfiguration = it },
-                        onConfigurationReady = { llmConfigurationReady = true },
-                        credentialsResetToken = providerSettingsResetToken,
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    androidx.compose.runtime.key(localDataResetToken) {
-                        RideOfferNotificationPanel()
-                        Spacer(Modifier.height(8.dp))
-                        LiveShiftDecisionPanel(
-                            driverOperationsStore = driverOperationsStore,
-                            vehicleProfileRevision = vehicleProfileRevision,
-                            voiceOutputEnabled = voiceOutputEnabled,
-                            onSpeak = { voiceController.speakEgyptianArabic(it) },
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        RideOfferEconomicsPanel(driverOperationsStore, vehicleProfileRevision)
-                        Spacer(Modifier.height(8.dp))
-                        VehicleOperatingProfilePanel(driverOperationsStore) { vehicleProfileRevision++ }
-                        Spacer(Modifier.height(8.dp))
-                        LiveDrivingPanel(
-                            driverOperationsStore = driverOperationsStore,
-                            vehicleProfileRevision = vehicleProfileRevision,
-                            activeShiftSession = shiftSessions.singleOrNull { it.endedAtEpochMillis == null },
-                            voiceOutputEnabled = voiceOutputEnabled,
-                            onSpeak = { voiceController.speakEgyptianArabic(it) },
-                        )
-                        Spacer(Modifier.height(8.dp))
-                        RideJournalPanel(driverOperationsStore)
-                        Spacer(Modifier.height(8.dp))
-                        RideHistoryCalibrationPanel(driverOperationsStore)
-                        Spacer(Modifier.height(8.dp))
-                    }
-                    ShiftClockPanel(
-                        repository = repository,
-                        messages = messages.toList(),
-                        sessions = shiftSessions.toList(),
-                        enabled = storageReady && !storageBusy,
-                        onBusyChanged = { storageBusy = it },
-                        onSessionsChanged = { updated ->
-                            shiftSessions.clear()
-                            shiftSessions.addAll(updated)
-                        },
-                        onStatus = { storageStatus = it },
-                    )
-                    Spacer(Modifier.height(8.dp))
-                    ShiftInsightsPanel(sessions = shiftSessions.toList())
-                    Spacer(Modifier.height(8.dp))
-                    LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color(0xFF0B1B27), Night)))
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        items(messages, key = { it.id }) { message ->
-                            MessageBubble(message)
-                        }
-                    }
-                    if (voiceState != VoiceState.IDLE) {
+                        Header(onSettingsClick = { settingsVisible = true })
                         Text(
-                            text = voiceStateLabel(voiceState),
+                            selectedDestination.label,
                             color = Teal,
-                            fontSize = 12.sp,
-                            modifier = Modifier.fillMaxWidth().padding(bottom = 4.dp),
-                            textAlign = TextAlign.Start,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        when (selectedDestination) {
+                            CommanderDestination.COMMANDER -> {
+                                CommanderHero(
+                                    voiceState = voiceState,
+                                    assistantResponding = assistantResponding,
+                                    liveModelEnabled = effectiveActiveLlmConfiguration(activeLlmConfiguration, ExternalProviderAccessPolicy.isApproved) != null,
+                                )
+                                StatusNotice()
+                                Text("محادثة القائد", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                LazyColumn(
+                                    modifier = Modifier.fillMaxWidth().height(250.dp),
+                                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                                ) {
+                                    items(messages, key = { it.id }) { message ->
+                                        MessageBubble(message)
+                                    }
+                                }
+                                if (voiceState != VoiceState.IDLE) {
+                                    Text(
+                                        text = voiceStateLabel(voiceState),
+                                        color = Teal,
+                                        fontSize = 12.sp,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        textAlign = TextAlign.Start,
+                                    )
+                                }
+                                Composer(
+                                    draft = draft,
+                                    enabled = storageReady && llmConfigurationReady && !storageBusy,
+                                    voiceInputEnabled = voiceInputEnabled,
+                                    voiceOutputEnabled = voiceOutputEnabled,
+                                    listening = voiceState == VoiceState.LISTENING || voiceState == VoiceState.PROCESSING,
+                                    onDraftChange = { draft = it },
+                                    onSend = sendMessage,
+                                    onMic = {
+                                        when {
+                                            !voiceInputEnabled -> Unit
+                                            voiceState == VoiceState.LISTENING || voiceState == VoiceState.PROCESSING -> voiceController.stopListening()
+                                            context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> voiceController.startListening()
+                                            else -> microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
+                                        }
+                                    },
+                                    onReadReply = {
+                                        if (voiceOutputEnabled) voiceController.speakEgyptianArabic(lastAssistantReply)
+                                    },
+                                )
+                                Text(
+                                    "المحادثة محفوظة محليًا. عند اعتماد مزود خارجي وفق سياسة الوصول، يرسل التطبيق السؤال مع ملخص تشغيلي محدود لا يتضمن العناوين أو إحداثيات GPS.",
+                                    color = Muted,
+                                    fontSize = 9.sp,
+                                    lineHeight = 14.sp,
+                                )
+                            }
+
+                            CommanderDestination.OFFERS -> {
+                                Text(
+                                    "مصادر العرض: إشعارات التطبيقات، وقراءة نص الشاشة بعد تفعيلك اليدوي لخدمة إمكانية الوصول.",
+                                    color = Muted,
+                                    fontSize = 10.sp,
+                                    lineHeight = 15.sp,
+                                )
+                                RideOfferNotificationPanel()
+                                ScreenReadingAccessPanel()
+                                androidx.compose.runtime.key(localDataResetToken) {
+                                    LiveShiftDecisionPanel(
+                                        driverOperationsStore = driverOperationsStore,
+                                        vehicleProfileRevision = vehicleProfileRevision,
+                                        voiceOutputEnabled = voiceOutputEnabled,
+                                        onSpeak = { voiceController.speakEgyptianArabic(it) },
+                                    )
+                                    RideOfferEconomicsPanel(driverOperationsStore, vehicleProfileRevision)
+                                }
+                            }
+
+                            CommanderDestination.DRIVING -> {
+                                Text(
+                                    "توصيات الحركة تعتمد على GPS حديث ومؤكد؛ لا يتم تنفيذ قبول أو رفض أو تحريك تلقائي.",
+                                    color = Muted,
+                                    fontSize = 10.sp,
+                                    lineHeight = 15.sp,
+                                )
+                                androidx.compose.runtime.key(localDataResetToken) {
+                                    VehicleOperatingProfilePanel(driverOperationsStore) { vehicleProfileRevision++ }
+                                    LiveDrivingPanel(
+                                        driverOperationsStore = driverOperationsStore,
+                                        vehicleProfileRevision = vehicleProfileRevision,
+                                        activeShiftSession = shiftSessions.singleOrNull { it.endedAtEpochMillis == null },
+                                        voiceOutputEnabled = voiceOutputEnabled,
+                                        onSpeak = { voiceController.speakEgyptianArabic(it) },
+                                    )
+                                }
+                            }
+
+                            CommanderDestination.SHIFT -> {
+                                androidx.compose.runtime.key(localDataResetToken) {
+                                    RideJournalPanel(driverOperationsStore)
+                                    RideHistoryCalibrationPanel(driverOperationsStore)
+                                }
+                                ShiftClockPanel(
+                                    repository = repository,
+                                    messages = messages.toList(),
+                                    sessions = shiftSessions.toList(),
+                                    enabled = storageReady && !storageBusy,
+                                    onBusyChanged = { storageBusy = it },
+                                    onSessionsChanged = { updated ->
+                                        shiftSessions.clear()
+                                        shiftSessions.addAll(updated)
+                                    },
+                                    onStatus = { storageStatus = it },
+                                )
+                                ShiftInsightsPanel(sessions = shiftSessions.toList())
+                                ConversationBackupPanel(
+                                    repository = repository,
+                                    state = FleetAppState(
+                                        messages = messages.toList(),
+                                        shiftSessions = shiftSessions.toList(),
+                                    ),
+                                    enabled = storageReady && !storageBusy,
+                                    onBusyChanged = { storageBusy = it },
+                                    onStatus = { storageStatus = it },
+                                    onRestored = { restored ->
+                                        messages.clear()
+                                        messages.addAll(restored.messages)
+                                        shiftSessions.clear()
+                                        shiftSessions.addAll(restored.shiftSessions)
+                                        lastAssistantReply = restored.messages.lastOrNull { !it.fromCaptain }?.text
+                                            ?: "لا يوجد رد سابق محفوظ."
+                                    },
+                                    onDeleteLocalData = {
+                                        storageBusy = true
+                                        storageStatus = "جارٍ إيقاف تتبع الموقع وحذف البيانات المحلية ومفاتيح التشفير…"
+                                        scope.launch {
+                                            val clearRequestId = UUID.randomUUID().toString()
+                                            val clearAcknowledgement = async(start = CoroutineStart.UNDISPATCHED) {
+                                                withTimeout(10_000L) {
+                                                    DrivingTelemetryEventBus.clearAcknowledgements.first {
+                                                        it.requestId == clearRequestId
+                                                    }
+                                                }
+                                            }
+                                            try {
+                                                val clearComponent = context.startService(
+                                                    Intent(context, LocationForegroundService::class.java)
+                                                        .setAction(LocationForegroundService.ACTION_CLEAR_AND_STOP)
+                                                        .putExtra(LocationForegroundService.EXTRA_CLEAR_REQUEST_ID, clearRequestId)
+                                                )
+                                                if (clearComponent == null) {
+                                                    throw IllegalStateException("Unable to start location telemetry deletion")
+                                                }
+                                                val clearResult = clearAcknowledgement.await()
+                                                if (!clearResult.success) {
+                                                    throw IllegalStateException("Encrypted location telemetry could not be cleared")
+                                                }
+                                                withContext(Dispatchers.IO) {
+                                                    RideOfferInboxStore(context.applicationContext).clear()
+                                                    driverOperationsStore.clear()
+                                                    ProviderCredentialsVault(context.applicationContext).clear()
+                                                    repository.clear()
+                                                }
+                                                activeLlmConfiguration = null
+                                                llmConfigurationReady = true
+                                                localDataResetToken++
+                                                vehicleProfileRevision = 0
+                                                providerSettingsResetToken++
+                                                messages.clear()
+                                                shiftSessions.clear()
+                                                draft = ""
+                                                lastAssistantReply = ""
+                                                storageReady = true
+                                                storageStatus = "تم حذف المحادثة والشيفتات وعروض الرحلات وبيانات GPS وميزانية الشيفت وملف السيارة ودفتر الرحلات ومفاتيح Groq/Gemini المحلية. النسخ الخارجية لم تتأثر."
+                                            } catch (_: Exception) {
+                                                storageStatus = "تعذر إكمال حذف كل البيانات؛ قد يكون الحذف جزئيًا. راجع مساحة التطبيق والخزنة قبل المتابعة."
+                                            } finally {
+                                                clearAcknowledgement.cancel()
+                                                storageBusy = false
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+
+                            CommanderDestination.INTELLIGENCE -> {
+                                StatusNotice()
+                                ProviderSettingsPanel(
+                                    onActiveConfigurationChanged = { activeLlmConfiguration = it },
+                                    onConfigurationReady = { llmConfigurationReady = true },
+                                    credentialsResetToken = providerSettingsResetToken,
+                                )
+                                Text(
+                                    "سياق التشغيل المرسل للنموذج عند السماح بالاتصال يقتصر على حالة الشيفت وملف السيارة والأرقام الأساسية لأحدث عرض حديث. لا تُرسل عناوين الالتقاط أو الوجهة أو إحداثيات GPS.",
+                                    color = Muted,
+                                    fontSize = 9.sp,
+                                    lineHeight = 14.sp,
+                                )
+                            }
+                        }
+                        Text(
+                            text = storageStatus,
+                            color = if (storageReady) Muted else Color(0xFFFFD38A),
+                            fontSize = 10.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
                         )
                     }
-                    ConversationBackupPanel(
-                        repository = repository,
-                        state = FleetAppState(
-                            messages = messages.toList(),
-                            shiftSessions = shiftSessions.toList(),
-                        ),
-                        enabled = storageReady && !storageBusy,
-                        onBusyChanged = { storageBusy = it },
-                        onStatus = { storageStatus = it },
-                        onRestored = { restored ->
-                            messages.clear()
-                            messages.addAll(restored.messages)
-                            shiftSessions.clear()
-                            shiftSessions.addAll(restored.shiftSessions)
-                            lastAssistantReply = restored.messages.lastOrNull { !it.fromCaptain }?.text
-                                ?: "لا يوجد رد سابق محفوظ."
-                        },
-                        onDeleteLocalData = {
-                            storageBusy = true
-                            storageStatus = "جارٍ إيقاف تتبع الموقع وحذف البيانات المحلية ومفاتيح التشفير…"
-                            scope.launch {
-                                val clearRequestId = UUID.randomUUID().toString()
-                                val clearAcknowledgement = async(start = CoroutineStart.UNDISPATCHED) {
-                                    withTimeout(10_000L) {
-                                        DrivingTelemetryEventBus.clearAcknowledgements.first {
-                                            it.requestId == clearRequestId
-                                        }
-                                    }
-                                }
-                                try {
-                                    val clearComponent = context.startService(
-                                        Intent(context, LocationForegroundService::class.java)
-                                            .setAction(LocationForegroundService.ACTION_CLEAR_AND_STOP)
-                                            .putExtra(LocationForegroundService.EXTRA_CLEAR_REQUEST_ID, clearRequestId)
-                                    )
-                                    if (clearComponent == null) {
-                                        throw IllegalStateException("Unable to start location telemetry deletion")
-                                    }
-                                    val clearResult = clearAcknowledgement.await()
-                                    if (!clearResult.success) {
-                                        throw IllegalStateException("Encrypted location telemetry could not be cleared")
-                                    }
-                                    withContext(Dispatchers.IO) {
-                                        RideOfferInboxStore(context.applicationContext).clear()
-                                        driverOperationsStore.clear()
-                                        ProviderCredentialsVault(context.applicationContext).clear()
-                                        repository.clear()
-                                    }
-                                    activeLlmConfiguration = null
-                                    llmConfigurationReady = false
-                                    localDataResetToken++
-                                    vehicleProfileRevision = 0
-                                    providerSettingsResetToken++
-                                    messages.clear()
-                                    shiftSessions.clear()
-                                    draft = ""
-                                    lastAssistantReply = ""
-                                    storageReady = true
-                                    storageStatus = "تم حذف المحادثة والشيفتات وعروض الرحلات وبيانات GPS وميزانية الشيفت وملف السيارة ودفتر الرحلات ومفاتيح Groq/Gemini المحلية. النسخ الخارجية لم تتأثر."
-                                } catch (_: Exception) {
-                                    storageStatus = "تعذر إكمال حذف كل البيانات؛ قد يكون الحذف جزئيًا. راجع مساحة التطبيق والخزنة قبل المتابعة."
-                                } finally {
-                                    clearAcknowledgement.cancel()
-                                    storageBusy = false
-                                }
-                            }
-                        },
-                    )
-                    Composer(
-                        draft = draft,
-                        enabled = storageReady && llmConfigurationReady && !storageBusy,
-                        voiceInputEnabled = voiceInputEnabled,
-                        voiceOutputEnabled = voiceOutputEnabled,
-                        listening = voiceState == VoiceState.LISTENING || voiceState == VoiceState.PROCESSING,
-                        onDraftChange = { draft = it },
-                        onSend = sendMessage,
-                        onMic = {
-                            when {
-                                !voiceInputEnabled -> Unit
-                                voiceState == VoiceState.LISTENING || voiceState == VoiceState.PROCESSING -> voiceController.stopListening()
-                                context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED -> voiceController.startListening()
-                                else -> microphonePermission.launch(Manifest.permission.RECORD_AUDIO)
-                            }
-                        },
-                        onReadReply = {
-                            if (voiceOutputEnabled) voiceController.speakEgyptianArabic(lastAssistantReply)
-                        },
-                    )
-                    Text(
-                        text = storageStatus,
-                        color = if (storageReady) Muted else Color(0xFFFFD38A),
-                        fontSize = 10.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                    )
-                    Text(
-                        text = "سجل المحادثة محلي. عند تفعيل LLM تُرسل الرسائل إلى المزود الذي اخترته مباشرة؛ لا توجد مزامنة Fleet Commander سحابية.",
-                        color = Muted,
-                        fontSize = 9.sp,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier.fillMaxWidth().padding(top = 3.dp),
-                    )
+
+                    NavigationBar(
+                        containerColor = Color(0xFF081722),
+                        contentColor = Teal,
+                    ) {
+                        CommanderDestination.entries.forEach { destination ->
+                            NavigationBarItem(
+                                selected = selectedDestination == destination,
+                                onClick = { selectedDestination = destination },
+                                icon = { Text(destination.glyph, fontSize = 17.sp) },
+                                label = { Text(destination.label, fontSize = 9.sp, maxLines = 1) },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = Teal,
+                                    selectedTextColor = Teal,
+                                    indicatorColor = Color(0xFF183847),
+                                    unselectedIconColor = Muted,
+                                    unselectedTextColor = Muted,
+                                ),
+                            )
+                        }
+                    }
                 }
             }
         }
