@@ -257,3 +257,11 @@
 - **PROJECT GUARDRAIL:** تعليمات `AGENTS.md` ونموذج التشغيل ما زالا يشترطان مراجعة مستقلة قبل الدمج في دفعة PR الحالية. عدم وجود approval requirement تقني في Ruleset لا يلغي هذا الشرط الإجرائي.
 - **VERIFIED:** لا توجد مراجعات مستقلة مسجلة في PRs #160 و#161 و#162 و#164 و#166 عند آخر فحص. لذلك تبقى الطلبات بلا دمج، مع بقاء مراجعة مستقلة مطلوبة قبل الدمج.
 - **ACTION REQUIRED:** مراجعة إعداد Ruleset والسياسة المكتوبة في Issue/PR منفصل، دون تعديل Ruleset أو تجاوز حماية main في هذه المهمة.
+
+
+### 9.7 تعارض مصدر الحقيقة — قرار Offline
+
+- **VERIFIED — التقرير المرسل من Human Director بتاريخ 2026-12-21:** يلخص قرار التشغيل بأنه `Offline = No`.
+- **VERIFIED — تعليمات main في `AGENTS.md`:** تصف المنتج بأنه `Local-first`؛ تستمر الوظائف المحلية الحتمية والبيانات المخزنة محليًا دون إنترنت، بينما العروض والطلب والنموذج الحي تحتاج اتصالًا، ولا توجد مزامنة خادمية تلقائية.
+- **CONFLICT / HUMAN DECISION:** الصياغتان غير متطابقتين؛ قد يكون المقصود بـ`Offline = No` تعطيل التشغيل الحي دون اتصال، أو نفي offline mode بالكامل. لا أفسر ذلك نيابة عن المدير ولا أغير الكود بناءً عليه.
+- **STATUS:** A0 decision unresolved until the exact meaning is reconciled against the latest decision log. No offline/online architecture change was made in these PRs.
