@@ -97,8 +97,35 @@ class LocationForegroundService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        // Fail closed: only the explicit user-facing START command may begin GPS.
+        if (intent?.action != ACTION_START) {
+            // Ignore unknown commands without terminating a valid active tracking session.
+            if (!isRequestingUpdates) stopSelf(startId)
+            return START_NOT_STICKY
+        }
 
         try {
+            // Revalidate permissions at the service boundary. UI checks are not a
+            // security boundary: another in-app caller or a permission change between
+            // the UI check and service start must not begin location tracking.
+            val permissionBlockReason = LocationTrackingPermissionPolicy.evaluate(
+                apiLevel = Build.VERSION.SDK_INT,
+                fineLocationGranted = checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) ==
+                    PackageManager.PERMISSION_GRANTED,
+                coarseLocationGranted = checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) ==
+                    PackageManager.PERMISSION_GRANTED,
+                notificationsGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                    checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                    PackageManager.PERMISSION_GRANTED,
+            )
+            if (permissionBlockReason != LocationTrackingPermissionBlockReason.ALLOWED) {
+                // Preserve any already accumulated telemetry before stopping an active session.
+                stopTracking()
+                stopForeground(true)
+                stopSelf(startId)
+                return START_NOT_STICKY
+            }
+
             val requestedShiftId = intent?.getStringExtra(EXTRA_SHIFT_ID)
                 ?.takeIf { it.isNotBlank() }
                 ?: throw IllegalStateException("A saved active shift is required before location tracking")
