@@ -122,7 +122,7 @@ class LocationForegroundService : Service() {
             when (
                 val startDecision = LocationServiceStartGate.evaluate(
                     permissionBlockReason = permissionBlockReason,
-                    requestedShiftId = intent.getStringExtra(EXTRA_SHIFT_ID),
+                    requestedShiftId = intent?.getStringExtra(EXTRA_SHIFT_ID),
                 )
             ) {
                 is LocationServiceStartDecision.Blocked -> {
