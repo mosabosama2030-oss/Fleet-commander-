@@ -33,6 +33,7 @@ on:
       - agent/CHATGPT-1/FC-INBOX-CROSS-INSTANCE-LOCK-01
       - agent/CHATGPT-1/FC-GPS-QUALITY-GATES-01
       - agent/CHATGPT-1/FC-OFFER-INTAKE-QUALITY-02
+      - agent/CHATGPT-1/FC-OFFER-INGEST-RETRY-01
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"

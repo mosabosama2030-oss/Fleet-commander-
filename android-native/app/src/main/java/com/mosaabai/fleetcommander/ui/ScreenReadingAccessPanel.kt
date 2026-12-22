@@ -25,17 +25,31 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.mosaabai.fleetcommander.notifications.AccessibilityScreenConsent
 import com.mosaabai.fleetcommander.notifications.RideOfferAccessibilityService
 
 @Composable
 fun ScreenReadingAccessPanel() {
     val context = LocalContext.current
     var enabled by remember { mutableStateOf(isScreenReaderEnabled(context)) }
-    var status by remember {
-        mutableStateOf(
-            if (enabled) "قارئ الشاشة مفعّل؛ التقط نصًا محدودًا من تطبيق السائق فقط."
-            else "قارئ الشاشة غير مفعّل. لن تتم قراءة أي محتوى حتى تفعّله يدويًا من إعدادات Android.",
-        )
+    var consented by remember { mutableStateOf(AccessibilityScreenConsent.hasCurrentConsent(context)) }
+    var status by remember { mutableStateOf(accessStatus(enabled, consented)) }
+
+    fun refreshStatus() {
+        enabled = isScreenReaderEnabled(context)
+        consented = AccessibilityScreenConsent.hasCurrentConsent(context)
+        status = accessStatus(enabled, consented)
+    }
+
+    fun openAndroidSettings() {
+        runCatching {
+            context.startActivity(
+                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+        }.onFailure {
+            status = "تعذر فتح إعدادات إمكانية الوصول؛ افتح إعدادات Android يدويًا."
+        }
     }
 
     Card(
@@ -55,49 +69,92 @@ fun ScreenReadingAccessPanel() {
                     fontSize = 12.sp,
                 )
                 Text(
-                    if (enabled) "مفعّل" else "يتطلب إذنك",
-                    color = if (enabled) Color(0xFF8FE6C0) else Color(0xFFFFD38A),
+                    when {
+                        enabled && consented -> "موافقة + تفعيل"
+                        enabled -> "مفعّل بالنظام / محجوب بالتطبيق"
+                        consented -> "الموافقة محفوظة"
+                        else -> "غير مفعّل"
+                    },
+                    color = if (enabled && consented) Color(0xFF8FE6C0) else Color(0xFFFFD38A),
                     fontSize = 10.sp,
                 )
             }
             Text(
-                "خدمة اختيارية تستخدم AccessibilityService لقراءة النص الظاهر فقط أثناء وجود Uber Driver أو DiDi Captain في الواجهة. لا تلتقط صورًا، ولا تراقب التطبيقات الأخرى، ولا تضغط أزرارًا أو تقبل/ترفض رحلات. يُحلل النص مؤقتًا وتُحفظ الحقول المنظمة فقط.",
+                "إفصاح وموافقة: هذه خدمة اختيارية لا تعمل إلا بعد موافقتك داخل Fleet Commander وتفعيلها يدويًا من إعدادات Android. تقرأ النص الظاهر فقط عندما تكون Uber Driver أو DiDi Captain في الواجهة.",
                 color = Color(0xFFB7C8D1),
                 fontSize = 10.sp,
                 lineHeight = 16.sp,
             )
+            Text(
+                "البيانات التي قد تُستخرج: اسم المزود، السعر والعملة، المسافة ومعناها، وموقع الاستلام والوجهة ووقت الالتقاط عندما تكون ظاهرة. يُحلل النص مؤقتًا؛ لا تُحفظ شجرة الشاشة أو النص الخام. تُحفظ الحقول المنظمة فقط في صندوق محلي مشفّر على الهاتف.",
+                color = Color(0xFFB7C8D1),
+                fontSize = 10.sp,
+                lineHeight = 16.sp,
+            )
+            Text(
+                "الاستخدام والمشاركة: الغرض هو تقييم العرض وإظهار توصية استشارية. خدمة القراءة لا تلتقط صورًا ولا تضغط أزرارًا ولا تقبل/ترفض رحلة، ولا ترسل النص الخام أو شجرة الشاشة إلى خادم أو مزود خارجي. الاتصال الخارجي بمزودي LLM مغلق حاليًا ببوابة مستقلة. مدة الاحتفاظ النهائية للحقول المنظمة ما زالت ضمن قرارات الخصوصية A0-17.",
+                color = Color(0xFFB7C8D1),
+                fontSize = 10.sp,
+                lineHeight = 16.sp,
+            )
+            if (!consented) {
+                Button(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = {
+                        val saved = AccessibilityScreenConsent.grantCurrentConsent(context)
+                        if (saved) {
+                            consented = true
+                            enabled = isScreenReaderEnabled(context)
+                            status = if (enabled) {
+                                "تم حفظ موافقتك. إذا كانت الخدمة مفعّلة في Android، يمكنها الآن تحليل حقول العروض المحددة فقط."
+                            } else {
+                                "تم حفظ موافقتك داخل التطبيق. الخطوة التالية هي تفعيل الخدمة يدويًا من إعدادات Android."
+                            }
+                        } else {
+                            status = "تعذر حفظ الموافقة محليًا؛ لم يتم فتح القراءة. أعد المحاولة."
+                        }
+                    },
+                ) {
+                    Text("أوافق على قراءة حقول عروض الرحلات", fontSize = 10.sp)
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Button(
                     modifier = Modifier.weight(1f),
-                    onClick = {
-                        runCatching {
-                            context.startActivity(
-                                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
-                            )
-                        }.onFailure {
-                            status = "تعذر فتح إعدادات إمكانية الوصول؛ افتح إعدادات Android يدويًا."
-                        }
-                    },
+                    onClick = { openAndroidSettings() },
                 ) {
                     Text("فتح إعدادات Android", fontSize = 10.sp)
                 }
                 TextButton(
-                    onClick = {
-                        enabled = isScreenReaderEnabled(context)
-                        status = if (enabled) {
-                            "قارئ الشاشة مفعّل. افتح تطبيق السائق لتجربة التقاط عرض حقيقي."
-                        } else {
-                            "لم يتم تفعيل الخدمة. لا توجد قراءة للشاشة حتى تمنح الإذن بنفسك."
-                        }
-                    },
+                    onClick = { refreshStatus() },
                 ) {
                     Text("تحديث", fontSize = 10.sp, color = Color(0xFF42E6D0))
+                }
+                if (consented) {
+                    TextButton(
+                        onClick = {
+                            if (AccessibilityScreenConsent.revokeConsent(context)) {
+                                consented = false
+                                status = "تم سحب الموافقة. توقفت القراءة فورًا داخل Fleet Commander؛ أوقف الخدمة أيضًا من إعدادات Android لإزالتها بالكامل."
+                            } else {
+                                status = "تعذر سحب الموافقة محليًا. أوقف الخدمة من إعدادات Android."
+                            }
+                        },
+                    ) {
+                        Text("سحب الموافقة", fontSize = 10.sp, color = Color(0xFFFFD38A))
+                    }
                 }
             }
             Text(status, color = Color(0xFF9CB0BC), fontSize = 9.sp, lineHeight = 14.sp)
         }
     }
+}
+
+private fun accessStatus(enabled: Boolean, consented: Boolean): String = when {
+    enabled && consented -> "الموافقة محفوظة وخدمة Android مفعّلة. القراءة تقتصر على الحقول المعلنة."
+    enabled -> "خدمة Android مفعّلة، لكن القراءة محجوبة حتى توافق داخل Fleet Commander."
+    consented -> "الموافقة محفوظة؛ فعّل الخدمة يدويًا من إعدادات Android."
+    else -> "لا توجد موافقة محفوظة؛ لن تتم قراءة أي نص."
 }
 
 private fun isScreenReaderEnabled(context: android.content.Context): Boolean {

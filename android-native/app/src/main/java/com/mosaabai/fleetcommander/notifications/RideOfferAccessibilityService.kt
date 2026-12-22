@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -22,7 +23,7 @@ class RideOfferAccessibilityService : AccessibilityService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val eventThrottle = AccessibilityEventThrottle()
     private lateinit var ingestor: RideOfferEventIngestor
-    private var lastOfferFingerprint: String? = null
+    private val offerFingerprintGate = OfferFingerprintGate()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -31,6 +32,10 @@ class RideOfferAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
+        if (!AccessibilityScreenConsent.hasCurrentConsent(applicationContext)) {
+            offerFingerprintGate.reset()
+            return
+        }
         val signal = when (event.eventType) {
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> AccessibilityEventThrottle.Signal.WINDOW_STATE_CHANGED
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> AccessibilityEventThrottle.Signal.WINDOW_CONTENT_CHANGED
@@ -38,49 +43,67 @@ class RideOfferAccessibilityService : AccessibilityService() {
         }
         if (!eventThrottle.shouldProcess(signal, SystemClock.elapsedRealtime())) return
 
-        val sourcePackage = event.packageName?.toString() ?: return
-        val provider = RideProvider.fromPackageName(sourcePackage) ?: return
-        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
-        val rootPackage = runCatching { root.packageName?.toString() }.getOrNull()
-        if (rootPackage != provider.packageName) {
-            runCatching { root.recycle() }
+        val sourcePackage = event.packageName?.toString() ?: run {
+            offerFingerprintGate.reset()
             return
         }
-
-        val visibleText = try {
-            collectBoundedText(root)
-        } finally {
-            runCatching { root.recycle() }
+        val provider = RideProvider.fromPackageName(sourcePackage) ?: run {
+            offerFingerprintGate.reset()
+            return
         }
-        if (visibleText.isBlank()) return
+        if (!::ingestor.isInitialized) return
 
-        val now = System.currentTimeMillis()
-        val parsed = RideOfferParser.parse(
-            sourcePackage = provider.packageName,
-            title = null,
-            body = visibleText,
-            receivedAtEpochMillis = now,
-            stableId = "screen-pending",
-            screenContext = true,
-        )
-        if (parsed == null) {
-            lastOfferFingerprint = null
+        // Keep the bounded tree read and parse inside the consent critical section.
+        // A successful revoke therefore cannot return while a new screen read is active.
+        val parsed = AccessibilityScreenConsent.withCurrentConsent(applicationContext) {
+            val root = runCatching { rootInActiveWindow }.getOrNull()
+                ?: return@withCurrentConsent null
+            try {
+                val rootPackage = runCatching { root.packageName?.toString() }.getOrNull()
+                if (rootPackage != provider.packageName) {
+                    return@withCurrentConsent null
+                }
+                val visibleText = collectBoundedText(root)
+                if (visibleText.isBlank()) return@withCurrentConsent null
+
+                RideOfferParser.parse(
+                    sourcePackage = provider.packageName,
+                    title = null,
+                    body = visibleText,
+                    receivedAtEpochMillis = System.currentTimeMillis(),
+                    stableId = "screen-pending",
+                    screenContext = true,
+                )
+            } finally {
+                runCatching { root.recycle() }
+            }
+        } ?: run {
+            offerFingerprintGate.reset()
             return
         }
 
         val offerFingerprint = semanticFingerprint(parsed)
-        if (offerFingerprint == lastOfferFingerprint) return
-        lastOfferFingerprint = offerFingerprint
+        if (!offerFingerprintGate.markIfChanged(offerFingerprint)) return
 
-        if (!::ingestor.isInitialized) return
         serviceScope.launch {
-            runCatching {
-                ingestor.appendAndPublish(parsed.copy(id = "screen-${offerFingerprint.take(112)}"))
+            try {
+                ingestor.appendAndPublish(
+                    parsed.copy(id = "screen-${offerFingerprint.take(112)}"),
+                    requireScreenConsent = true,
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // Let an unchanged visible offer retry after a transient local-ingestion failure.
+                // Compare-and-set prevents an older failure from clearing a newer fingerprint.
+                offerFingerprintGate.retryAfterFailure(offerFingerprint)
             }
         }
     }
 
-    override fun onInterrupt() = Unit
+    override fun onInterrupt() {
+        offerFingerprintGate.reset()
+    }
 
     override fun onDestroy() {
         serviceScope.cancel()

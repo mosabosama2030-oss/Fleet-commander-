@@ -8,10 +8,14 @@ import kotlinx.coroutines.withContext
 
 /** Single persistence-before-publish path for approved on-device offer sources. */
 internal class RideOfferEventIngestor(context: Context) {
-    private val inboxStore = RideOfferInboxStore(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val inboxStore = RideOfferInboxStore(appContext)
     private var publisherInitialized = false
 
-    suspend fun appendAndPublish(event: RideOfferEvent): Boolean = ingestionMutex.withLock {
+    suspend fun appendAndPublish(
+        event: RideOfferEvent,
+        requireScreenConsent: Boolean = false,
+    ): Boolean = ingestionMutex.withLock {
         val existingEvents = withContext(Dispatchers.IO) { inboxStore.load() }
         if (!publisherInitialized) {
             RideOfferEventBus.initializeLatestTimestamp(
@@ -24,10 +28,20 @@ internal class RideOfferEventIngestor(context: Context) {
             return@withLock false
         }
 
-        withContext(Dispatchers.IO) {
-            inboxStore.append(event)
+        if (requireScreenConsent) {
+            withContext(Dispatchers.IO) {
+                // Hold the consent lock across the final check, durable append and
+                // publication; a concurrent revoke waits for this block to finish.
+                AccessibilityScreenConsent.withCurrentConsent(appContext) {
+                    inboxStore.append(event)
+                    RideOfferEventBus.publish(event)
+                } ?: false
+            }
+        } else {
+            // Preserve the original notification-source publication context.
+            withContext(Dispatchers.IO) { inboxStore.append(event) }
+            RideOfferEventBus.publish(event)
         }
-        RideOfferEventBus.publish(event)
     }
 
     private companion object {
