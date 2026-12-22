@@ -15,6 +15,12 @@ class AccessibilityScreenConsentTest {
             ),
         )
         assertFalse(AccessibilityScreenConsent.isAcceptedVersion(0))
+        // Previously accepted version 1 must be re-consented after the disclosure correction.
+        assertFalse(
+            AccessibilityScreenConsent.isAcceptedVersion(
+                AccessibilityScreenConsent.CURRENT_DISCLOSURE_VERSION - 1,
+            ),
+        )
         assertFalse(
             AccessibilityScreenConsent.isAcceptedVersion(
                 AccessibilityScreenConsent.CURRENT_DISCLOSURE_VERSION + 1,

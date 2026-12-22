@@ -63,6 +63,7 @@ on:
       - agent/CHATGPT-1/FC-UNPAID-PICKUP-OVERFLOW-GUARD-01
       - agent/CHATGPT-1/FC-OFFER-INTAKE-QUALITY-02
       - agent/CHATGPT-1/FC-A11Y-CONSENT-GATE-01-P162
+      - agent/CHATGPT-1/FC-CONSENT-GENERATION-GATE-01
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"
