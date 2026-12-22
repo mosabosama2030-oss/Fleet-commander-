@@ -173,7 +173,8 @@ class RideOfferAccessibilityService : AccessibilityService() {
 
     private fun appendDistinct(value: CharSequence?, seen: MutableSet<String>, result: StringBuilder) {
         value ?: return
-        val boundedValue = value.subSequence(0, minOf(value.length, MAX_TEXT_CHARS)).toString()
+        // Reuse the guarded bounded extractor: framework CharSequence access can become stale.
+        val boundedValue = RideOfferNotificationTextPolicy.boundedText(value, MAX_TEXT_CHARS) ?: return
         val clean = boundedValue
             .replace(Regex("""\s+"""), " ")
             .trim()
