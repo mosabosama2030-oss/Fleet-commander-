@@ -15,15 +15,27 @@ internal object ExternalPromptPrivacyPolicy {
     private val coordinatePairPattern = Regex("(?<!\\d)-?\\d{1,2}\\.\\d{3,}\\s*,\\s*-?\\d{1,3}\\.\\d{3,}(?!\\d)")
 
     fun violationCode(text: String): String? {
-        if (emailPattern.containsMatchIn(text)) return "EMAIL_ADDRESS"
-        if (egyptMobilePattern.containsMatchIn(text)) return "PHONE_NUMBER"
-        if (nationalIdPattern.containsMatchIn(text)) return "NATIONAL_ID"
-        if (apiSecretPattern.containsMatchIn(text)) return "API_SECRET"
-        if (coordinatePairPattern.containsMatchIn(text)) return "PRECISE_COORDINATES"
-        if (cardPattern.findAll(text).any { match -> passesLuhn(match.value.filter(Char::isDigit)) }) {
+        val normalized = normalizeArabicDigits(text)
+        if (emailPattern.containsMatchIn(normalized)) return "EMAIL_ADDRESS"
+        if (egyptMobilePattern.containsMatchIn(normalized)) return "PHONE_NUMBER"
+        if (nationalIdPattern.containsMatchIn(normalized)) return "NATIONAL_ID"
+        if (apiSecretPattern.containsMatchIn(normalized)) return "API_SECRET"
+        if (coordinatePairPattern.containsMatchIn(normalized)) return "PRECISE_COORDINATES"
+        if (cardPattern.findAll(normalized).any { match -> passesLuhn(match.value.filter(Char::isDigit)) }) {
             return "PAYMENT_CARD"
         }
         return null
+    }
+
+    private fun normalizeArabicDigits(text: String): String = buildString(text.length) {
+        text.forEach { char ->
+            val normalized = when (char) {
+                in '\\u0660'..'\\u0669' -> '0' + (char.code - '\\u0660'.code)
+                in '\\u06F0'..'\\u06F9' -> '0' + (char.code - '\\u06F0'.code)
+                else -> char
+            }
+            append(normalized)
+        }
     }
 
     fun requireSafe(text: String) {
