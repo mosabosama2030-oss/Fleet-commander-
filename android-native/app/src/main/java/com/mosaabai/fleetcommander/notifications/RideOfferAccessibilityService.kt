@@ -53,20 +53,22 @@ class RideOfferAccessibilityService : AccessibilityService() {
         }
         if (!::ingestor.isInitialized) return
 
-        // Keep the bounded tree read and parse inside the consent critical section.
-        // A successful revoke therefore cannot return while a new screen read is active.
-        val parsed = AccessibilityScreenConsent.withCurrentConsent(applicationContext) {
+        // Bind the parsed snapshot to the exact consent grant that authorized this read.
+        // The generation is checked again after the asynchronous handoff, at final append.
+        val captured = AccessibilityScreenConsent.withCurrentConsentAndGeneration(applicationContext) { generation ->
             val root = runCatching { rootInActiveWindow }.getOrNull()
-                ?: return@withCurrentConsent null
+                ?: return@withCurrentConsentAndGeneration generation to null
             try {
                 val rootPackage = runCatching { root.packageName?.toString() }.getOrNull()
                 if (rootPackage != provider.packageName) {
-                    return@withCurrentConsent null
+                    return@withCurrentConsentAndGeneration generation to null
                 }
                 val visibleText = collectBoundedText(root)
-                if (visibleText.isBlank()) return@withCurrentConsent null
+                if (visibleText.isBlank()) {
+                    return@withCurrentConsentAndGeneration generation to null
+                }
 
-                RideOfferParser.parse(
+                val parsed = RideOfferParser.parse(
                     sourcePackage = provider.packageName,
                     title = null,
                     body = visibleText,
@@ -74,10 +76,17 @@ class RideOfferAccessibilityService : AccessibilityService() {
                     stableId = "screen-pending",
                     screenContext = true,
                 )
+                generation to parsed
             } finally {
                 runCatching { root.recycle() }
             }
         } ?: run {
+            offerFingerprintGate.reset()
+            return
+        }
+
+        val consentGeneration = captured.first
+        val parsed = captured.second ?: run {
             offerFingerprintGate.reset()
             return
         }
@@ -87,10 +96,20 @@ class RideOfferAccessibilityService : AccessibilityService() {
 
         serviceScope.launch {
             try {
-                ingestor.appendAndPublish(
+                val accepted = ingestor.appendAndPublish(
                     parsed.copy(id = "screen-${offerFingerprint.take(112)}"),
                     requireScreenConsent = true,
+                    requiredScreenConsentGeneration = consentGeneration,
                 )
+                // A stale generation is not a normal duplicate. Release only this
+                // fingerprint so a later event under the new grant can be evaluated.
+                if (!accepted && !AccessibilityScreenConsent.hasCurrentConsentGeneration(
+                        applicationContext,
+                        consentGeneration,
+                    )
+                ) {
+                    offerFingerprintGate.retryAfterFailure(offerFingerprint)
+                }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

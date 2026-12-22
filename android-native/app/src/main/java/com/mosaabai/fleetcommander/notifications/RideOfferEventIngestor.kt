@@ -15,6 +15,7 @@ internal class RideOfferEventIngestor(context: Context) {
     suspend fun appendAndPublish(
         event: RideOfferEvent,
         requireScreenConsent: Boolean = false,
+        requiredScreenConsentGeneration: String? = null,
     ): Boolean = ingestionMutex.withLock {
         val existingEvents = withContext(Dispatchers.IO) { inboxStore.load() }
         if (!publisherInitialized) {
@@ -29,10 +30,14 @@ internal class RideOfferEventIngestor(context: Context) {
         }
 
         if (requireScreenConsent) {
+            val generation = requiredScreenConsentGeneration ?: return@withLock false
             withContext(Dispatchers.IO) {
-                // Hold the consent lock across the final check, durable append and
-                // publication; a concurrent revoke waits for this block to finish.
-                AccessibilityScreenConsent.withCurrentConsent(appContext) {
+                // The exact grant generation is checked under the same lock as encrypted
+                // append + publication. A revoke/regrant invalidates pre-revoke snapshots.
+                AccessibilityScreenConsent.withCurrentConsentForGeneration(
+                    appContext,
+                    generation,
+                ) {
                     inboxStore.append(event)
                     RideOfferEventBus.publish(event)
                 } ?: false

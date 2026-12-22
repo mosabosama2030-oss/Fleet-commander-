@@ -1,0 +1,24 @@
+package com.mosaabai.fleetcommander.notifications
+
+import java.util.UUID
+
+/**
+ * In-memory identity for one explicit consent grant.
+ *
+ * The owning consent object serializes all access with its process-wide consent lock.
+ * A new random generation is assigned after every successful grant or revoke so an
+ * asynchronous snapshot from an earlier grant can never match a later grant.
+ */
+internal class ConsentGenerationGate {
+    private var generation: String = UUID.randomUUID().toString()
+
+    fun current(): String = generation
+
+    fun rotate(): String {
+        generation = UUID.randomUUID().toString()
+        return generation
+    }
+
+    fun isCurrent(candidate: String): Boolean =
+        candidate.isNotBlank() && candidate == generation
+}
