@@ -119,35 +119,43 @@ class LocationForegroundService : Service() {
                     checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
                     PackageManager.PERMISSION_GRANTED,
             )
-            if (permissionBlockReason != LocationTrackingPermissionBlockReason.ALLOWED) {
-                // Preserve any already accumulated telemetry before stopping an active session.
-                stopTracking()
-                stopForeground(true)
-                stopSelf(startId)
-                return START_NOT_STICKY
-            }
-
-            val requestedShiftId = intent?.getStringExtra(EXTRA_SHIFT_ID)
-                ?.takeIf { it.isNotBlank() }
-                ?: throw IllegalStateException("A saved active shift is required before location tracking")
-            if (!::accumulator.isInitialized || accumulator.snapshot.shiftId != requestedShiftId) {
-                val shiftSnapshot = store.startShift(requestedShiftId)
-                accumulator = LocationAccumulator(shiftSnapshot)
-                lastPersistedAtEpochMillis = shiftSnapshot.updatedAtEpochMillis
-                lastPersistedDistanceMeters = shiftSnapshot.accumulatedDistanceMeters
-                DrivingTelemetryEventBus.publish(shiftSnapshot)
-            }
-            val notification = buildNotification()
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                startForeground(
-                    NOTIFICATION_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+            when (
+                val startDecision = LocationServiceStartGate.evaluate(
+                    permissionBlockReason = permissionBlockReason,
+                    requestedShiftId = intent.getStringExtra(EXTRA_SHIFT_ID),
                 )
-            } else {
-                startForeground(NOTIFICATION_ID, notification)
+            ) {
+                is LocationServiceStartDecision.Blocked -> {
+                    // Preserve any already accumulated telemetry before stopping an active session.
+                    // No shift snapshot, notification, or location request is created on this path.
+                    stopTracking()
+                    stopForeground(true)
+                    stopSelf(startId)
+                    return START_NOT_STICKY
+                }
+
+                is LocationServiceStartDecision.Allowed -> {
+                    val requestedShiftId = startDecision.shiftId
+                    if (!::accumulator.isInitialized || accumulator.snapshot.shiftId != requestedShiftId) {
+                        val shiftSnapshot = store.startShift(requestedShiftId)
+                        accumulator = LocationAccumulator(shiftSnapshot)
+                        lastPersistedAtEpochMillis = shiftSnapshot.updatedAtEpochMillis
+                        lastPersistedDistanceMeters = shiftSnapshot.accumulatedDistanceMeters
+                        DrivingTelemetryEventBus.publish(shiftSnapshot)
+                    }
+                    val notification = buildNotification()
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        startForeground(
+                            NOTIFICATION_ID,
+                            notification,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION
+                        )
+                    } else {
+                        startForeground(NOTIFICATION_ID, notification)
+                    }
+                    startTracking()
+                }
             }
-            startTracking()
         } catch (_: SecurityException) {
             stopTracking()
             stopForeground(true)
