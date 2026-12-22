@@ -627,6 +627,6 @@ internal fun ProviderVaultSnapshot.toActiveConfiguration(): ActiveLlmConfigurati
         modelId = modelId,
         modelName = modelName,
         apiKey = apiKey,
-        freeTierOnlyAttested = snapshot.isFreeTierOnlyAttested(provider),
+        freeTierOnlyAttested = isFreeTierOnlyAttested(provider),
     )
 }
