@@ -74,6 +74,7 @@ import com.mosaabai.fleetcommander.data.ProviderCredentialsVault
 import com.mosaabai.fleetcommander.driving.DrivingTelemetryEventBus
 import com.mosaabai.fleetcommander.driving.LocationForegroundService
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
+import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
 import com.mosaabai.fleetcommander.voice.OnDeviceVoiceController
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
