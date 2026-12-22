@@ -34,7 +34,10 @@ When and only when an external LLM call is permitted by `ExternalProviderAccessP
 
 - active-shift state and active elapsed minutes;
 - a provider/fare/distance summary from an offer no older than 90 seconds;
-- configured vehicle fuel, maintenance, and net-target assumptions.
+- configured vehicle fuel, maintenance, and net-target assumptions;
+- **only when the captain's question is about his own earnings or performance** (decided locally by `AssistantIntent`): aggregates of his manually logged completed rides over rolling windows (last 24 hours, last 7 days, all saved history) — ride counts, actual net total, net per hour, and distance. No ride ID, offer ID, zone, provider, or timestamp is included, and a ride with missing costs is never counted as zero cost.
+
+After an external reply arrives, `AssistantNumberGuard` appends a short warning when the reply states a money, distance, fuel, or time figure that appears neither in this local context nor in the captain's own question. The reply itself is never rewritten. When no external model is configured, an earnings question is answered on the device from the same ledger and nothing is sent anywhere.
 
 It deliberately excludes pickup/destination strings, raw GPS coordinates, notification text, and credentials. Missing values remain absent; they are never converted to zero. Future-dated, stale, or provider/package-mismatched offers are excluded.
 

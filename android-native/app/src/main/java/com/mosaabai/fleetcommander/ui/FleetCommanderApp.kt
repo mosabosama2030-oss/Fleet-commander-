@@ -66,6 +66,8 @@ import com.mosaabai.fleetcommander.ai.ProviderApiClient
 import com.mosaabai.fleetcommander.ai.ProviderApiException
 import com.mosaabai.fleetcommander.core.assistantOrbModeFor
 import com.mosaabai.fleetcommander.core.FleetOperationalContext
+import com.mosaabai.fleetcommander.core.AssistantIntent
+import com.mosaabai.fleetcommander.core.AssistantNumberGuard
 import com.mosaabai.fleetcommander.core.AssistantPolicy
 import com.mosaabai.fleetcommander.core.ChatMessage
 import com.mosaabai.fleetcommander.core.FleetAppState
@@ -230,22 +232,27 @@ fun FleetCommanderApp() {
                     val activeShiftAtPrompt = shiftSessions.singleOrNull { it.endedAtEpochMillis == null }
                     response = withContext(Dispatchers.IO) {
                         if (selectedLlm == null) {
-                            AssistantPolicy.reply(clean)
+                            val localHistory = runCatching {
+                                driverOperationsStore.load().rideHistory
+                            }.getOrNull()
+                            AssistantPolicy.reply(clean, localHistory, System.currentTimeMillis())
                         } else {
                             val latestOffer = runCatching {
                                 RideOfferInboxStore(context.applicationContext).load()
                                     .maxByOrNull { it.receivedAtEpochMillis }
                             }.getOrNull()
-                            val vehicleProfile = runCatching {
-                                driverOperationsStore.load().vehicleProfile
-                            }.getOrNull()
+                            val operationsState = runCatching { driverOperationsStore.load() }.getOrNull()
+                            val vehicleProfile = operationsState?.vehicleProfile
+                            val wantsRideHistory = AssistantIntent.needsRideHistory(clean)
                             val operationalContext = FleetOperationalContext.build(
                                 nowEpochMillis = System.currentTimeMillis(),
                                 activeShift = activeShiftAtPrompt,
                                 latestOffer = latestOffer,
                                 vehicleProfile = vehicleProfile,
+                                rideHistory = operationsState?.rideHistory.orEmpty(),
+                                includeRideHistory = wantsRideHistory,
                             )
-                            ProviderApiClient.generateReply(
+                            val providerReply = ProviderApiClient.generateReply(
                                 provider = selectedLlm.provider,
                                 apiKey = selectedLlm.apiKey,
                                 modelId = selectedLlm.modelId,
@@ -254,6 +261,7 @@ fun FleetCommanderApp() {
                                 },
                                 userText = FleetOperationalContext.attach(clean, operationalContext),
                             )
+                            AssistantNumberGuard.annotate(providerReply, operationalContext, clean)
                         }
                     }.take(20_000)
                 } catch (error: ProviderApiException) {
@@ -392,7 +400,7 @@ fun FleetCommanderApp() {
                                     },
                                 )
                                 Text(
-                                    "المحادثة محفوظة محليًا. عند اعتماد مزود خارجي وفق سياسة الوصول، يرسل التطبيق السؤال مع ملخص تشغيلي محدود لا يتضمن العناوين أو إحداثيات GPS.",
+                                    "المحادثة محفوظة محليًا. عند اعتماد مزود خارجي وفق سياسة الوصول، يرسل التطبيق السؤال مع ملخص تشغيلي محدود لا يتضمن العناوين أو إحداثيات GPS، ومعه إجماليات رحلاتك المسجلة (أعداد ومجاميع فقط) إذا كان سؤالك عن الدخل أو الأداء.",
                                     color = Muted,
                                     fontSize = 9.sp,
                                     lineHeight = 14.sp,
