@@ -98,12 +98,15 @@ class ProviderCredentialsVault(context: Context) {
         if (attested) {
             check(!current.keyFor(provider).isNullOrBlank()) { "Provider key must be saved before free-tier confirmation" }
         }
+        val wasAttested = current.isFreeTierOnlyAttested(provider)
         val updated = when (provider) {
             LlmProvider.GROQ -> current.copy(groqFreeTierOnlyAttested = attested)
             LlmProvider.GEMINI -> current.copy(geminiFreeTierOnlyAttested = attested)
         }
+        val mustClearSelection = current.activeProvider == provider &&
+            ((!attested) || (attested && !wasAttested))
         write(
-            if (!attested && current.activeProvider == provider) {
+            if (mustClearSelection) {
                 updated.copy(activeProvider = null, activeModelId = null, activeModelName = null)
             } else {
                 updated
