@@ -13,6 +13,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,6 +55,7 @@ data class ActiveLlmConfiguration(
     val modelId: String,
     val modelName: String,
     val apiKey: String,
+    val freeTierOnlyAttested: Boolean = false,
 )
 
 @Composable
@@ -70,6 +72,7 @@ fun ProviderSettingsPanel(
     var apiKeyInput by remember { mutableStateOf("") }
     var catalog by remember { mutableStateOf<ProviderCatalog?>(null) }
     var savedKey by remember { mutableStateOf(false) }
+    var freeTierOnlyAttested by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf(if (ExternalProviderAccessPolicy.isApproved) "أدخل المفتاح واحفظه؛ سيكتشف التطبيق كتالوج النماذج تلقائيًا دون إرسال رسالة توليد." else "يمكنك حفظ المفتاح محليًا فقط. اكتشاف النماذج يتطلب اعتماد الاتصال الخارجي أولًا.") }
     var activeModelId by remember { mutableStateOf<String?>(null) }
@@ -91,6 +94,7 @@ fun ProviderSettingsPanel(
                 LlmProvider.GROQ
             }
             savedKey = !snapshot.keyFor(provider).isNullOrBlank()
+            freeTierOnlyAttested = snapshot.isFreeTierOnlyAttested(provider)
             activeModelId = snapshot.activeModelId
             activeProvider = snapshot.activeProvider
             onActiveConfigurationChanged(snapshot.toActiveConfiguration())
@@ -150,8 +154,12 @@ fun ProviderSettingsPanel(
                                 provider = LlmProvider.GROQ
                                 apiKeyInput = ""
                                 catalog = null
-                                scope.launch { savedKey = withContext(Dispatchers.IO) { !vault.load().groqApiKey.isNullOrBlank() } }
-                                status = if (ExternalProviderAccessPolicy.isApproved) "أدخل مفتاح Groq؛ سيبدأ اكتشاف النماذج بعد الحفظ." else "يمكنك حفظ مفتاح Groq محليًا فقط؛ الاتصال الخارجي متوقف."
+                                scope.launch {
+                                    val snapshot = withContext(Dispatchers.IO) { vault.load() }
+                                    savedKey = !snapshot.groqApiKey.isNullOrBlank()
+                                    freeTierOnlyAttested = snapshot.isFreeTierOnlyAttested(LlmProvider.GROQ)
+                                }
+                                status = if (ExternalProviderAccessPolicy.isApproved) "أدخل مفتاح Groq؛ سيبدأ اكتشاف النماذج بعد الحفظ. اختبار التوليد يتطلب تأكيد الخطة المجانية." else "يمكنك حفظ مفتاح Groq محليًا فقط؛ الاتصال الخارجي متوقف."
                             },
                             modifier = Modifier.weight(1f),
                         ) { Text("Groq") }
@@ -161,8 +169,12 @@ fun ProviderSettingsPanel(
                                 provider = LlmProvider.GEMINI
                                 apiKeyInput = ""
                                 catalog = null
-                                scope.launch { savedKey = withContext(Dispatchers.IO) { !vault.load().geminiApiKey.isNullOrBlank() } }
-                                status = if (ExternalProviderAccessPolicy.isApproved) "أدخل مفتاح Gemini؛ سيبدأ اكتشاف النماذج بعد الحفظ." else "يمكنك حفظ مفتاح Gemini محليًا فقط؛ الاتصال الخارجي متوقف."
+                                scope.launch {
+                                    val snapshot = withContext(Dispatchers.IO) { vault.load() }
+                                    savedKey = !snapshot.geminiApiKey.isNullOrBlank()
+                                    freeTierOnlyAttested = snapshot.isFreeTierOnlyAttested(LlmProvider.GEMINI)
+                                }
+                                status = if (ExternalProviderAccessPolicy.isApproved) "أدخل مفتاح Gemini؛ سيبدأ اكتشاف النماذج بعد الحفظ. اختبار التوليد يتطلب تأكيد الخطة المجانية." else "يمكنك حفظ مفتاح Gemini محليًا فقط؛ الاتصال الخارجي متوقف."
                             },
                             modifier = Modifier.weight(1f),
                         ) { Text("Gemini") }
@@ -183,6 +195,50 @@ fun ProviderSettingsPanel(
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         enabled = !busy,
                     )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Checkbox(
+                            checked = freeTierOnlyAttested,
+                            enabled = savedKey && !busy,
+                            onCheckedChange = { checked ->
+                                scope.launch {
+                                    try {
+                                        val snapshot = withContext(Dispatchers.IO) {
+                                            vault.setFreeTierOnlyAttested(provider, checked)
+                                            vault.load()
+                                        }
+                                        freeTierOnlyAttested = snapshot.isFreeTierOnlyAttested(provider)
+                                        activeModelId = snapshot.activeModelId
+                                        activeProvider = snapshot.activeProvider
+                                        onActiveConfigurationChanged(snapshot.toActiveConfiguration())
+                                        status = if (checked) {
+                                            "تم حفظ تأكيدك المحلي للخطة المجانية لهذا المفتاح. أوقف التأكيد فور تفعيل أي فوترة أو ترقية."
+                                        } else {
+                                            "تم إلغاء تأكيد الخطة المجانية؛ تم تعطيل النموذج النشط لهذا المزود."
+                                        }
+                                    } catch (error: Exception) {
+                                        status = error.message ?: "تعذر حفظ تأكيد الخطة المجانية."
+                                    }
+                                }
+                            },
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                "أؤكد أن حساب ${provider.displayName} لهذا المفتاح على الخطة المجانية فقط، دون تفعيل Billing أو الدفع حسب الاستخدام.",
+                                color = Color(0xFFEAF4F7),
+                                fontSize = 10.sp,
+                                lineHeight = 14.sp,
+                            )
+                            Text(
+                                "تحقق يدويًا من لوحة الحساب. لا يستطيع التطبيق قراءة حالة الفوترة. عند نفاد الحصة أوقف الاستخدام؛ لا تفعّل ترقية مدفوعة.",
+                                color = Color(0xFFFFD38A),
+                                fontSize = 9.sp,
+                                lineHeight = 13.sp,
+                            )
+                        }
+                    }
                     Button(
                         onClick = {
                             scope.launch {
@@ -213,6 +269,7 @@ fun ProviderSettingsPanel(
                                             val updatedVault = withContext(Dispatchers.IO) { vault.load() }
                                             keyPersisted = !updatedVault.keyFor(provider).isNullOrBlank()
                                             savedKey = keyPersisted
+                                            freeTierOnlyAttested = updatedVault.isFreeTierOnlyAttested(provider)
                                             apiKeyInput = ""
                                             catalog = null
                                             activeModelId = updatedVault.activeModelId
@@ -235,6 +292,7 @@ fun ProviderSettingsPanel(
                                             val updatedVault = withContext(Dispatchers.IO) { vault.load() }
                                             keyPersisted = !updatedVault.keyFor(provider).isNullOrBlank()
                                             savedKey = keyPersisted
+                                            freeTierOnlyAttested = updatedVault.isFreeTierOnlyAttested(provider)
                                             apiKeyInput = ""
                                             catalog = null
                                             activeModelId = updatedVault.activeModelId
@@ -287,9 +345,9 @@ fun ProviderSettingsPanel(
                     }
                     Text(
                         if (ExternalProviderAccessPolicy.isApproved) {
-                            "بعد الحفظ يجلب التطبيق بيانات الكتالوج تلقائيًا دون إرسال رسالة إلى النموذج. ظهور النموذج في الكتالوج يجعله مرشحًا فقط؛ لا يُعتمد إلا بعد اختبار مصغّر تختاره أنت وقد يستهلك من الحصة."
+                            "بعد الحفظ يجلب التطبيق كتالوج النماذج. الكتالوج لا يثبت أن النموذج متاح مجانًا؛ لا تختبر أو تعتمد نموذجًا إلا بعد تأكيد أن هذا المفتاح على الخطة المجانية. لا يفعّل التطبيق الدفع ولا يحوّل الطلب إلى خطة مدفوعة."
                         } else {
-                            "المفتاح يُحفظ مشفرًا داخل Android Keystore فقط. لا يتم إرساله ولا يجري اكتشاف النماذج أو اختبارها أو إرسال محادثة حتى توثيق المعالجة داخل مصر وضمان التكلفة الصفرية وموافقة Human Director."
+                            "المفتاح يُحفظ مشفرًا داخل Android Keystore فقط. لا يتم إرساله حتى اعتماد الاتصال الخارجي وموافقة Human Director."
                         },
                         color = Color(0xFFFFD38A),
                         fontSize = 10.sp,
@@ -309,6 +367,7 @@ fun ProviderSettingsPanel(
                                 model = it,
                                 isActive = activeProvider == provider && activeModelId == it.id,
                                 busy = busy,
+                                freeTierOnlyAttested = freeTierOnlyAttested,
                                 onTestAndSelect = { testAndSelect(it, provider, vault, scope, { busy = it }, { status = it }, { activeModelId = it }, { activeProvider = it }, onActiveConfigurationChanged) },
                             )
                         }
@@ -322,6 +381,7 @@ fun ProviderSettingsPanel(
                                     recommended = model.id == recommended?.id,
                                     active = activeProvider == provider && activeModelId == model.id,
                                     busy = busy,
+                                    freeTierOnlyAttested = freeTierOnlyAttested,
                                     onTestAndSelect = {
                                         testAndSelect(model, provider, vault, scope, { busy = it }, { status = it }, { activeModelId = it }, { activeProvider = it }, onActiveConfigurationChanged)
                                     },
@@ -343,6 +403,7 @@ fun ProviderSettingsPanel(
                                         withContext(Dispatchers.IO) { vault.removeApiKey(provider) }
                                         val updatedVault = withContext(Dispatchers.IO) { vault.load() }
                                         savedKey = false
+                                        freeTierOnlyAttested = false
                                         catalog = null
                                         apiKeyInput = ""
                                         activeModelId = updatedVault.activeModelId
@@ -361,9 +422,9 @@ fun ProviderSettingsPanel(
                     }
                     Text(
                         if (ExternalProviderAccessPolicy.isApproved) {
-                            "تنبيه خصوصية وتكلفة: اتصال المزود الخارجي معتمد وفق سياسة التشغيل الحالية. راجع سياسة المزود والتكلفة ونطاق البيانات قبل كل استخدام."
+                            "اعتماد الاتصال يسمح بمعالجة السؤال الحالي خارج مصر وفق شروط الخدمة المجانية. لا ترسل أسماء أو أرقام هواتف أو عناوين أو ملفات خاصة. قد تحتفظ بعض الخدمات المجانية بالمحتوى أو تستخدمه لتحسين الخدمة."
                         } else {
-                            "الحالة الحالية: لا تُرسل المحادثات أو المفاتيح إلى Groq/Gemini. بعد اعتماد الاتصال، سيجري اكتشاف الكتالوج تلقائيًا عند حفظ المفتاح؛ ولا يُرسل أي طلب توليد إلا عند اختبار نموذج تختاره."
+                            "الحالة الحالية: لا تُرسل المحادثات أو المفاتيح إلى Groq/Gemini. سيظل الاتصال محليًا حتى اعتماد الوصول الخارجي."
                         },
                         color = Color(0xFF9CB0BC),
                         fontSize = 9.sp,
@@ -387,6 +448,7 @@ private fun RecommendationCard(
     model: ProviderModel,
     isActive: Boolean,
     busy: Boolean,
+    freeTierOnlyAttested: Boolean,
     onTestAndSelect: () -> Unit,
 ) {
     Card(
@@ -399,8 +461,18 @@ private fun RecommendationCard(
             Text(model.id, color = Color(0xFFB7C8D1), fontSize = 9.sp)
             ModelMetadata(model)
             ModelRecommendationReasons(model)
-            Button(onClick = onTestAndSelect, enabled = !isActive && !busy, modifier = Modifier.fillMaxWidth()) {
-                Text(if (isActive) "هذا النموذج نشط" else "اختبر النموذج واعتمده")
+            Button(
+                onClick = onTestAndSelect,
+                enabled = !isActive && !busy && freeTierOnlyAttested,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(
+                    when {
+                        isActive -> "هذا النموذج نشط"
+                        !freeTierOnlyAttested -> "أكد الخطة المجانية أولًا"
+                        else -> "اختبر النموذج واعتمده"
+                    },
+                )
             }
         }
     }
@@ -412,6 +484,7 @@ private fun ModelRow(
     recommended: Boolean,
     active: Boolean,
     busy: Boolean,
+    freeTierOnlyAttested: Boolean,
     onTestAndSelect: () -> Unit,
 ) {
     Card(
@@ -431,7 +504,7 @@ private fun ModelRow(
             }
             Button(
                 onClick = onTestAndSelect,
-                enabled = !active && !busy && model.active && model.catalogChatCompatible,
+                enabled = !active && !busy && freeTierOnlyAttested && model.active && model.catalogChatCompatible,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Text(
@@ -439,6 +512,7 @@ private fun ModelRow(
                         active -> "مفعّل"
                         !model.active -> "غير نشط لدى المزود"
                         !model.catalogChatCompatible -> "وظيفة متخصصة — ليست نموذج محادثة"
+                        !freeTierOnlyAttested -> "أكد الخطة المجانية أولًا"
                         else -> "اختبار هذا النموذج واعتماده"
                     },
                     fontSize = 10.sp,
@@ -498,10 +572,20 @@ private fun testAndSelect(
         onBusy(true)
         try {
             require(model.active && model.catalogChatCompatible) { "هذا النموذج لا يعلن توافق المحادثة؛ لم نرسل إليه طلبًا." }
-            val apiKey = withContext(Dispatchers.IO) { vault.load().keyFor(provider) }
-                ?: throw IllegalStateException("لا يوجد مفتاح محفوظ. اختبر المفتاح أولًا.")
+            val snapshot = withContext(Dispatchers.IO) { vault.load() }
+            ExternalProviderAccessPolicy.requireFreeTierOnlyAttested(
+                provider,
+                snapshot.isFreeTierOnlyAttested(provider),
+            )
+            val apiKey = snapshot.keyFor(provider)
+                ?: throw IllegalStateException("لا يوجد مفتاح محفوظ. احفظ المفتاح أولًا.")
             val response = withContext(Dispatchers.IO) {
-                ProviderApiClient.testModel(provider, apiKey, model.id)
+                ProviderApiClient.testModel(
+                    provider = provider,
+                    apiKey = apiKey,
+                    modelId = model.id,
+                    freeTierOnlyAttested = snapshot.isFreeTierOnlyAttested(provider),
+                )
             }
             if (response.isBlank()) throw IllegalStateException("لم يرجع النموذج استجابة.")
             withContext(Dispatchers.IO) {
@@ -510,7 +594,13 @@ private fun testAndSelect(
             onActiveModelIdChanged(model.id)
             onActiveProviderChanged(provider)
             onActiveConfigurationChanged(
-                ActiveLlmConfiguration(provider, model.id, model.displayName, apiKey),
+                ActiveLlmConfiguration(
+                    provider = provider,
+                    modelId = model.id,
+                    modelName = model.displayName,
+                    apiKey = apiKey,
+                    freeTierOnlyAttested = snapshot.isFreeTierOnlyAttested(provider),
+                ),
             )
             onStatus("نجح اختبار ${model.displayName} واعتماده كنموذج Fleet Commander النشط.")
         } catch (error: ProviderApiException) {
@@ -528,5 +618,11 @@ internal fun ProviderVaultSnapshot.toActiveConfiguration(): ActiveLlmConfigurati
     val modelId = activeModelId ?: return null
     val modelName = activeModelName ?: modelId
     val apiKey = keyFor(provider) ?: return null
-    return ActiveLlmConfiguration(provider, modelId, modelName, apiKey)
+    return ActiveLlmConfiguration(
+        provider = provider,
+        modelId = modelId,
+        modelName = modelName,
+        apiKey = apiKey,
+        freeTierOnlyAttested = snapshot.isFreeTierOnlyAttested(provider),
+    )
 }
