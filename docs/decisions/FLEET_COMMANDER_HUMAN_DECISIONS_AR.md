@@ -4,7 +4,7 @@
 - **Issue:** [#81 — FC-SPEC-02](https://github.com/mosabosama2030-oss/Fleet-commander-/issues/81)
 - **Base:** `main` — `8ba4511629cb6f64e21ce9a7537c034cf77a9660`
 - **الحالة:** `PROPOSED_FOR_REVIEW` — سجل توثيقي لقرارات Human Director، وليس اعتمادًا لبوابات التنفيذ.
-- **آخر تحديث:** 2026-12-11
+- **آخر تحديث:** 2026-12-22 (أُضيف ملحق حالة المستودع؛ لا تغيير على القرارات البشرية)
 - **تأكيد بشري إضافي:** MOSAAB أكد القرارات 11–15 جميعها باختيار C صراحة في 2026-12-09؛ هذا التحديث يثبتها ولا ينشئ قرارات جديدة.
 - **السلطة النهائية:** MOSAAB — Human Director.
 
@@ -156,3 +156,60 @@ Issue #76 يسجل موافقة MOSAAB على GitHub-hosted CI خارج مصر *
 - لا دمج، لا نشر، لا إنشاء أسرار، لا تشغيل خدمات مدفوعة.
 - لم تُشغّل اختبارات برمجية في هذا التسليم؛ نتائج CI المذكورة أعلاه من GitHub Actions للرؤوس المحددة.
 - لا يُعلن APK الحالي مطابقًا للقرار 8؛ APK المثبت بناؤه في PR #77 هو Capacitor/Java وليس Kotlin Native.
+
+
+## 7. تحديث حالة المستودع والفروع — 2026-12-22
+
+> هذا ملحق زمني مبني على قراءة GitHub مباشرة في 2026-12-22. لا يغيّر أي قرار Human Director في الأقسام السابقة، ولا يحوّل PR مفتوحًا إلى كود معتمد في `main`. كل SHA أدناه هو الرأس الذي جرى التحقق منه وقت الفحص.
+
+### 7.1 خط الأساس والتغييرات التي وصلت إلى main
+
+- **VERIFIED:** رأس `main` وقت الفحص: `fa12fb82eeeb603fa8bf50535e664db1a2655578`.
+- **VERIFIED:** PR [#160](https://github.com/mosabosama2030-oss/Fleet-commander-/pull/160) مدمج في `e1eba10ad31b59ccce908bf51b8978925ac3b2f5`؛ تشغيل CI المحدد للرأس قبل الدمج [50162602979](https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/50162602979) نجح.
+- **VERIFIED:** PR [#161](https://github.com/mosabosama2030-oss/Fleet-commander-/pull/161) مدمج في رأس `main` الحالي `fa12fb82eeeb603fa8bf50535e664db1a2655578`؛ تشغيل CI المحدد للرأس [50650987142](https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/50650987142) نجح.
+- **VERIFIED:** حارس أذونات خدمة GPS عند حد تشغيل foreground service موجود في `main` بعد PR #160. هذا يثبت وجود التحقق البرمجي، ولا يثبت سلوك جميع أجهزة Android/OEM.
+- **VERIFIED:** Issue #159 أُغلقت على أنها مكتملة بعد إدخال حارس الأذونات. اختبار جهاز فعلي وإلغاء الأذونات من إعدادات OEM واختبار القاهرة تظل **NOT RUN**.
+
+### 7.2 خريطة PRs الحالية واعتمادياتها
+
+| PR | القاعدة ← الرأس | الغرض والحالة | CI للرأس المحدد | المراجعة/القبول |
+|---|---|---|---|---|
+| [#162](https://github.com/mosabosama2030-oss/Fleet-commander-/pull/162) | `main` `fa12fb8` ← `5b47c97` | تقوية التقاط العروض وقراءة Accessibility؛ OPEN / DRAFT | Push [50888913727](https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/50888913727) وPR [50888924207](https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/50888924207): SUCCESS | لا توجد مراجعة مستقلة مسجلة؛ اختبار جهاز/Uber/DiDi/Cairo NOT RUN |
+| [#164](https://github.com/mosabosama2030-oss/Fleet-commander-/pull/164) | `main` `fa12fb8` ← `9b8688d` | تحديث وثائق A0 والمعمارية ومصفوفة الاختبارات؛ ستة ملفات وثائق فقط؛ OPEN وغير Draft | لا يوجد تشغيل CI مخصص لهذا الرأس | قراءة ثابتة للمحتوى فقط؛ لا مراجعة مستقلة مسجلة |
+| [#166](https://github.com/mosabosama2030-oss/Fleet-commander-/pull/166) | #162 ← `89985ba` | مسار موافقة Accessibility المنفصل؛ CLOSED وغير مدمج، وتغطيته مدمجة وظيفيًا في #168 | CI السابق للرأس: SUCCESS | لا يُدمج منفصلًا مع #168؛ #168 هو المرشح الموحّد |
+| [#168](https://github.com/mosabosama2030-oss/Fleet-commander-/pull/168) | #162 ← `7662769` | دمج موافقة الشاشة مع إعادة محاولة الالتقاط بعد الفشل؛ OPEN / DRAFT | PR [51110752011](https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/51110752011): SUCCESS | لا مراجعة مستقلة؛ قبول الجهاز وواجهة Uber/DiDi NOT RUN |
+| [#170](https://github.com/mosabosama2030-oss/Fleet-commander-/pull/170) | #168 ← `960ae37` | منع كتابة عرض مقروء تحت جيل موافقة قديم بعد الإلغاء وإعادة المنح؛ OPEN / DRAFT | Push [51118370339](https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/51118370339) وPR [51118396055](https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/51118396055): SUCCESS | لا مراجعة مستقلة؛ الاختبار الفعلي على جهاز NOT RUN |
+| [#172](https://github.com/mosabosama2030-oss/Fleet-commander-/pull/172) | `main` `fa12fb8` ← `4bc8730` | اكتشاف نماذج Groq/Gemini تلقائيًا بعد حفظ المفتاح؛ OPEN / DRAFT | Push [51135542882](https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/51135542882) وPR [51135553346](https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/51135553346): SUCCESS | لا مراجعة مستقلة؛ استدعاءات مفاتيح حقيقية/كتالوج/توليد ومراجعة فوترة المزود NOT RUN |
+| [#173](https://github.com/mosabosama2030-oss/Fleet-commander-/pull/173) | `main` `fa12fb8` ← `9fa20ec` | اختبار بوابة بدء خدمة GPS وربط الإذن بمعرف الشيفت؛ OPEN / DRAFT | Push [51154844181](https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/51154844181) وPR [51154957410](https://github.com/mosabosama2030-oss/Fleet-commander-/actions/runs/51154957410): SUCCESS | لا مراجعة مستقلة؛ هاتف/OEM/إشعارات/طريق القاهرة NOT RUN |
+
+**ترتيب الاعتماد المؤكد لمسار التقاط العروض:** `#162 → #168 → #170`. لا يُعامل نجاح CI في فرع تابع على أنه إدخال للقاعدة تلقائيًا، ولا يبرر دمج #168 قبل #162 أو #170 قبل #168. PR #166 مغلق وغير مدمج لتجنب ازدواج مسار الموافقة؛ لا يُدمج مع #168.
+
+### 7.3 حالة المهام المرتبطة
+
+- Issue #163 موصولة بتوثيق PR #164؛ وتظل مفتوحة حتى قبول الوثائق والمراجعة.
+- Issue #165 (الموافقة الصريحة) و#167 (إعادة المحاولة) تغطيهما تغييرات PR #168 الموحّد؛ لا تُغلق القضايا قبل اكتمال اعتماد السلسلة.
+- Issue #169 (جيل الموافقة) تغطيها تغييرات PR #170؛ وتظل مفتوحة حتى دمج واعتماد السلسلة.
+- Issue #171 (اكتشاف كتالوج النماذج) مرتبطة بـPR #172؛ لا يغلقها نجاح CI وحده.
+- Issue #173 هو PR نفسه؛ يظل مفتوحًا حتى المراجعة المستقلة واختبار الجهاز.
+
+### 7.4 التعارضات التي ما زالت تمنع اعتماد A0
+
+- **VERIFIED:** سجل القرارات في هذا الملف وملف `AGENTS.md` يثبتان Local-first والبديل المحلي عند انقطاع الإنترنت وعدم وجود مزامنة خادمية تلقائية وفق القرار 11/12.
+- **VERIFIED:** نسخة `A0_EXECUTION_BACKLOG_AR.md` الموجودة على `main` وقت الفحص ما زالت بتاريخ 2026-11-13 وتعرض Online-only؛ هذا تعارض وثائقي لم يُحسم داخل `main`.
+- **VERIFIED:** PR #164 يقدم تسوية وثائقية لهذا التعارض ويصف ADRs وعقد API بوصفها مسودات غير ملزمة؛ لكنه لم يندمج بعد. لا تنقل مقترحاته إلى قرار منتج.
+- **VERIFIED:** بوابات المال، مصادر الرحلات والإيرادات، العملة/العمولة/المصروفات، المصادقة، ملكية البيانات، نموذج البيانات/API، وحقوق مصادر البيانات لا تزال مفتوحة في سجل A0. لا تعتمد هذه الوثيقة معادلات مالية أو سياسة Backend أو مزودًا إنتاجيًا.
+
+### 7.5 تعارض سياسة المراجعة مع إعداد GitHub الفعلي
+
+- **VERIFIED — وثائق المشروع:** سياسة الوكلاء ونموذج التشغيل يشترطان مراجعة مستقلة من شخص غير منفذ التغيير قبل الدمج.
+- **VERIFIED — GitHub API في 2026-12-22:** Ruleset النشط `main-protection-fc-governance`، ID `28809713`، يطبق على `refs/heads/main`، لكنه يعرض `required_approving_review_count=0` و`required_reviewers=[]` و`require_code_owner_review=false`، ولا يسجل Bypass actors.
+- **CONFLICT:** التوثيق يصف شرط موافقة مستقلة، بينما إعداد Ruleset الحي لا يفرضه تقنيًا. لا يجوز اعتبار الإعداد المتساهل موافقة على تجاوز سياسة المشروع. لا عُدّلت إعدادات Ruleset أو Branch Protection في هذا العمل.
+
+### 7.6 حدود الإثبات
+
+- **VERIFIED:** تشغيلات CI المذكورة أعلاه نجحت على رؤوس الفروع المحددة وقت الفحص.
+- **NOT RUN:** اختبار محلي Gradle في بيئة هذا العمل، اختبار أجهزة فعلية متعددة، دورة حياة OEM، قراءة واجهات Uber/DiDi الحية، قبول قيادة القاهرة، وفحص Play Store/الخصوصية القانوني.
+- **NOT RUN:** لم تُستخدم مفاتيح Groq/Gemini حية، ولم تُرسل مطالبات إلى النماذج، ولم يتم التحقق من حالة فوترة أي مزود.
+- لا يثبت Debug APK أن التطبيق إصدار إنتاج، ولا يثبت أن جميع قدرات Fleet Commander النهائية اكتملت.
+
+**حالة الملحق:** توثيق حالة فقط — لا تغيير على قرارات Human Director، ولا إغلاق لبوابة A0، ولا دمج أو نشر أو إطلاق.
