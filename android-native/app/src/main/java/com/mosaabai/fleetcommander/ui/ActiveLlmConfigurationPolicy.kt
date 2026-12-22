@@ -8,4 +8,6 @@ package com.mosaabai.fleetcommander.ui
 internal fun effectiveActiveLlmConfiguration(
     configured: ActiveLlmConfiguration?,
     externalProviderAccessApproved: Boolean,
-): ActiveLlmConfiguration? = configured.takeIf { externalProviderAccessApproved }
+): ActiveLlmConfiguration? = configured.takeIf {
+    externalProviderAccessApproved && it.freeTierOnlyAttested
+}
