@@ -10,7 +10,7 @@ import android.content.Context
  * its read, preventing queued work from crossing a revoke/regrant boundary.
  */
 internal object AccessibilityScreenConsent {
-    const val CURRENT_DISCLOSURE_VERSION = 1
+    const val CURRENT_DISCLOSURE_VERSION = 2
 
     private const val PREFERENCES_NAME = "fleet_commander_accessibility_consent"
     private const val KEY_ACCEPTED_DISCLOSURE_VERSION = "accepted_disclosure_version"
