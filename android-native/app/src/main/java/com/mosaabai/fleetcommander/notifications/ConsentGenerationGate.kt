@@ -19,6 +19,14 @@ internal class ConsentGenerationGate {
         return generation
     }
 
+    /** Do not invalidate queued work unless the preference write actually committed. */
+    fun rotateAfterSuccessfulCommit(commitSucceeded: Boolean): String? =
+        if (commitSucceeded) rotate() else null
+
+    /** Execute the final write only when the supplied read generation is still current. */
+    fun <T> runIfCurrent(candidate: String, action: () -> T): T? =
+        if (isCurrent(candidate)) action() else null
+
     fun isCurrent(candidate: String): Boolean =
         candidate.isNotBlank() && candidate == generation
 }

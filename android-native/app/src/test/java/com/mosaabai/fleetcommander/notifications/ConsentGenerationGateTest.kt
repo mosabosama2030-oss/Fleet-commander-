@@ -39,28 +39,46 @@ class ConsentGenerationGateTest {
     }
 
     @Test
+    fun failedPreferenceCommitDoesNotRotateGeneration() {
+        val gate = ConsentGenerationGate()
+        val beforeFailedCommit = gate.current()
+
+        assertNull(gate.rotateAfterSuccessfulCommit(commitSucceeded = false))
+        assertEquals(beforeFailedCommit, gate.current())
+        assertTrue(gate.isCurrent(beforeFailedCommit))
+    }
+
+    @Test
+    fun successfulPreferenceCommitRotatesGeneration() {
+        val gate = ConsentGenerationGate()
+        val beforeCommit = gate.current()
+
+        val afterCommit = gate.rotateAfterSuccessfulCommit(commitSucceeded = true)
+
+        assertNotNull(afterCommit)
+        assertNotEquals(beforeCommit, afterCommit)
+        assertFalse(gate.isCurrent(beforeCommit))
+    }
+
+    @Test
     fun staleGenerationCannotEnterFinalPersistenceCriticalSection() {
         val gate = ConsentGenerationGate()
         val capturedBeforeRevoke = gate.current()
-        gate.rotate()
-        gate.rotate()
+        gate.rotateAfterSuccessfulCommit(commitSucceeded = true)
+        gate.rotateAfterSuccessfulCommit(commitSucceeded = true)
 
         var writes = 0
-        val staleResult = if (gate.isCurrent(capturedBeforeRevoke)) {
+        val staleResult = gate.runIfCurrent(capturedBeforeRevoke) {
             writes += 1
             "persisted"
-        } else {
-            null
         }
 
         assertNull(staleResult)
         assertEquals(0, writes)
 
-        val currentResult = if (gate.isCurrent(gate.current())) {
+        val currentResult = gate.runIfCurrent(gate.current()) {
             writes += 1
             "persisted"
-        } else {
-            null
         }
 
         assertNotNull(currentResult)

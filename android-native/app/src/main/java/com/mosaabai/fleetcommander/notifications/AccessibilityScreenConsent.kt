@@ -54,10 +54,10 @@ internal object AccessibilityScreenConsent {
         expectedGeneration: String,
         action: () -> T,
     ): T? = withConsentLock {
-        if (!readCurrentConsent(context) || !generationGate.isCurrent(expectedGeneration)) {
+        if (!readCurrentConsent(context)) {
             null
         } else {
-            action()
+            generationGate.runIfCurrent(expectedGeneration, action)
         }
     }
 
@@ -76,7 +76,7 @@ internal object AccessibilityScreenConsent {
                 .commit()
         }.getOrDefault(false)
 
-        if (saved) generationGate.rotate()
+        generationGate.rotateAfterSuccessfulCommit(saved)
         saved
     }
 
@@ -89,7 +89,7 @@ internal object AccessibilityScreenConsent {
                 .commit()
         }.getOrDefault(false)
 
-        if (saved) generationGate.rotate()
+        generationGate.rotateAfterSuccessfulCommit(saved)
         saved
     }
 
