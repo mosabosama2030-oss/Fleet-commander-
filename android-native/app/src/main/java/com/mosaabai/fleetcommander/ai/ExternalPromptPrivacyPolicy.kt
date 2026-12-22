@@ -29,9 +29,9 @@ internal object ExternalPromptPrivacyPolicy {
 
     private fun normalizeArabicDigits(text: String): String = buildString(text.length) {
         text.forEach { char ->
-            val normalized = when (char) {
-                in '\\u0660'..'\\u0669' -> '0' + (char.code - '\\u0660'.code)
-                in '\\u06F0'..'\\u06F9' -> '0' + (char.code - '\\u06F0'.code)
+            val normalized = when (char.code) {
+                in 0x0660..0x0669 -> ('0'.code + char.code - 0x0660).toChar()
+                in 0x06F0..0x06F9 -> ('0'.code + char.code - 0x06F0).toChar()
                 else -> char
             }
             append(normalized)
