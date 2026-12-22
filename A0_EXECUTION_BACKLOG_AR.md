@@ -256,3 +256,45 @@
 - قد يعني الأول تعطيل العروض الحية دون اتصال، أو رفض offline mode بالكامل. لا يحسم هذا الملحق التفسير ولا يغير الكود؛ يلزم تطابق صريح مع سجل قرارات Human Director.
 
 STATUS: MAIN_HAS_MERGED_GPS_STACK / INTAKE_AND_CONSENT_PR_CHAINS_ALIGNED / CURRENT_HEAD_CI_SUCCESS / A0_OPEN / DEVICE_ACCEPTANCE_NOT_RUN / NO_MERGE / NO_RELEASE.
+
+## 9.8 تحديث سلسلة Intake / Consent بعد إصلاح إعادة المحاولة والسباق — 2026-12-22
+
+### حالة الفروع وطلبات الدمج — VERIFIED
+
+| PR | Base → Head | الحالة | الدليل الحالي |
+|---|---|---|---|
+| #162 | main fa12fb82eeeb603fa8bf50535e664db1a2655578 → 5b47c97bc8b9f328193ff5837e456b6796d81d71 | OPEN / DRAFT | طبقة جودة intake؛ CI السابق على exact head: push 50888913727 وpull_request 50888924207 SUCCESS |
+| #164 | main fa12fb82... → docs branch 0ddcbe48605c785445b63858241d4e79dc54a67f قبل هذا التحديث | OPEN / READY | فرع توثيقي مستقل؛ لا توجد موافقة مراجعة مسجلة |
+| #166 | #162 head 5b47c97... → 89985ba7186397fd3ae27608653baad9fad63a8e | OPEN / DRAFT | تنفيذ سابق لبوابة الموافقة؛ لا تدمجه بجانب #168 لأن محتوى الموافقة مكرر |
+| #168 | #162 head 5b47c97... → 7662769ae940ad5a15f5284780fa12fac6a6b8eb | OPEN / DRAFT | يجمع بوابة موافقة #166 مع إصلاح retry الخاص بـ#167؛ CI pull_request 51110752011 SUCCESS على exact head |
+| #170 | #168 head 7662769... → 960ae37374396b90e695a8e72fd55c3a5e621617 | OPEN / DRAFT | يضيف consent-generation guard، disclosure version 2 واختبارات failed-commit؛ CI push 51118370339 وpull_request 51118396055 SUCCESS على exact head |
+
+ترتيب الاعتمادية المقترح: #162 → #168 → #170. PR #166 مسار سابق مكرر لطبقة الموافقة، ويُترك مفتوحًا للمراجعة/قرار Human Director؛ لا تدمج #166 و#168 معًا. PR #164 توثيقي مستقل على main.
+
+### إصلاحات الالتقاط والخصوصية — VERIFIED IN SOURCE / CI
+
+- #168: gate ذري لبصمة العرض؛ يسمح بإعادة محاولة العرض نفسه بعد فشل الإدخال المحلي، ولا يسمح لفشل قديم بمسح بصمة عرض أحدث؛ CancellationException يعاد رميه.
+- #170: يلتقط ConsentGenerationGate هوية الجيل الذي صرّح بقراءة الشاشة، ثم يطلب الجيل نفسه عند الحفظ المشفر والنشر. revoke ثم regrant يغير الجيل ويجعل snapshot المعلّق من الجيل السابق غير صالح.
+- لا يتم تدوير الجيل عند فشل حفظ تفضيلات الموافقة؛ أضيف اختبار لذلك، واختبار لرفض تنفيذ write action ببصمة جيل قديمة.
+- استخدم استخراج CharSequence محدودًا ومحميًا من الاستثناءات في مسار شاشة Accessibility؛ فشل length/subSequence يؤدي إلى التخطي الآمن بدل إسقاط مسار الخدمة.
+- تم تصحيح نص الإفصاح: الوقت المحفوظ هو وقت رصد العرض؛ النموذج الحالي لا يستخرج وقت الالتقاط أو ETA.
+- رُفعت CURRENT_DISCLOSURE_VERSION إلى 2؛ النسخة 1 لا تُقبل بعد تحديث الإفصاح، وعلى المستخدم قبول الإفصاح المصحح صراحةً.
+- CI الحالي لـ#170 على SHA 960ae37374396b90e695a8e72fd55c3a5e621617: push 51118370339 وpull_request 51118396055، وكلاهما SUCCESS في Kotlin unit tests وDebug APK assemble وAPK verification وartifact upload.
+
+### تحليل السباق — INFERRED ثم FIXED IN PR #170
+
+INFERRED من ترتيب الكود السابق، وليس من إعادة إنتاج على جهاز فعلي: كان فحص الموافقة وقراءة/تحليل الشاشة في critical section، ثم يحدث handoff غير متزامن، ثم فحص الموافقة مرة ثانية قبل الحفظ. إذا سُحبت الموافقة ثم مُنحت مجددًا قبل تنفيذ coroutine القديمة، فقد ينجح الفحص المنطقي لمجرد أن الموافقة الحالية عادت true. الإصلاح يربط الحدث بجيل الموافقة ذاته ويمنع قبول عمل من جيل سابق.
+
+حدود الدليل: اجتياز unit tests وCI لا يثبت دورة حياة Android OEM أو سلوك callbacks الفعلية على الهاتف. المراجعة الأمنية المستقلة والاختبار الميداني لازمان.
+
+### مراجعات وبوابات لم تُغلق — UNKNOWN / NOT RUN
+
+- عدد المراجعات المستقلة المسجلة على PRs #162/#164/#166/#168/#170: صفر عند آخر فحص.
+- Ruleset 28809713 نشط، لكن required_approving_review_count=0 وrequired_reviewers=[] وrequire_code_owner_review=false. هذا اختلاف عن شرط المراجعة الإجرائي في تعليمات المشروع؛ لا يُعد غياب الشرط التقني تصريحًا بتجاوز المراجعة المستقلة.
+- اختبارات هاتف فعلي، OEM lifecycle، Uber Driver/DiDi Captain الحالي، سحب/إعادة منح Accessibility تحت callbacks النظام الفعلية: NOT RUN.
+- Google Play declaration/review، legal/privacy review، retention/deletion decision، Cairo-road acceptance: NOT RUN / NOT VERIFIED.
+- A0-05/06/08/09 وA0-14/15 وA0-17 وA0-22 تبقى وفق سجلها السابق؛ لا يتخذ هذا التحديث قرارًا ماليًا أو خلفيًا أو متعلقًا بالاحتفاظ.
+
+MAIN STATUS — VERIFIED: main ما زال عند fa12fb82eeeb603fa8bf50535e664db1a2655578؛ لم يُكتب إلى main في هذه الجولة، ولم يُدمج PR أو يُنشر Release.
+
+STATUS: INTAKE_RETRY_CI_VERIFIED / CONSENT_GENERATION_CI_VERIFIED / DISCLOSURE_V2_RECONSENT_REQUIRED / INDEPENDENT_REVIEW_PENDING / DEVICE_ACCEPTANCE_NOT_RUN / A0_OPEN / NO_MERGE / NO_RELEASE.

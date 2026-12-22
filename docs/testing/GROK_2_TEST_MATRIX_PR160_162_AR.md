@@ -129,3 +129,47 @@ CI job: `Kotlin Native unit tests and debug APK`؛ تضمنت الخطوات Run
 **Failure/fix trace:** run `50877644772` على الرأس السابق `7079adabe5231039fd1248f67f4a5be85da5b927` فشل في Kotlin compilation بسبب مرجع `appContext`؛ عُرّف application context في الرأس الحالي ثم نجح run `50878738777`.
 
 **Acceptance status:** CI_VERIFIED_FOR_EXACT_HEAD / ANDROID_DEVICE_AND_UBER_DIDI_UI_NOT_RUN / PLAY_CONSOLE_NOT_VERIFIED / CAIRO_ROAD_ACCEPTANCE_NOT_RUN.
+
+## 6. تحديث اختبار بوابة الموافقة وإعادة المحاولة — 2026-12-22
+
+### سلسلة الاعتمادية
+
+| الطبقة | PR | التبعية | الحالة |
+|---|---:|---|---|
+| جودة intake | #162 | main | CI سابق exact-head SUCCESS |
+| موافقة + retry | #168 | #162 | CI exact-head 7662769... SUCCESS |
+| consent generation + disclosure v2 | #170 | #168 | CI exact-head 960ae37374396b90e695a8e72fd55c3a5e621617 SUCCESS |
+| وثائق A0/المعمارية | #164 | main | وثائق فقط؛ لا product CI |
+
+PR #166 مسار سابق يحتوي موافقة الشاشة ذاتها التي جُمعت داخل #168. اتركه للمراجعة وقرار Human Director؛ لا تدمج #166 مع #168.
+
+### مصفوفة consent-generation — VERIFIED SOURCE + CI
+
+| ID | السيناريو | السلوك المطلوب | الاختبار/الدليل | حالة الدليل |
+|---|---|---|---|---|
+| GEN-01 | snapshot يقرأ تحت generation A | يحتفظ بهوية A طوال المعالجة | captured generation remains current | Unit CI SUCCESS |
+| GEN-02 | revoke ثم regrant | generation يتغير ولا يقبل A | revokeAndRegrantRotateGenerationAndInvalidateQueuedSnapshot | Unit CI SUCCESS |
+| GEN-03 | final write يحمل generation قديمًا | لا ينفذ append/publish action | staleGenerationCannotEnterFinalPersistenceCriticalSection / runIfCurrent | Unit CI SUCCESS |
+| GEN-04 | SharedPreferences commit يفشل | لا يتغير generation | failedPreferenceCommitDoesNotRotateGeneration | Unit CI SUCCESS |
+| GEN-05 | commit ناجح | تدوير generation | successfulPreferenceCommitRotatesGeneration | Unit CI SUCCESS |
+| GEN-06 | الإفصاح يتغير من v1 إلى v2 | قبول v1 يُرفض وتتطلب الموافقة مجددًا | AccessibilityScreenConsentTest version gate | Unit CI SUCCESS |
+| GEN-07 | CharSequence framework قديم/معطوب | لا ينهار parser/service على length/subSequence | bounded helper + safelySkipsCharSequencesThatThrow | Unit CI SUCCESS |
+| GEN-08 | coroutine قديمة بعد revoke/regrant | رفض الحفظ والنشر؛ تحرير fingerprint الخاص بالمحاولة القديمة | captured token required at final encrypted append/publish | Static + unit CI; device NOT RUN |
+
+### أدلة التشغيل الدقيقة — VERIFIED
+
+- PR #168 head 7662769ae940ad5a15f5284780fa12fac6a6b8eb: pull_request run 51110752011 SUCCESS.
+- PR #170 current head 960ae37374396b90e695a8e72fd55c3a5e621617:
+  - Push run 51118370339: SUCCESS.
+  - Pull-request run 51118396055: SUCCESS.
+- كلا تشغيلَي #170 أكمل: Kotlin unit tests، Debug APK assembly، APK verification، artifact upload.
+
+### حدود الاختبار — NOT RUN / UNKNOWN
+
+- لم تُشغّل اختبارات Gradle محليًا خارج GitHub Actions.
+- لا Android handset/instrumentation أو OEM lifecycle أو Uber/DiDi live app validation.
+- لا Play Console declaration/review أو legal/privacy/retention acceptance.
+- لا Cairo-road acceptance.
+- لا independent security review مسجل حتى الآن.
+
+QA STATE: EXACT_HEAD_CI_SUCCESS / CONSENT_GENERATION_UNIT_COVERAGE_PRESENT / INDEPENDENT_REVIEW_PENDING / DEVICE_ACCEPTANCE_NOT_RUN / A0_OPEN / NO_MERGE / NO_RELEASE.

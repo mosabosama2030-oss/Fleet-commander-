@@ -158,3 +158,38 @@
 - CI does not equal field acceptance and does not authorize release.
 
 **STATUS:** #160/#161 MERGED BY OWNER / #162 + #166 OPEN DRAFT / EXACT-HEAD CI SUCCESS / A0 OPEN / DEVICE AND PLAY ACCEPTANCE NOT RUN / NO MERGE / NO DEPLOY.
+
+## 9. متابعة سلسلة intake والموافقة — 2026-12-22
+
+### الحالة الحالية — VERIFIED
+
+- #162 هو أساس intake على main head fa12fb82eeeb603fa8bf50535e664db1a2655578، branch head 5b47c97bc8b9f328193ff5837e456b6796d81d71.
+- #168 مبني على #162؛ يجمع تنفيذ الموافقة السابق من #166 مع إصلاح retry للعرض الثابت بعد فشل الإدخال.
+- #170 مبني على #168 head 7662769ae940ad5a15f5284780fa12fac6a6b8eb؛ head الحالي 960ae37374396b90e695a8e72fd55c3a5e621617.
+- #166 باقٍ OPEN / DRAFT لكنه ليس مسار دمج إضافيًا إلى جانب #168؛ محتوى الموافقة متضمن في #168. لا تُدمج الاثنين معًا.
+- #164 فرع توثيقي مستقل فوق main، ولا يغيّر product code.
+- لا توجد مراجعات PR مستقلة مسجلة في #162/#164/#166/#168/#170 عند آخر فحص.
+
+### الإصلاح الأمني الإضافي — INFERRED / FIXED IN SOURCE
+
+فحص مسار الموافقة كشف احتمالًا في الكود السابق: snapshot كان يُقرأ أثناء موافقة صحيحة، ثم ينتقل إلى coroutine غير متزامنة، وكان الحفظ النهائي يكتفي بالتحقق من كون الموافقة الحالية صحيحة. revoke ثم regrant قبل تنفيذ coroutine قد يجعل snapshot القديم يُقبل تحت موافقة جديدة. هذا INFERRED من control flow ولم يُعد إنتاجه على هاتف.
+
+في #170 أصبح لكل grant/revoke ناجح consent generation مختلف. تلتقط قراءة الشاشة generation وتقدمه إلى ingestor؛ الحفظ المشفر والنشر لا يحدثان إلا إذا كان الجيل نفسه ما زال مقبولاً داخل القفل النهائي. كما أن فشل SharedPreferences.commit() لا يغيّر generation. تمت إضافة اختبارات للرفض بعد revoke/regrant ولحالة فشل commit.
+
+### إفصاح البيانات — VERIFIED IN SOURCE
+
+- الحقول المهيأة للحفظ تشمل وقت رصد العرض، ولا يوجد في نموذج العرض الحالي حقل pickup ETA/time.
+- تم تصحيح نص الإفصاح كيلا يدعي استخراج وقت الالتقاط، وتم رفع disclosure version إلى 2. بذلك لا تُقبل موافقة محفوظة للنسخة 1، ويُطلب من المستخدم قبول النص المصحح.
+- مسار CharSequence في قراءة Accessibility يستخدم الآن helper محدودًا وآمنًا من الاستثناءات بدل الوصول المباشر إلى length/subSequence.
+
+### CI — VERIFIED ON EXACT HEAD
+
+PR #168 head 7662769ae940ad5a15f5284780fa12fac6a6b8eb: pull_request run 51110752011 SUCCESS.
+PR #170 head 960ae37374396b90e695a8e72fd55c3a5e621617:
+- push run 51118370339 SUCCESS.
+- pull_request run 51118396055 SUCCESS.
+- كلا التشغيلين أكمل Kotlin unit tests، Debug APK assembly، APK verification وartifact upload.
+
+### حدود القبول — UNKNOWN / NOT RUN
+
+اختبارات CI ليست قبول هاتف. Physical handset/OEM lifecycle، تكامل Uber/DiDi الحقيقي، Play Console declaration، legal/privacy/retention، وCairo-road acceptance لم تُنفّذ. A0 يبقى OPEN. لا دمج ولا نشر ولا Release في هذا التحديث.
