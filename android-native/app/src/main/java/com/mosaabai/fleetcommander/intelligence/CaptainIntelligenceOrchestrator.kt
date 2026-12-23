@@ -156,35 +156,52 @@ object CaptainIntelligenceOrchestrator {
             }
 
             UnifiedDrivingAction.ACCEPT_OFFER,
-            UnifiedDrivingAction.SKIP_OFFER -> {
-                val blockers = offerBlockers(input, base)
-                if (blockers.isNotEmpty()) {
-                    val guarded = base.copy(
-                        action = UnifiedDrivingAction.OFFER_NEEDS_EVALUATION,
-                        status = UnifiedDrivingDecisionStatus.NEEDS_DATA,
-                        headlineArabic = "نتيجة العرض لا تطابق الإشارة الحية",
-                        spokenMessageArabic = "لا تستخدم توصية العرض السابقة. أعد ربط التقييم بمعرّف العرض الحالي وراجع القرار في التطبيق الأصلي.",
-                        reasonArabic = blockers.joinToString(" · "),
-                        destinationZoneId = null,
-                        estimatedNetEgp = null,
-                        estimatedNetPerHourEgp = null,
-                        estimatedNetPerKmEgp = null,
-                        offerRecommendation = null,
-                    )
+            UnifiedDrivingAction.SKIP_OFFER,
+            UnifiedDrivingAction.WAIT_FOR_OFFER -> {
+                // WAIT_FOR_OFFER may also be a general in-motion wait instruction.
+                // Only a wait decision carrying an offer ID is tied to a live offer card.
+                val isOfferBoundWait = base.action == UnifiedDrivingAction.WAIT_FOR_OFFER &&
+                    !base.sourceOfferId.isNullOrBlank()
+                if (base.action != UnifiedDrivingAction.WAIT_FOR_OFFER || isOfferBoundWait) {
+                    val blockers = offerBlockers(input, base)
+                    if (blockers.isNotEmpty()) {
+                        val guarded = base.copy(
+                            action = UnifiedDrivingAction.OFFER_NEEDS_EVALUATION,
+                            status = UnifiedDrivingDecisionStatus.NEEDS_DATA,
+                            headlineArabic = "نتيجة العرض لا تطابق الإشارة الحية",
+                            spokenMessageArabic = "لا تستخدم توصية العرض السابقة. أعد ربط التقييم بمعرّف العرض الحالي وراجع القرار في التطبيق الأصلي.",
+                            reasonArabic = blockers.joinToString(" · "),
+                            destinationZoneId = null,
+                            estimatedNetEgp = null,
+                            estimatedNetPerHourEgp = null,
+                            estimatedNetPerKmEgp = null,
+                            offerRecommendation = null,
+                        )
+                        return report(
+                            input, guarded, CaptainIntelligenceStatus.BLOCKED,
+                            "تم إبطال نتيجة العرض غير المطابقة",
+                            emptyList(), blockers, true,
+                        )
+                    }
+
+                    val areaContext = offerFlowContext(input.zoneOfferFlow)
                     return report(
-                        input, guarded, CaptainIntelligenceStatus.BLOCKED,
-                        "تم إبطال نتيجة العرض غير المطابقة",
-                        emptyList(), blockers, true,
+                        input, base,
+                        if (areaContext.isEmpty()) CaptainIntelligenceStatus.COHERENT else CaptainIntelligenceStatus.GUARDED,
+                        "اقتصاد العرض الحالي هو المرجع؛ تاريخ المنطقة سياق مساعد",
+                        listOf("هوية العرض الحي تطابق بطاقة الاقتصاد.", "القرار الفردي لا يُستبدل بمتوسط عروض المنطقة."),
+                        areaContext,
+                        false,
                     )
                 }
-
-                val areaContext = offerFlowContext(input.zoneOfferFlow)
+                // Unbound WAIT_FOR_OFFER comes from the in-motion wait policy, not an offer card.
+                val context = offerFlowContext(input.zoneOfferFlow)
                 return report(
                     input, base,
-                    if (areaContext.isEmpty()) CaptainIntelligenceStatus.COHERENT else CaptainIntelligenceStatus.GUARDED,
-                    "اقتصاد العرض الحالي هو المرجع؛ تاريخ المنطقة سياق مساعد",
-                    listOf("هوية العرض الحي تطابق بطاقة الاقتصاد.", "القرار الفردي لا يُستبدل بمتوسط عروض المنطقة."),
-                    areaContext,
+                    if (context.isEmpty()) CaptainIntelligenceStatus.COHERENT else CaptainIntelligenceStatus.GUARDED,
+                    "توصية الانتظار مرتبطة بأداء التشغيل المرصود",
+                    listOf("توصية الانتظار لا تنشئ عرضًا ولا تعتمد على بطاقة قديمة."),
+                    context,
                     false,
                 )
             }
@@ -276,6 +293,7 @@ object CaptainIntelligenceOrchestrator {
     ): List<String> = buildList {
         val expectedRecommendation = when (decision.action) {
             UnifiedDrivingAction.ACCEPT_OFFER -> ShiftRecommendation.ACCEPT
+            UnifiedDrivingAction.WAIT_FOR_OFFER -> ShiftRecommendation.WAIT
             UnifiedDrivingAction.SKIP_OFFER -> ShiftRecommendation.SKIP
             else -> null
         }
