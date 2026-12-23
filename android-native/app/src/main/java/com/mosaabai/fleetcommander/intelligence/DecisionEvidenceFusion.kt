@@ -22,11 +22,16 @@ enum class DecisionEvidenceSource {
     GPS_FOREGROUND_SERVICE,
     DRIVER_INPUT,
     ENCRYPTED_LOCAL_STORE,
-    DRIVER_CONFIRMED_ROUTE;
+    DRIVER_CONFIRMED_ROUTE,
+    /** Normalized in-app offer feed; the upstream notification/accessibility producer may vary. */
+    LOCAL_OFFER_PIPELINE,
+    /** Current local shift and vehicle state assembled from encrypted records plus driver inputs. */
+    LOCAL_OPERATIONAL_CONTEXT;
 
     fun supports(dimension: DecisionEvidenceDimension): Boolean = when (this) {
         ACCESSIBILITY_READER,
-        NOTIFICATION_LISTENER -> dimension == DecisionEvidenceDimension.OFFER
+        NOTIFICATION_LISTENER,
+        LOCAL_OFFER_PIPELINE -> dimension == DecisionEvidenceDimension.OFFER
 
         GPS_FOREGROUND_SERVICE -> dimension == DecisionEvidenceDimension.GPS_TELEMETRY
 
@@ -40,6 +45,11 @@ enum class DecisionEvidenceSource {
             DecisionEvidenceDimension.SHIFT_STATE,
             DecisionEvidenceDimension.VEHICLE_PROFILE,
             DecisionEvidenceDimension.ZONE_HISTORY,
+        )
+
+        LOCAL_OPERATIONAL_CONTEXT -> dimension in setOf(
+            DecisionEvidenceDimension.SHIFT_STATE,
+            DecisionEvidenceDimension.VEHICLE_PROFILE,
         )
 
         DRIVER_CONFIRMED_ROUTE -> dimension == DecisionEvidenceDimension.CONFIRMED_ROUTE
