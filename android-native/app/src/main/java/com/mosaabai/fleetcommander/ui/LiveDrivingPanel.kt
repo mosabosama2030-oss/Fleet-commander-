@@ -41,6 +41,9 @@ import androidx.compose.ui.unit.sp
 import com.mosaabai.fleetcommander.core.LocalizedDecimalInput
 import com.mosaabai.fleetcommander.intelligence.CaptainDecisionEvidenceAdapter
 import com.mosaabai.fleetcommander.intelligence.CaptainDecisionEvidenceInput
+import com.mosaabai.fleetcommander.intelligence.CaptainIntelligenceInput
+import com.mosaabai.fleetcommander.intelligence.CaptainIntelligenceOrchestrator
+import com.mosaabai.fleetcommander.intelligence.CaptainIntelligenceReport
 import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.core.ShiftSessionPolicy
 import com.mosaabai.fleetcommander.driving.DrivingPhase
@@ -178,6 +181,7 @@ fun LiveDrivingPanel(
     val drivingDecisionStabilityGate = remember { DrivingDecisionStabilityGate() }
     val drivingDecisionAnnouncementGate = remember { DrivingDecisionAnnouncementGate() }
     var unifiedDrivingDecision by remember { mutableStateOf<UnifiedDrivingDecision?>(null) }
+    var captainIntelligenceReport by remember { mutableStateOf<CaptainIntelligenceReport?>(null) }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -585,6 +589,13 @@ fun LiveDrivingPanel(
         telemetry.speedKmh,
         gpsFreshness.status,
         stableMovementZoneId,
+        decisionEvidenceReport,
+        shiftGoalForecast,
+        currentZoneOfferFlowBriefing,
+        zoneRepositionReport,
+        evidenceRouteInputs,
+        manualRouteUsable,
+        alternativeZoneIdText,
         nowEpochMillis / 5_000L,
     ) {
         val rawUnifiedDecision = UnifiedDrivingDecisionLoop.evaluate(
@@ -600,7 +611,25 @@ fun LiveDrivingPanel(
                 nowEpochMillis = nowEpochMillis,
             ),
         )
-        unifiedDrivingDecision = drivingDecisionStabilityGate.apply(rawUnifiedDecision, nowEpochMillis)
+        val stableDecision = drivingDecisionStabilityGate.apply(rawUnifiedDecision, nowEpochMillis)
+        val synthesis = CaptainIntelligenceOrchestrator.reconcile(
+            CaptainIntelligenceInput(
+                nowEpochMillis = nowEpochMillis,
+                phase = telemetry.phase,
+                decision = stableDecision,
+                evidence = decisionEvidenceReport,
+                shiftForecast = shiftGoalForecast,
+                zoneOfferFlow = currentZoneOfferFlowBriefing,
+                zoneReposition = zoneRepositionReport,
+                stableMovementZoneId = stableMovementZoneId,
+                confirmedRouteZoneIds = evidenceRouteInputs.mapTo(linkedSetOf()) { it.zoneId },
+                manualConfirmedRouteZoneId = alternativeZoneIdText.trim()
+                    .takeIf { manualRouteUsable },
+                latestOfferId = latestRideOffer?.id,
+            ),
+        )
+        captainIntelligenceReport = synthesis
+        unifiedDrivingDecision = synthesis.finalDecision
     }
 
     LaunchedEffect(unifiedDrivingDecision, voiceOutputEnabled, nowEpochMillis / 5_000L) {
@@ -1271,6 +1300,7 @@ fun LiveDrivingPanel(
                     Text(unified.headlineArabic, color = actionColor, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Text(unified.spokenMessageArabic, color = DrivingPanelText, fontSize = 11.sp)
                     Text(unified.reasonArabic, color = DrivingPanelMuted, fontSize = 10.sp)
+                    CaptainIntelligenceSynthesisPanel(report = captainIntelligenceReport)
                     if (unified.status == UnifiedDrivingDecisionStatus.PENDING_STABILITY) {
                         Text(
                             "لم يتم تثبيت أمر التحرك بعد؛ لا تبدأ إعادة التموضع الآن.",
