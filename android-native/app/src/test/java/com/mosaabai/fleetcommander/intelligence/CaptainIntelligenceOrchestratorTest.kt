@@ -218,6 +218,68 @@ class CaptainIntelligenceOrchestratorTest {
         assertNotNull(result.headlineArabic)
     }
 
+    @Test
+    fun waitRecommendationForTheCurrentOfferMustMatchTheLiveOfferId() {
+        val result = CaptainIntelligenceOrchestrator.reconcile(
+            CaptainIntelligenceInput(
+                nowEpochMillis = 1_000_000L,
+                phase = DrivingPhase.SEARCHING_EMPTY,
+                decision = waitOfferDecision("old-offer"),
+                evidence = null,
+                shiftForecast = null,
+                zoneOfferFlow = null,
+                zoneReposition = null,
+                stableMovementZoneId = null,
+                confirmedRouteZoneIds = emptySet(),
+                latestOfferId = "new-offer",
+            ),
+        )
+
+        assertEquals(UnifiedDrivingAction.OFFER_NEEDS_EVALUATION, result.finalDecision?.action)
+        assertEquals(CaptainIntelligenceStatus.BLOCKED, result.status)
+    }
+
+    @Test
+    fun genericWaitWithoutOfferIdIsNotMistakenForAStaleOffer() {
+        val result = CaptainIntelligenceOrchestrator.reconcile(
+            CaptainIntelligenceInput(
+                nowEpochMillis = 1_000_000L,
+                phase = DrivingPhase.SEARCHING_EMPTY,
+                decision = UnifiedDrivingDecision(
+                    action = UnifiedDrivingAction.WAIT_FOR_OFFER,
+                    status = UnifiedDrivingDecisionStatus.READY,
+                    interactionMode = DriverInteractionMode.SCREEN_ALLOWED,
+                    headlineArabic = "انتظر",
+                    spokenMessageArabic = "انتظر عرضًا أفضل",
+                    reasonArabic = "لا يوجد عرض حالي.",
+                ),
+                evidence = null,
+                shiftForecast = null,
+                zoneOfferFlow = null,
+                zoneReposition = null,
+                stableMovementZoneId = null,
+                confirmedRouteZoneIds = emptySet(),
+                latestOfferId = null,
+            ),
+        )
+
+        assertEquals(UnifiedDrivingAction.WAIT_FOR_OFFER, result.finalDecision?.action)
+        assertFalse(result.guardApplied)
+    }
+
+    private fun waitOfferDecision(offerId: String) = UnifiedDrivingDecision(
+        action = UnifiedDrivingAction.WAIT_FOR_OFFER,
+        status = UnifiedDrivingDecisionStatus.READY,
+        interactionMode = DriverInteractionMode.SCREEN_ALLOWED,
+        headlineArabic = "انتظر",
+        spokenMessageArabic = "انتظر عرضًا أفضل",
+        reasonArabic = "توصية اقتصادية للعرض الحالي.",
+        sourceOfferId = offerId,
+        offerRecommendation = ShiftRecommendation.WAIT,
+        requiresDriverConfirmation = true,
+        automaticRideActionPerformed = false,
+    )
+
     private fun movementInput() = CaptainIntelligenceInput(
         nowEpochMillis = 1_000_000L,
         phase = DrivingPhase.SEARCHING_EMPTY,
