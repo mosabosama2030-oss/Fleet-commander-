@@ -249,6 +249,9 @@ object CaptainIntelligenceOrchestrator {
         if (input.phase != DrivingPhase.SEARCHING_EMPTY) {
             add("إعادة التموضع مسموحة فقط أثناء البحث عن رحلة دون راكب.")
         }
+        if (!decision.requiresDriverConfirmation || decision.automaticRideActionPerformed) {
+            add("تأكيد السائق إلزامي، ولا يجوز أن يكون أي إجراء آلي قد نُفذ.")
+        }
         if (destination == null) {
             add("لا توجد وجهة حركة محددة.")
         } else {
