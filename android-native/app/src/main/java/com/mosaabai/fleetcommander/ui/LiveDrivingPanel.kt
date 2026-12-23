@@ -39,6 +39,8 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mosaabai.fleetcommander.core.LocalizedDecimalInput
+import com.mosaabai.fleetcommander.intelligence.CaptainDecisionEvidenceAdapter
+import com.mosaabai.fleetcommander.intelligence.CaptainDecisionEvidenceInput
 import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.core.ShiftSessionPolicy
 import com.mosaabai.fleetcommander.driving.DrivingPhase
@@ -444,6 +446,61 @@ fun LiveDrivingPanel(
             nowEpochMillis = nowEpochMillis,
         )
     }
+    // A read-only cross-feature evidence summary. It never authorizes or performs movement.
+    val evidenceRouteInputs = remember(
+        confirmedDestinationRoutes,
+        manualRouteUsable,
+        alternativeZoneIdText,
+        manualAlternativeTravelKm,
+        manualAlternativeTravelMinutes,
+        alternativeRouteConfirmedAtEpochMillis,
+    ) {
+        buildList {
+            addAll(confirmedDestinationRoutes)
+            if (manualRouteUsable) {
+                add(
+                    ZoneRepositionRouteInput(
+                        zoneId = alternativeZoneIdText.trim(),
+                        travelDistanceKm = manualAlternativeTravelKm,
+                        travelDurationMinutes = manualAlternativeTravelMinutes,
+                        observedAtEpochMillis = alternativeRouteConfirmedAtEpochMillis,
+                    ),
+                )
+            }
+        }
+    }
+    val decisionEvidenceReport = remember(
+        nowEpochMillis,
+        telemetry,
+        activeShiftSession,
+        targetNet,
+        actualNetEgp,
+        remainingMinutes,
+        remainingKilometers,
+        profile,
+        timeValue,
+        currentZoneEstimate,
+        latestRideOffer,
+        evidenceRouteInputs,
+    ) {
+        CaptainDecisionEvidenceAdapter.evaluate(
+            CaptainDecisionEvidenceInput(
+                nowEpochMillis = nowEpochMillis,
+                telemetry = telemetry,
+                activeShift = activeShiftSession,
+                targetNetEgp = targetNet,
+                actualNetEgp = actualNetEgp,
+                remainingMinutes = remainingMinutes,
+                remainingKilometers = remainingKilometers,
+                vehicleProfile = profile,
+                timeValueEgpPerHour = timeValue,
+                currentZone = currentZoneEstimate,
+                latestOffer = latestRideOffer,
+                confirmedRoutes = evidenceRouteInputs,
+            ),
+        )
+    }
+
     val rawMovementCandidateZoneId = when {
         confirmedDestinationRoutes.isNotEmpty() -> zoneRepositionReport?.recommendedZoneId
         manualRouteUsable -> alternativeZoneEstimate?.zoneId
@@ -1013,6 +1070,7 @@ fun LiveDrivingPanel(
                         },
                         color = DrivingPanelAccent, fontSize = 9.sp
                     )
+                    DecisionEvidenceFusionPanel(report = decisionEvidenceReport)
                     Text(
                         "ترتيب عدة وجهات — سطر لكل منطقة: zoneId|المسافة_كم|الوقت_دقيقة",
                         color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 11.sp
