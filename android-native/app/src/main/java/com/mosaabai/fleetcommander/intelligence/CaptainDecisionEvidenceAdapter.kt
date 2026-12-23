@@ -100,7 +100,7 @@ object CaptainDecisionEvidenceAdapter {
     private fun addGpsEvidence(input: CaptainDecisionEvidenceInput): DecisionEvidenceObservation? {
         val telemetry = input.telemetry
         val fixAt = telemetry.lastFixEpochMillis ?: return null
-        telemetry.zoneCellId?.takeIf { it.isNotBlank() } ?: return null
+        if (telemetry.zoneCellId.isNullOrBlank()) return null
         // The fusion engine classifies stale/future timestamps so the UI can explain
         // the exact blocker instead of collapsing every rejected fix into "missing".
         val speed = telemetry.speedKmh
