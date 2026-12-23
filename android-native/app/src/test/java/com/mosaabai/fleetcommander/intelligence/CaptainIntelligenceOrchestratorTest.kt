@@ -44,6 +44,20 @@ class CaptainIntelligenceOrchestratorTest {
     }
 
     @Test
+    fun movementRequiresDriverConfirmationAndMustNeverPerformAnAutomaticAction() {
+        listOf(
+            moveDecision().copy(requiresDriverConfirmation = false),
+            moveDecision().copy(automaticRideActionPerformed = true),
+        ).forEach { unsafeDecision ->
+            val result = CaptainIntelligenceOrchestrator.reconcile(
+                movementInput().copy(decision = unsafeDecision),
+            )
+            assertEquals(UnifiedDrivingAction.HOLD_POSITION, result.finalDecision?.action)
+            assertTrue(result.cautions.any { it.contains("تأكيد السائق إلزامي") })
+        }
+    }
+
+    @Test
     fun aDifferentStableZoneCannotAuthorizeTheRankedDestination() {
         val result = CaptainIntelligenceOrchestrator.reconcile(
             movementInput().copy(stableMovementZoneId = "dokki"),
