@@ -197,7 +197,7 @@ class DecisionEvidenceFusionEngineTest {
             observations = emptyList(),
             requirements = listOf(
                 requirement(DecisionEvidenceDimension.OFFER),
-                requirement(DecisionEvidenceDimension.ROUTE, required = false),
+                requirement(DecisionEvidenceDimension.CONFIRMED_ROUTE, required = false),
             ),
         )
 
