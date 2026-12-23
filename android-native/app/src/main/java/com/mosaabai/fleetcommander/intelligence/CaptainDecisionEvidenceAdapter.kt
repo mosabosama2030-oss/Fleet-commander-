@@ -3,7 +3,6 @@ package com.mosaabai.fleetcommander.intelligence
 import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.core.ShiftSessionRules
 import com.mosaabai.fleetcommander.driving.DrivingTelemetrySnapshot
-import com.mosaabai.fleetcommander.driving.GpsSignalFreshnessPolicy
 import com.mosaabai.fleetcommander.operations.VehicleOperatingProfile
 import com.mosaabai.fleetcommander.notifications.RideOfferEvent
 import com.mosaabai.fleetcommander.shift.InMotionZoneEstimate
@@ -102,8 +101,8 @@ object CaptainDecisionEvidenceAdapter {
         val telemetry = input.telemetry
         val fixAt = telemetry.lastFixEpochMillis ?: return null
         val cellId = telemetry.zoneCellId?.takeIf { it.isNotBlank() } ?: return null
-        val freshness = GpsSignalFreshnessPolicy.evaluate(fixAt, input.nowEpochMillis)
-        if (!freshness.canAuthorizeMovementRecommendation) return null
+        // The fusion engine classifies stale/future timestamps so the UI can explain
+        // the exact blocker instead of collapsing every rejected fix into "missing".
         val speed = telemetry.speedKmh
         val speedKnown = speed != null && speed.isFinite() && speed >= 0.0
         return DecisionEvidenceObservation(
