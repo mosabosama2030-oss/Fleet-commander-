@@ -40,10 +40,10 @@ object CaptainDecisionEvidenceAdapter {
     fun evaluate(input: CaptainDecisionEvidenceInput): DecisionEvidenceFusionReport {
         require(input.nowEpochMillis > 0L) { "nowEpochMillis must be positive" }
         val observations = buildList {
-            addGpsEvidence(input)?.let(::add)
-            addShiftEvidence(input)?.let(::add)
-            addVehicleEvidence(input)?.let(::add)
-            addZoneEvidence(input)?.let(::add)
+            addGpsEvidence(input)?.let { add(it) }
+            addShiftEvidence(input)?.let { add(it) }
+            addVehicleEvidence(input)?.let { add(it) }
+            addZoneEvidence(input)?.let { add(it) }
             addAll(routeEvidence(input))
             addOfferEvidence(input)?.let(::add)
         }
@@ -100,7 +100,7 @@ object CaptainDecisionEvidenceAdapter {
     private fun addGpsEvidence(input: CaptainDecisionEvidenceInput): DecisionEvidenceObservation? {
         val telemetry = input.telemetry
         val fixAt = telemetry.lastFixEpochMillis ?: return null
-        val cellId = telemetry.zoneCellId?.takeIf { it.isNotBlank() } ?: return null
+        telemetry.zoneCellId?.takeIf { it.isNotBlank() } ?: return null
         // The fusion engine classifies stale/future timestamps so the UI can explain
         // the exact blocker instead of collapsing every rejected fix into "missing".
         val speed = telemetry.speedKmh
@@ -146,7 +146,7 @@ object CaptainDecisionEvidenceAdapter {
         val fuelPrice = profile.fuelPriceEgpPerLiter
         val maintenance = profile.maintenanceCostEgpPerKm
         val timeValue = input.timeValueEgpPerHour
-        if (profile.updatedAtEpochMillis <= 0L || profile.updatedAtEpochMillis > input.nowEpochMillis ||
+        if (profile.updatedAtEpochMillis <= 0L ||
             fuelConsumption?.let { !it.isFinite() || it !in 1.0..50.0 } != false ||
             fuelPrice?.let { !it.isFinite() || it <= 0.0 } != false ||
             maintenance?.let { !it.isFinite() || it < 0.0 } != false ||
@@ -165,7 +165,6 @@ object CaptainDecisionEvidenceAdapter {
     private fun addZoneEvidence(input: CaptainDecisionEvidenceInput): DecisionEvidenceObservation? {
         val zone = input.currentZone ?: return null
         if (zone.zoneId.isBlank() || zone.observedAtEpochMillis <= 0L ||
-            zone.observedAtEpochMillis > input.nowEpochMillis ||
             !zone.realizedNetPerHourEgp.isFinite() ||
             !zone.realizedNetPerKmEgp.isFinite() ||
             zone.sampleCount <= 0
@@ -187,7 +186,7 @@ object CaptainDecisionEvidenceAdapter {
             val duration = route.travelDurationMinutes ?: return@mapNotNull null
             if (route.zoneId.isBlank() || !distance.isFinite() || distance <= 0.0 ||
                 !duration.isFinite() || duration <= 0.0 ||
-                observedAt <= 0L || observedAt > input.nowEpochMillis
+                observedAt <= 0L
             ) return@mapNotNull null
 
             DecisionEvidenceObservation(
@@ -202,8 +201,7 @@ object CaptainDecisionEvidenceAdapter {
     private fun addOfferEvidence(input: CaptainDecisionEvidenceInput): DecisionEvidenceObservation? {
         val offer = input.latestOffer ?: return null
         if (offer.id.isBlank() || offer.sourcePackage != offer.provider.packageName ||
-            offer.receivedAtEpochMillis <= 0L ||
-            offer.receivedAtEpochMillis > input.nowEpochMillis
+            offer.receivedAtEpochMillis < 0L
         ) return null
 
         val completenessFields = listOf(
