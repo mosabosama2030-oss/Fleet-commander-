@@ -7,6 +7,7 @@ data class VehicleOperatingCostBreakdown(
     val fuelCostEgp: Double,
     val wearCostEgp: Double,
     val timeCostEgp: Double,
+    val rentalCostEgp: Double = 0.0,
     val totalCostEgp: Double,
 ) {
     val fuelAndWearCostEgp: Double
@@ -34,7 +35,8 @@ object VehicleOperatingCostEngine {
                 (!vehicle.blendedFuelCostEgpPerKm.isFinite() ||
                     vehicle.blendedFuelCostEgpPerKm !in 0.0..10_000.0)) ||
             !vehicle.maintenanceCostEgpPerKm.isFinite() || vehicle.maintenanceCostEgpPerKm < 0.0 ||
-            !vehicle.timeValueEgpPerHour.isFinite() || vehicle.timeValueEgpPerHour < 0.0
+            !vehicle.timeValueEgpPerHour.isFinite() || vehicle.timeValueEgpPerHour < 0.0 ||
+            !vehicle.rentalCostEgpPerMinute.isFinite() || vehicle.rentalCostEgpPerMinute !in 0.0..100_000.0
         ) return null
 
         val fuelLiters = if (vehicle.blendedFuelCostEgpPerKm == null) {
@@ -44,8 +46,9 @@ object VehicleOperatingCostEngine {
             ?: (requireNotNull(fuelLiters) * vehicle.fuelPriceEgpPerLiter)
         val wearCost = distanceKm * vehicle.maintenanceCostEgpPerKm
         val timeCost = durationMinutes / 60.0 * vehicle.timeValueEgpPerHour
-        val totalCost = fuelCost + wearCost + timeCost
-        if (!listOfNotNull(fuelLiters, fuelCost, wearCost, timeCost, totalCost).all(Double::isFinite)) {
+        val rentalCost = durationMinutes * vehicle.rentalCostEgpPerMinute
+        val totalCost = fuelCost + wearCost + timeCost + rentalCost
+        if (!listOfNotNull(fuelLiters, fuelCost, wearCost, timeCost, rentalCost, totalCost).all(Double::isFinite)) {
             return null
         }
 
@@ -56,6 +59,7 @@ object VehicleOperatingCostEngine {
             fuelCostEgp = fuelCost,
             wearCostEgp = wearCost,
             timeCostEgp = timeCost,
+            rentalCostEgp = rentalCost,
             totalCostEgp = totalCost,
         )
     }
