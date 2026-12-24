@@ -1,6 +1,6 @@
 # Arrizo 5 (2023) with Mitsubishi Lancer 1.8L Engine — Dual-Fuel Operating Profile
 
-Status: DRIVER-CONFIRMED PLANNING PROFILE / DOCUMENTED, NOT YET WIRED INTO THE ANDROID RUNTIME
+Status: DRIVER-CONFIRMED PROFILE / IMPLEMENTATION ADDED ON THIS OPEN PR BRANCH; NOT MERGED, CI/DEVICE VALIDATION PENDING
 
 ## Driver-confirmed vehicle facts
 - Vehicle body/platform: Chery Arrizo 5.
@@ -52,13 +52,26 @@ This is operating contribution, not final accounting profit. It excludes any une
 - Never convert cubic metres to litres or mix units.
 - Do not use factory Arrizo 5 1.5L figures or generic Lancer 1.8L figures as substitutes for measured consumption on this converted dual-fuel vehicle.
 
-## Runtime implementation policy
-The current Android economics kernel accepts a liquid-fuel pair (L/100 km and EGP/L); it does not yet accept the approved blended EGP/km value as a first-class vehicle-profile field or store the EGP 500/shift and EGP 800/full-day rental options with an explicit selected mode. Therefore:
-- This document records the approved planning inputs; it does not prove they are active in the installed Android app.
-- Do not force EGP 1.50 into a litres/100 km or fuel-price field.
-- Until code support is implemented and tested, the runtime must not claim its live offer recommendation has included these two values.
-- The required implementation is a versioned vehicle profile with a blended fuel-cost-per-km override and a rental-amount field with explicit billing-period metadata, compatible encrypted-store migration, per-ride rental allocation, billing-period-level once-only rent deduction, UI binding, and regression tests.
-- Preserve the legacy liquid-fuel fields for other vehicles and backward compatibility. For this converted car, the direct blended EGP/km input takes precedence when configured.
+## Runtime implementation state — branch only
+
+The following implementation has been added to this PR branch; it is not yet in `main`, is not merged, and is not yet validated on a physical device:
+- `VehicleOperatingProfile` now supports a direct blended fuel-cost input (EGP/km), the two alternative rent amounts, a selected `PER_SHIFT` / `FULL_DAY` mode, and explicit period coverage minutes.
+- Encrypted Driver Operations storage is upgraded to V7 by appending a profile/snapshot extension after the V1–V6 data sections. The legacy profile, ride history, decision snapshots and zone evidence sections retain their previous field order.
+- `UnifiedRideEconomicsEngine` accepts direct blended fuel cost and an allocated rental share; legacy liquid-fuel inputs remain supported when no blended value is configured.
+- The offer and shift decision adapters pass the two new cost inputs through the same deterministic kernel.
+- Compose vehicle settings expose the blended EGP/km value and the two mutually exclusive rent modes, plus the coverage-minute inputs.
+- Live offer evaluation allocates only the selected period's time share to the full ride cycle. Movement/reposition cost also uses the selected rental cost per minute.
+- Empty-search costing uses the direct blended EGP/km input without inventing a litres or m³ value.
+- Decision snapshots preserve the blended fuel input and allocated rent share. The approved values are not sent to an LLM for calculation.
+
+Safety boundaries:
+- The existing legacy liquid-fuel fields remain intact for other vehicles and old encrypted records.
+- Do not enter EGP 1.50/km into a litres/100 km or fuel-price field.
+- The app does not assume the shift lasts 10 hours or the full day lasts 24 hours. The driver must enter the actual coverage minutes. Missing coverage produces NEEDS_DATA for rental-adjusted advice.
+- Ride allocations are time shares only. The completed shift/day ledger must also account for search/wait/idle time and reconcile all allocations to exactly one selected rental charge. The complete idle-time reconciliation is not yet verified as a finished shift-ledger workflow.
+- The EGP 2.26/km maintenance reserve remains a proposed profile input; this PR does not establish it as a measured cost.
+- The global profitability thresholds and platform fare rules remain outside this vehicle-specific change because DEC-03 is still open.
+- PR Draft, Android CI and device validation must pass before these values are described as live in a released app.
 
 ## Updated ride and shift decision policy (PROPOSED until runtime implementation)
 The previous fixed floors of EGP 140 net/hour and EGP 6.50 net/km are superseded for this profile. They were not calibrated against the now-confirmed alternative rental modes (EGP 500/shift or EGP 800/full day) and would distort decisions if treated as final thresholds.
@@ -86,8 +99,13 @@ The EGP 1.50/km blended fuel input, EGP 500/shift rental, and EGP 800/full-day r
 7. Calculate measured blended fuel cost per kilometre and compare with the current EGP 1.50/km planning value.
 8. Keep the rental amount and its billing-period metadata separate from fuel and per-kilometre maintenance costs.
 
-## Implementation gap
-This profile is not yet a live Android setting. The Android data model and UnifiedRideEconomicsEngine currently expose only fuelConsumptionLitersPer100Km and fuelPriceEgpPerLiter. A follow-up implementation must add the versioned blended-fuel and shift/full-day rental inputs, backwards-compatible encrypted-store migration, canonical economics support, ride-level rental allocation, shift-level rent reconciliation, UI inputs, provenance/freshness, and tests before these values can affect live offer recommendations.
+## Remaining implementation and verification gaps
+- Confirm the new V7 encrypted-store format with Android unit tests against all legacy V1–V6 fixtures and the V7 extension.
+- Run the Android build and all Kotlin unit tests on the final PR head SHA; fix any failures before review.
+- Verify the settings, rental-mode selection, profile persistence, offer calculator, live offer advice and in-motion cost output on a physical Android device.
+- Complete and test period-level rent reconciliation for all offer ride-time allocations plus actual search/wait/idle time. Do not deduct the full rent once per ride.
+- Confirm the driver's actual covered minutes for the selected shift/day. No 10-hour or 24-hour duration is assumed.
+- Keep this PR Draft until CI, independent review and device acceptance are completed.
 
 
 ## Conflict control and source of truth
