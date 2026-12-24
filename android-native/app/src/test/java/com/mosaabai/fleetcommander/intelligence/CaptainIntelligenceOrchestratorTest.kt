@@ -281,6 +281,70 @@ class CaptainIntelligenceOrchestratorTest {
         assertFalse(result.guardApplied)
     }
 
+    @Test
+    fun unknownDrivingPhaseCannotKeepAZoneMovementRecommendation() {
+        val result = CaptainIntelligenceOrchestrator.reconcile(
+            movementInput().copy(phase = DrivingPhase.UNKNOWN),
+        )
+
+        assertEquals(CaptainIntelligenceStatus.BLOCKED, result.status)
+        assertEquals(UnifiedDrivingAction.NEEDS_DATA, result.finalDecision?.action)
+        assertTrue(result.guardApplied)
+        assertTrue(result.cautions.any { it.contains("UNKNOWN") })
+    }
+
+    @Test
+    fun conflictingEconomicRecommendationInvalidatesTheOfferActionAndAmounts() {
+        val result = CaptainIntelligenceOrchestrator.reconcile(
+            CaptainIntelligenceInput(
+                nowEpochMillis = 1_000_000L,
+                phase = DrivingPhase.SEARCHING_EMPTY,
+                decision = offerDecision().copy(offerRecommendation = ShiftRecommendation.SKIP),
+                evidence = readyEvidence(),
+                shiftForecast = forecast(ShiftForecastStatus.ON_TRACK),
+                zoneOfferFlow = null,
+                zoneReposition = null,
+                stableMovementZoneId = null,
+                confirmedRouteZoneIds = emptySet(),
+                latestOfferId = "offer-1",
+            ),
+        )
+
+        assertEquals(CaptainIntelligenceStatus.BLOCKED, result.status)
+        assertEquals(UnifiedDrivingAction.OFFER_NEEDS_EVALUATION, result.finalDecision?.action)
+        assertEquals(null, result.finalDecision?.offerRecommendation)
+        assertEquals(null, result.finalDecision?.estimatedNetEgp)
+        assertTrue(result.guardApplied)
+    }
+
+    @Test
+    fun offerActionCannotPassWithoutDriverConfirmationOrAfterAnAutomaticAction() {
+        listOf(
+            offerDecision().copy(requiresDriverConfirmation = false),
+            offerDecision().copy(automaticRideActionPerformed = true),
+        ).forEach { unsafeDecision ->
+            val result = CaptainIntelligenceOrchestrator.reconcile(
+                CaptainIntelligenceInput(
+                    nowEpochMillis = 1_000_000L,
+                    phase = DrivingPhase.SEARCHING_EMPTY,
+                    decision = unsafeDecision,
+                    evidence = readyEvidence(),
+                    shiftForecast = forecast(ShiftForecastStatus.ON_TRACK),
+                    zoneOfferFlow = null,
+                    zoneReposition = null,
+                    stableMovementZoneId = null,
+                    confirmedRouteZoneIds = emptySet(),
+                    latestOfferId = "offer-1",
+                ),
+            )
+
+            assertEquals(CaptainIntelligenceStatus.BLOCKED, result.status)
+            assertEquals(UnifiedDrivingAction.OFFER_NEEDS_EVALUATION, result.finalDecision?.action)
+            assertEquals(null, result.finalDecision?.estimatedNetEgp)
+            assertTrue(result.guardApplied)
+        }
+    }
+
     private fun waitOfferDecision(offerId: String) = UnifiedDrivingDecision(
         action = UnifiedDrivingAction.WAIT_FOR_OFFER,
         status = UnifiedDrivingDecisionStatus.READY,
