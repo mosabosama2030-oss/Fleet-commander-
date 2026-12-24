@@ -658,7 +658,7 @@ fun RentalPeriodLedgerPanel(store: DriverOperationsStore) {
                 }
                 if (openPeriod.activities.isNotEmpty()) {
                     Text("تفصيل الدقائق المسجلة", color = OperationsMuted, fontSize = 9.sp)
-                    openPeriod.activities.takeLast(8).forEach { activity ->
+                    openPeriod.activities.forEach { activity ->
                         val share = openPeriod.amountEgp * activity.durationMinutes / openPeriod.coverageMinutes
                         Row(
                             modifier = Modifier.fillMaxWidth(),
