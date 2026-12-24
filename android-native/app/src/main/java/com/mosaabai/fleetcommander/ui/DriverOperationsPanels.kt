@@ -513,7 +513,8 @@ fun RentalPeriodLedgerPanel(store: DriverOperationsStore) {
     var state by remember { mutableStateOf(DriverOperationsState()) }
     var loaded by remember { mutableStateOf(false) }
     var selectedActivity by remember { mutableStateOf(RentalActivityType.PASSENGER_RIDE) }
-    var activityMinutes by remember { mutableStateOf("") }
+    var activityStartOffsetMinutes by remember { mutableStateOf("") }
+    var activityEndOffsetMinutes by remember { mutableStateOf("") }
     var activityMenuExpanded by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("تحميل دفتر الإيجار المشفر…") }
 
@@ -578,8 +579,9 @@ fun RentalPeriodLedgerPanel(store: DriverOperationsStore) {
                                 withContext(Dispatchers.IO) { store.startRentalPeriod(System.currentTimeMillis()) }
                             }.onSuccess {
                                 state = withContext(Dispatchers.IO) { store.load() }
-                                activityMinutes = ""
-                                status = "بدأت فترة إيجار جديدة. سجّل كل فترات النشاط والانتظار."
+                                activityStartOffsetMinutes = ""
+                                activityEndOffsetMinutes = ""
+                                status = "بدأت فترة إيجار جديدة. سجّل فترات النشاط ببداية ونهاية فعلية."
                             }.onFailure { error ->
                                 status = error.message ?: "تعذر بدء فترة الإيجار."
                             }
@@ -601,6 +603,11 @@ fun RentalPeriodLedgerPanel(store: DriverOperationsStore) {
                     color = OperationsAccent,
                     fontSize = 9.sp,
                 )
+                Text(
+                    "أدخل بداية ونهاية كل نشاط كدقائق منذ بدء فترة الإيجار. لا تستخدم مدة إجمالية بلا توقيت؛ سيُرفض أي تداخل مع نشاط آلي مسجل من GPS.",
+                    color = OperationsWarning,
+                    fontSize = 8.sp,
+                )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     TextButton(onClick = { activityMenuExpanded = true }) {
                         Text(selectedActivity.labelArabic(), color = OperationsAccent, fontSize = 9.sp)
@@ -621,45 +628,75 @@ fun RentalPeriodLedgerPanel(store: DriverOperationsStore) {
                     }
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OperationsField("مدة النشاط الفعلية (دقيقة)", activityMinutes, Modifier.weight(1f)) {
-                        activityMinutes = it
-                    }
-                    Button(
-                        enabled = loaded && activityMinutes.isNotBlank(),
-                        onClick = {
-                            val parsed = runCatching { activityMinutes.toOptionalDouble() }
-                            parsed.onSuccess { minutes ->
-                                if (minutes == null) {
-                                    status = "أدخل مدة النشاط بالدقائق."
-                                } else {
-                                    scope.launch {
-                                        status = "جارٍ تسجيل دقائق النشاط…"
-                                        runCatching {
-                                            withContext(Dispatchers.IO) {
-                                                store.appendRentalActivity(
-                                                    openPeriod.id,
-                                                    selectedActivity,
-                                                    minutes,
-                                                    System.currentTimeMillis(),
-                                                )
-                                            }
-                                        }.onSuccess {
-                                            state = withContext(Dispatchers.IO) { store.load() }
-                                            activityMinutes = ""
-                                            status = "تم تسجيل النشاط. أضيفت حصته الزمنية فقط."
-                                        }.onFailure { error ->
-                                            status = error.message ?: "تعذر تسجيل النشاط."
+                    OperationsField(
+                        "البداية (دقيقة من بدء الفترة)",
+                        activityStartOffsetMinutes,
+                        Modifier.weight(1f),
+                    ) { activityStartOffsetMinutes = it }
+                    OperationsField(
+                        "النهاية (دقيقة من بدء الفترة)",
+                        activityEndOffsetMinutes,
+                        Modifier.weight(1f),
+                    ) { activityEndOffsetMinutes = it }
+                }
+                Button(
+                    enabled = loaded &&
+                        activityStartOffsetMinutes.isNotBlank() &&
+                        activityEndOffsetMinutes.isNotBlank(),
+                    onClick = {
+                        val parsed = runCatching {
+                            activityStartOffsetMinutes.toOptionalDouble() to
+                                activityEndOffsetMinutes.toOptionalDouble()
+                        }
+                        parsed.onSuccess { (startOffset, endOffset) ->
+                            if (startOffset == null || endOffset == null) {
+                                status = "أدخل وقت بداية ونهاية النشاط."
+                            } else if (
+                                !startOffset.isFinite() || !endOffset.isFinite() ||
+                                startOffset < 0.0 || endOffset <= startOffset ||
+                                endOffset > openPeriod.coverageMinutes
+                            ) {
+                                status = "تأكد أن البداية موجبة أو صفر، والنهاية بعدها وداخل مدة التغطية."
+                            } else {
+                                scope.launch {
+                                    status = "جارٍ تسجيل الفترة الزمنية للنشاط…"
+                                    runCatching {
+                                        val startMillis = Math.addExact(
+                                            openPeriod.startedAtEpochMillis,
+                                            Math.round(startOffset * 60_000.0),
+                                        )
+                                        val endMillis = Math.addExact(
+                                            openPeriod.startedAtEpochMillis,
+                                            Math.round(endOffset * 60_000.0),
+                                        )
+                                        val activity = RentalPeriodActivity(
+                                            id = UUID.randomUUID().toString(),
+                                            type = selectedActivity,
+                                            durationMinutes = (endMillis - startMillis) / 60_000.0,
+                                            recordedAtEpochMillis = endMillis,
+                                            startedAtEpochMillis = startMillis,
+                                            endedAtEpochMillis = endMillis,
+                                        )
+                                        withContext(Dispatchers.IO) {
+                                            store.appendRentalActivity(openPeriod.id, activity)
                                         }
+                                    }.onSuccess {
+                                        state = withContext(Dispatchers.IO) { store.load() }
+                                        activityStartOffsetMinutes = ""
+                                        activityEndOffsetMinutes = ""
+                                        status = "تم تسجيل الفترة الزمنية. فُحص التداخل قبل توزيع حصة الإيجار."
+                                    }.onFailure { error ->
+                                        status = error.message ?: "تعذر تسجيل النشاط؛ راجع تداخله مع الفترات المسجلة."
                                     }
                                 }
-                            }.onFailure { error ->
-                                status = error.message ?: "أدخل مدة رقمية صحيحة."
                             }
-                        },
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text("تسجيل النشاط", fontSize = 9.sp)
-                    }
+                        }.onFailure { error ->
+                            status = error.message ?: "أدخل توقيتًا رقميًا صحيحًا."
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("تسجيل الفترة الزمنية للنشاط", fontSize = 9.sp)
                 }
                 if (openPeriod.activities.isNotEmpty()) {
                     Text("تفصيل الدقائق المسجلة", color = OperationsMuted, fontSize = 9.sp)
