@@ -340,13 +340,27 @@ fun LiveDrivingPanel(
             (saved.fuelConsumptionLitersPer100Km != null && saved.fuelPriceEgpPerLiter != null)) &&
             saved.maintenanceCostEgpPerKm != null
     }
-    val vehicleCosts = if (vehicleProfileForCosts != null && timeValue != null) {
+    val rentalCostPerMinute = when {
+        vehicleProfileForCosts == null -> null
+        vehicleProfileForCosts.rentalMode == null -> 0.0
+        else -> {
+            val amount = vehicleProfileForCosts.selectedRentalAmountEgp()
+            val coverage = vehicleProfileForCosts.selectedRentalCoverageMinutes()
+            if (amount != null && coverage != null && coverage.isFinite() && coverage > 0.0) {
+                (amount / coverage).takeIf { it.isFinite() && it in 0.0..100_000.0 }
+            } else null
+        }
+    }
+    val vehicleCosts = if (
+        vehicleProfileForCosts != null && timeValue != null && rentalCostPerMinute != null
+    ) {
         InMotionVehicleCosts(
             fuelConsumptionLitersPer100Km = vehicleProfileForCosts.fuelConsumptionLitersPer100Km ?: 1.0,
             fuelPriceEgpPerLiter = vehicleProfileForCosts.fuelPriceEgpPerLiter ?: 1.0,
             maintenanceCostEgpPerKm = vehicleProfileForCosts.maintenanceCostEgpPerKm!!,
             timeValueEgpPerHour = timeValue,
             blendedFuelCostEgpPerKm = vehicleProfileForCosts.blendedFuelCostEgpPerKm,
+            rentalCostEgpPerMinute = rentalCostPerMinute,
         )
     } else null
 
