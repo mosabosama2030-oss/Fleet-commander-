@@ -88,9 +88,12 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
                 minimumPerHour = saved?.minimumNetPerHourEgp?.plain() ?: ""
                 minimumPerKm = saved?.minimumNetPerKmEgp?.plain() ?: ""
                 status = if (saved == null) "لم يتم إعداد تكاليف السيارة بعد." else "تم تحميل إعدادات السيارة المحفوظة."
+                loaded = true
             }
-            .onFailure { status = "تعذر قراءة إعدادات السيارة المشفرة." }
-        loaded = true
+            .onFailure {
+                loaded = false
+                status = "تعذر قراءة إعدادات السيارة المشفرة؛ تم تعطيل الحفظ لحماية الملف السابق."
+            }
     }
 
     Card(
