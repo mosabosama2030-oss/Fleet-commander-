@@ -28,8 +28,10 @@ object VehicleOperatingCostEngine {
         if (!distanceKm.isFinite() || distanceKm < 0.0 ||
             !durationMinutes.isFinite() || durationMinutes < 0.0 ||
             (vehicle.blendedFuelCostEgpPerKm == null &&
-                (!vehicle.fuelConsumptionLitersPer100Km.isFinite() ||
+                (vehicle.fuelConsumptionLitersPer100Km == null ||
+                    !vehicle.fuelConsumptionLitersPer100Km.isFinite() ||
                     vehicle.fuelConsumptionLitersPer100Km !in 1.0..50.0 ||
+                    vehicle.fuelPriceEgpPerLiter == null ||
                     !vehicle.fuelPriceEgpPerLiter.isFinite() || vehicle.fuelPriceEgpPerLiter <= 0.0)) ||
             (vehicle.blendedFuelCostEgpPerKm != null &&
                 (!vehicle.blendedFuelCostEgpPerKm.isFinite() ||
@@ -40,10 +42,10 @@ object VehicleOperatingCostEngine {
         ) return null
 
         val fuelLiters = if (vehicle.blendedFuelCostEgpPerKm == null) {
-            distanceKm * vehicle.fuelConsumptionLitersPer100Km / 100.0
+            distanceKm * requireNotNull(vehicle.fuelConsumptionLitersPer100Km) / 100.0
         } else null
         val fuelCost = vehicle.blendedFuelCostEgpPerKm?.let { distanceKm * it }
-            ?: (requireNotNull(fuelLiters) * vehicle.fuelPriceEgpPerLiter)
+            ?: (requireNotNull(fuelLiters) * requireNotNull(vehicle.fuelPriceEgpPerLiter))
         val wearCost = distanceKm * vehicle.maintenanceCostEgpPerKm
         val timeCost = durationMinutes / 60.0 * vehicle.timeValueEgpPerHour
         val rentalCost = durationMinutes * vehicle.rentalCostEgpPerMinute
