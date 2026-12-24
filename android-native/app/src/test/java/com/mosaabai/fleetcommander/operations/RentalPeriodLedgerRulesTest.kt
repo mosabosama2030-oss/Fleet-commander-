@@ -113,6 +113,29 @@ class RentalPeriodLedgerRulesTest {
     }
 
     @Test
+    fun incorrectActivityCanBeRemovedBeforeCloseAndClosedActivityCannotBeRemoved() {
+        var state = DriverOperationsRules.startRentalPeriod(
+            DriverOperationsState(), profile(), 100L,
+        )
+        val period = state.rentalPeriods.single()
+        val mistaken = activity(RentalActivityType.SEARCH_WAIT, 500.0, 200L)
+        state = DriverOperationsRules.appendRentalActivity(state, period.id, mistaken)
+        state = DriverOperationsRules.removeRentalActivity(state, period.id, mistaken.id)
+        assertTrue(state.rentalPeriods.single().activities.isEmpty())
+        assertEquals(600.0, state.rentalPeriods.single().remainingMinutes, 0.0001)
+
+        state = DriverOperationsRules.appendRentalActivity(
+            state, period.id, activity(RentalActivityType.IDLE_OR_UNUSED, 600.0, 300L),
+        )
+        state = DriverOperationsRules.closeRentalPeriod(state, period.id, 400L)
+        val closedActivityId = state.rentalPeriods.single().activities.single().id
+        val error = runCatching {
+            DriverOperationsRules.removeRentalActivity(state, period.id, closedActivityId)
+        }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
     fun aSecondOpenPeriodAndMutationOfClosedPeriodAreRejected() {
         var state = DriverOperationsRules.startRentalPeriod(
             DriverOperationsState(), profile(), 100L,
