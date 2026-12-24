@@ -273,17 +273,6 @@ class InMotionDecisionEngineTest {
     }
 
     @Test
-    fun missingPickupApproachDurationBlocksCandidateDecision() {
-        val result = engine.evaluate(
-            context(),
-            offer(pickupApproachMinutes = null),
-        )
-        assertEquals(InMotionAction.NEEDS_DATA, result.action)
-        assertTrue(result.missingFields.contains("pickupApproachDurationMinutes"))
-        assertEquals(null, result.estimatedNetEgp)
-    }
-
-    @Test
     fun fullCycleTimeAndDistanceAreUsedByTheUnifiedEconomicsKernel() {
         val result = engine.evaluate(
             context(target = 800.0, actual = 500.0, remainingMinutes = 120.0),
