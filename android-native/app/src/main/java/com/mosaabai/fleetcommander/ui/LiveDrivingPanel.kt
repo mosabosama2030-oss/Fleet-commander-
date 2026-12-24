@@ -351,8 +351,8 @@ fun LiveDrivingPanel(
         vehicleProfileForCosts != null && timeValue != null && rentalCostPerMinute != null
     ) {
         InMotionVehicleCosts(
-            fuelConsumptionLitersPer100Km = vehicleProfileForCosts.fuelConsumptionLitersPer100Km ?: 1.0,
-            fuelPriceEgpPerLiter = vehicleProfileForCosts.fuelPriceEgpPerLiter ?: 1.0,
+            fuelConsumptionLitersPer100Km = vehicleProfileForCosts.fuelConsumptionLitersPer100Km,
+            fuelPriceEgpPerLiter = vehicleProfileForCosts.fuelPriceEgpPerLiter,
             maintenanceCostEgpPerKm = vehicleProfileForCosts.maintenanceCostEgpPerKm!!,
             timeValueEgpPerHour = timeValue,
             blendedFuelCostEgpPerKm = vehicleProfileForCosts.blendedFuelCostEgpPerKm,
