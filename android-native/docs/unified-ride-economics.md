@@ -71,6 +71,6 @@ No adapter is allowed to replace an unknown empty return with zero.
 - It outputs an estimate and recommendation only; it does not accept, reject, cancel, or navigate a ride.
 - The driver must confirm the fare basis, fee, route distances, duration, and other costs.
 - The shift screen retains source/provenance reporting for blended fuel and allocated rental.
-- The rental share per activity is not a completed shift/day rent ledger. Actual search/wait/idle time must still be reconciled with all ride and movement allocations to one period amount.
+- The rental period is reconciled by a timed activity ledger. GPS phase transitions append pickup, passenger, empty-return, reposition and search/wait intervals; manual idle time fills the remaining covered minutes. The rules reject timed overlap, duration/window mismatch, mixed legacy-duration/timed entries, over-allocation, and close until every covered minute and the single selected rent charge reconcile.
 - In-motion screen interaction remains voice-only unless stationary speed data is fresh. A stale zero-speed value is not treated as proof of a stopped vehicle.
 - Real road/device validation remains separate from unit tests and CI.

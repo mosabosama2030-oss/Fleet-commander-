@@ -32,6 +32,7 @@ A recommendation is spoken once per offer/recommendation pair, with a 20-second 
 ## Phase safety and interaction
 
 - `APPROACHING_PICKUP_UNPAID`: clear any pending new-offer decision; do not speak a recommendation for another offer.
+- `EMPTY_RETURNING` and `REPOSITIONING`: treat as empty-driving phases for candidate evaluation and voice recommendations; keep H3 search dwell/prediction limited to `SEARCHING_EMPTY`.
 - `PASSENGER_ONBOARD`: clear any pending new-offer decision; do not speak a recommendation for another offer.
 - `UNKNOWN`: ask the driver to select an explicit phase; do not score a new offer.
 - While speed is at least 5 km/h, or GPS has started but speed is unknown, hide offer editing and dismissal controls. The live decision can still be spoken when all freshness gates pass.
@@ -40,5 +41,5 @@ A recommendation is spoken once per offer/recommendation pair, with a 20-second 
 
 - No Uber/DiDi API, network LLM, automatic accept/skip, cancellation, navigation, or vehicle control is introduced.
 - The driver remains responsible for checking that the offer is still visible and deciding inside the provider app.
-- Per-activity rent allocations are not yet a complete period ledger; actual waiting/search/idle time must be reconciled once at shift/day close.
+- The encrypted V9 period ledger stores timed intervals and rejects overlaps. GPS transitions append phase-bounded rental activities with deterministic retry IDs; a GPS-gap baseline mismatch suppresses automatic billing for that uncertain phase. Manual idle/unused intervals are needed to complete coverage and close the period.
 - This PR does not establish physical-device microphone/TTS behavior, GPS quality across OEMs, or road-safety validation. Those remain device tests.

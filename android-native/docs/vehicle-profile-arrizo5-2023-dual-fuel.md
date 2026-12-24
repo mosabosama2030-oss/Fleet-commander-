@@ -1,6 +1,6 @@
 # Arrizo 5 (2023) with Mitsubishi Lancer 1.8L Engine — Dual-Fuel Operating Profile
 
-Status: DRIVER-CONFIRMED PROFILE / IMPLEMENTATION ADDED ON THIS OPEN PR BRANCH; NOT MERGED, CI/DEVICE VALIDATION PENDING
+Status: DRIVER-CONFIRMED PROFILE / V9 RENTAL INTERVAL + V7 GPS PHASE INTEGRATION ADDED ON OPEN PR BRANCH; FINAL CI PENDING; PHYSICAL PHONE NOT TESTED
 
 ## Driver-confirmed vehicle facts
 - Vehicle body/platform: Chery Arrizo 5.
@@ -56,7 +56,7 @@ This is operating contribution, not final accounting profit. It excludes any une
 
 The following implementation has been added to this PR branch; it is not yet in `main`, is not merged, and is not yet validated on a physical device:
 - `VehicleOperatingProfile` now supports a direct blended fuel-cost input (EGP/km), the two alternative rent amounts, a selected `PER_SHIFT` / `FULL_DAY` mode, and explicit period coverage minutes.
-- Encrypted Driver Operations storage is upgraded to V8. V7 appends the blended-fuel/rental profile and snapshot extension; V8 appends the rental-period ledger after the V7 extension. V1–V7 data sections retain their previous field order and older profiles remain readable without invented new settings.
+- Encrypted Driver Operations storage is upgraded to V9. V7 appends the blended-fuel/rental profile and decision-snapshot extension; V8 appends rental periods; V9 appends optional activity start/end timestamps. Legacy V1–V8 activity records remain readable as duration-only entries and are never assigned invented historical times. Driving telemetry storage is separately upgraded to V7 to persist the current phase start and its GPS-gap baseline; V2–V6 snapshots remain readable without invented phase times.
 - `UnifiedRideEconomicsEngine` accepts direct blended fuel cost and an allocated rental share; legacy liquid-fuel inputs remain supported when no blended value is configured.
 - The offer and shift decision adapters pass the two new cost inputs through the same deterministic kernel.
 - Compose vehicle settings expose the blended EGP/km value, mutually exclusive rent modes, actual coverage-minute inputs, and a preview of the selected EGP/minute rental rate.
@@ -72,7 +72,7 @@ Safety boundaries:
 - The existing legacy liquid-fuel fields remain intact for other vehicles and old encrypted records.
 - Do not enter EGP 1.50/km into a litres/100 km or fuel-price field.
 - The app does not assume the shift lasts 10 hours or the full day lasts 24 hours. The driver must enter the actual coverage minutes. Missing coverage produces NEEDS_DATA for rental-adjusted advice.
-- The rental-period ledger is implemented on this branch and reconciles manually entered activity-minute totals plus idle/search/wait buckets to one selected EGP 500 shift or EGP 800 full-day amount. It does not automatically infer activity intervals from GPS, rides, or the shift clock, and it does not store start/end timestamps for each activity. The validator catches total minutes beyond coverage but cannot detect a duplicated interval if the aggregate still fits; the driver must enter every time span once and keep the buckets non-overlapping.
+- The rental-period ledger stores timed, non-overlapping intervals. Manual entries now require start/end offsets from rental-period start; GPS foreground-service phase changes automatically append pickup, passenger, empty-return, reposition, and search/wait intervals with deterministic IDs, so retries are idempotent. The driver still records idle/unused periods manually to complete the coverage. Timed intervals cannot overlap, cannot exceed the paid coverage, and duration must match start/end. Legacy duration-only entries are preserved, but cannot be mixed with timed entries in one period until corrected/re-entered. Period close still requires exact minute and EGP reconciliation to one selected rental amount.
 - The EGP 2.26/km maintenance reserve remains a proposed profile input; this PR does not establish it as a measured cost.
 - DEC-03 now records the driver-approved personal vehicle inputs only. Global profitability thresholds, platform fare rules, commission assumptions and universal financial policies remain BLOCKED pending separate Human Director approval.
 - PR Draft, Android CI and device validation must pass before these values are described as live in a released app.
@@ -104,12 +104,12 @@ The EGP 1.50/km blended fuel input, EGP 500/shift rental, and EGP 800/full-day r
 8. Keep the rental amount and its billing-period metadata separate from fuel and per-kilometre maintenance costs.
 
 ## Remaining implementation and verification gaps
-- Confirm the V8 encrypted-store format with Android unit tests against legacy V1–V7 fixtures, the V7 profile extension, and V8 rental-period data.
+- Confirm the V9 encrypted-store format with Android unit tests against legacy V1–V8 fixtures, V7 profile/decision data, V8 rental periods, and V9 time intervals; confirm GPS telemetry V7 reads V2–V6 and round-trips phase timing.
 - Run the Android build and all Kotlin unit tests on the final PR head SHA; fix any failures before review.
 - Verify the settings, rental-mode selection, profile persistence, offer calculator, live offer advice and in-motion cost output on a physical Android device.
-- The V8 period ledger now reconciles manually entered pickup/ride/return/reposition/search/wait/idle minute buckets to exactly one selected charge. Automatic collection of every activity minute from GPS/ride/shift events remains unimplemented; validate manual entries against actual logs and test the ledger on a device.
+- The V9 period ledger reconciles timed pickup/ride/return/reposition/search/wait/idle intervals to exactly one selected charge. Foreground-service phase transitions now automatically record GPS-bounded activity intervals; idle periods and GPS-gap intervals remain manual reconciliation items. Test service interruption, re-selection after a GPS gap, manual overlap rejection, and period close on an emulator and physical phone.
 - The actual covered minutes for the driver's selected shift/day remain an input to be completed in the vehicle profile. No 10-hour or 24-hour duration is assumed.
-- The final PR head must pass unit tests, emulator instrumentation, APK build and verification. Physical-device acceptance and independent review remain open.
+- The final PR head must pass unit tests, Android emulator instrumentation, APK build and verification. Physical-device acceptance and independent review remain open. GPS gaps fail closed: the phase interval is not automatically billed when its gap baseline changes; the driver must reconcile the uncertain interval manually.
 
 
 ## Conflict control and source of truth
