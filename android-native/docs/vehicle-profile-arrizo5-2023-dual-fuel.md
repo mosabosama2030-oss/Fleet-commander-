@@ -51,15 +51,15 @@ This is operating contribution, not final accounting profit. It excludes any une
 - Do not use factory Arrizo 5 1.5L figures or generic Lancer 1.8L figures as substitutes for measured consumption on this converted dual-fuel vehicle.
 
 ## Runtime implementation policy
-The current Android economics kernel accepts a liquid-fuel pair (L/100 km and EGP/L); it does not yet accept the approved blended EGP/km value as a first-class vehicle-profile field or store the EGP 500 daily rental. Therefore:
+The current Android economics kernel accepts a liquid-fuel pair (L/100 km and EGP/L); it does not yet accept the approved blended EGP/km value as a first-class vehicle-profile field or store the EGP 500 rental amount and its confirmed billing-period metadata. Therefore:
 - This document records the approved planning inputs; it does not prove they are active in the installed Android app.
 - Do not force EGP 1.50 into a litres/100 km or fuel-price field.
 - Until code support is implemented and tested, the runtime must not claim its live offer recommendation has included these two values.
-- The required implementation is a versioned vehicle profile with a blended fuel-cost-per-km override and a daily rental field, compatible encrypted-store migration, per-ride rental allocation, shift-level once-only rent deduction, UI binding, and regression tests.
+- The required implementation is a versioned vehicle profile with a blended fuel-cost-per-km override and a rental-amount field with explicit billing-period metadata, compatible encrypted-store migration, per-ride rental allocation, billing-period-level once-only rent deduction, UI binding, and regression tests.
 - Preserve the legacy liquid-fuel fields for other vehicles and backward compatibility. For this converted car, the direct blended EGP/km input takes precedence when configured.
 
 ## Updated ride and shift decision policy (PROPOSED until runtime implementation)
-The previous fixed floors of EGP 140 net/hour and EGP 6.50 net/km are superseded for this profile. They were not calibrated against the fixed EGP 500 daily rental and would distort decisions if treated as final thresholds.
+The previous fixed floors of EGP 140 net/hour and EGP 6.50 net/km are superseded for this profile. They were not calibrated against the EGP 500 rental amount with its billing period still unknown and would distort decisions if treated as final thresholds.
 
 1. Compute the full operating cycle: pickup approach + passenger trip + expected empty return, with cycle duration and all required inputs.
 2. Compute driver payout using the selected fare basis. If the shown fare is already driver payout after platform fees, do not deduct platform commission again. If it is before fees, deduct the applicable fee once.
@@ -82,7 +82,7 @@ The EGP 1.50/km fuel input and EGP 500 rental amount are driver-approved values;
 5. Repeat over at least three representative windows, including typical Cairo traffic and air-conditioning use.
 6. Save observation date, distance, m3, litres, prices, route mix, and fuel mode.
 7. Calculate measured blended fuel cost per kilometre and compare with the current EGP 1.50/km planning value.
-8. Keep daily rental separate from fuel and per-kilometre maintenance costs.
+8. Keep the rental amount and its billing-period metadata separate from fuel and per-kilometre maintenance costs.
 
 ## Implementation gap
 This profile is not yet a live Android setting. The Android data model and UnifiedRideEconomicsEngine currently expose only fuelConsumptionLitersPer100Km and fuelPriceEgpPerLiter. A follow-up implementation must add the versioned blended-fuel and daily-rental inputs, backwards-compatible encrypted-store migration, canonical economics support, ride-level rental allocation, shift-level rent reconciliation, UI inputs, provenance/freshness, and tests before these values can affect live offer recommendations.
