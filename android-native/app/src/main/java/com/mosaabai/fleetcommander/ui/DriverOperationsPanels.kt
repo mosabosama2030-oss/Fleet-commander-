@@ -38,6 +38,7 @@ import com.mosaabai.fleetcommander.operations.RideHistoryRecord
 import com.mosaabai.fleetcommander.operations.RideLogProvider
 import com.mosaabai.fleetcommander.operations.RideLogStatus
 import com.mosaabai.fleetcommander.operations.VehicleOperatingProfile
+import com.mosaabai.fleetcommander.operations.VehicleRentalMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -57,6 +58,12 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
     var expanded by remember { mutableStateOf(false) }
     var consumption by remember { mutableStateOf("") }
     var fuelPrice by remember { mutableStateOf("") }
+    var blendedFuelCost by remember { mutableStateOf("1.50") }
+    var rentalPerShift by remember { mutableStateOf("500") }
+    var rentalFullDay by remember { mutableStateOf("800") }
+    var rentalMode by remember { mutableStateOf(VehicleRentalMode.PER_SHIFT) }
+    var shiftCoverageMinutes by remember { mutableStateOf("") }
+    var fullDayCoverageMinutes by remember { mutableStateOf("") }
     var maintenancePerKm by remember { mutableStateOf("") }
     var minimumPerHour by remember { mutableStateOf("") }
     var minimumPerKm by remember { mutableStateOf("") }
@@ -66,6 +73,12 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
             .onSuccess { saved ->
                 consumption = saved?.fuelConsumptionLitersPer100Km?.plain() ?: ""
                 fuelPrice = saved?.fuelPriceEgpPerLiter?.plain() ?: ""
+                blendedFuelCost = saved?.blendedFuelCostEgpPerKm?.plain() ?: "1.50"
+                rentalPerShift = saved?.rentalPerShiftEgp?.plain() ?: "500"
+                rentalFullDay = saved?.rentalFullDayEgp?.plain() ?: "800"
+                rentalMode = saved?.rentalMode ?: VehicleRentalMode.PER_SHIFT
+                shiftCoverageMinutes = saved?.shiftCoverageMinutes?.plain() ?: ""
+                fullDayCoverageMinutes = saved?.fullDayCoverageMinutes?.plain() ?: ""
                 maintenancePerKm = saved?.maintenanceCostEgpPerKm?.plain() ?: ""
                 minimumPerHour = saved?.minimumNetPerHourEgp?.plain() ?: ""
                 minimumPerKm = saved?.minimumNetPerKmEgp?.plain() ?: ""
@@ -92,13 +105,31 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
             }
             if (expanded) {
             Text(
-                "إعدادات محلية خاصة بسيارتك. لا نضع أرقامًا افتراضية ولا نستخدم قيمة ناقصة كأنها صفر.",
+                "الوقود المجمع والبدلات المبدئية مُدخلة حسب بيانات سيارتك. حدد مدة تغطية الإيجار الفعلية؛ من دونها لن تُحسب حصة الإيجار لكل عرض.",
                 color = OperationsMuted,
                 fontSize = 9.sp,
             )
+            OperationsField("تكلفة الوقود المجمعة (غاز + بنزين، جنيه/كم)", blendedFuelCost) { blendedFuelCost = it }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OperationsField("استهلاك (لتر/100 كم)", consumption, Modifier.weight(1f)) { consumption = it }
-                OperationsField("سعر اللتر (جنيه)", fuelPrice, Modifier.weight(1f)) { fuelPrice = it }
+                OperationsField("استهلاك بنزين (اختياري)", consumption, Modifier.weight(1f)) { consumption = it }
+                OperationsField("سعر لتر البنزين (اختياري)", fuelPrice, Modifier.weight(1f)) { fuelPrice = it }
+            }
+            Text("اختر نمط إيجار واحدًا فقط؛ لا يجمع Fleet Commander بينهما.", color = OperationsWarning, fontSize = 9.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                TextButton(onClick = { rentalMode = VehicleRentalMode.PER_SHIFT }) {
+                    Text(if (rentalMode == VehicleRentalMode.PER_SHIFT) "✓ وردية 500" else "وردية 500", color = OperationsAccent, fontSize = 9.sp)
+                }
+                TextButton(onClick = { rentalMode = VehicleRentalMode.FULL_DAY }) {
+                    Text(if (rentalMode == VehicleRentalMode.FULL_DAY) "✓ يوم كامل 800" else "يوم كامل 800", color = OperationsAccent, fontSize = 9.sp)
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OperationsField("إيجار الوردية (جنيه)", rentalPerShift, Modifier.weight(1f)) { rentalPerShift = it }
+                OperationsField("إيجار اليوم الكامل (جنيه)", rentalFullDay, Modifier.weight(1f)) { rentalFullDay = it }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OperationsField("مدة الوردية المغطاة (دقيقة)", shiftCoverageMinutes, Modifier.weight(1f)) { shiftCoverageMinutes = it }
+                OperationsField("مدة اليوم المغطاة (دقيقة)", fullDayCoverageMinutes, Modifier.weight(1f)) { fullDayCoverageMinutes = it }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OperationsField("صيانة/استهلاك لكل كم", maintenancePerKm, Modifier.weight(1f)) { maintenancePerKm = it }
@@ -116,6 +147,12 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
                             minimumNetPerHourEgp = minimumPerHour.toOptionalDouble(),
                             minimumNetPerKmEgp = minimumPerKm.toOptionalDouble(),
                             updatedAtEpochMillis = System.currentTimeMillis(),
+                            blendedFuelCostEgpPerKm = blendedFuelCost.toOptionalDouble(),
+                            rentalPerShiftEgp = rentalPerShift.toOptionalDouble(),
+                            rentalFullDayEgp = rentalFullDay.toOptionalDouble(),
+                            rentalMode = rentalMode,
+                            shiftCoverageMinutes = shiftCoverageMinutes.toOptionalDouble(),
+                            fullDayCoverageMinutes = fullDayCoverageMinutes.toOptionalDouble(),
                         )
                     }
                     candidateResult.onSuccess { candidate ->
