@@ -16,7 +16,7 @@ class VehicleOperatingCostEngineTest {
     @Test
     fun calculatesFuelWearAndTimeComponentsIndependently() {
         val result = VehicleOperatingCostEngine.calculate(5.0, 10.0, vehicle)!!
-        assertEquals(0.5, result.fuelLiters, 0.0001)
+        assertEquals(0.5, result.fuelLiters!!, 0.0001)
         assertEquals(10.0, result.fuelCostEgp, 0.0001)
         assertEquals(5.0, result.wearCostEgp, 0.0001)
         assertEquals(10.0, result.timeCostEgp, 0.0001)
@@ -28,7 +28,7 @@ class VehicleOperatingCostEngineTest {
     fun zeroDistanceAndDurationHaveZeroOperatingCost() {
         val result = VehicleOperatingCostEngine.calculate(0.0, 0.0, vehicle)!!
         assertEquals(0.0, result.totalCostEgp, 0.0)
-        assertEquals(0.0, result.fuelLiters, 0.0)
+        assertEquals(0.0, result.fuelLiters!!, 0.0)
     }
 
     @Test
@@ -51,6 +51,20 @@ class VehicleOperatingCostEngineTest {
             ),
         )
         assertNull(result)
+    }
+
+    @Test
+    fun blendedFuelUsesDirectEgpPerKmAndDoesNotInventLitres() {
+        val result = VehicleOperatingCostEngine.calculate(
+            distanceKm = 5.0,
+            durationMinutes = 10.0,
+            vehicle = vehicle.copy(blendedFuelCostEgpPerKm = 1.50),
+        )!!
+        assertNull(result.fuelLiters)
+        assertEquals(7.5, result.fuelCostEgp, 0.0001)
+        assertEquals(5.0, result.wearCostEgp, 0.0001)
+        assertEquals(10.0, result.timeCostEgp, 0.0001)
+        assertEquals(22.5, result.totalCostEgp, 0.0001)
     }
 
     @Test
