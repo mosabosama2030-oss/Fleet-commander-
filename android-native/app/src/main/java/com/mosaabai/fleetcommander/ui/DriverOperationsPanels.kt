@@ -39,6 +39,12 @@ import com.mosaabai.fleetcommander.operations.RideLogProvider
 import com.mosaabai.fleetcommander.operations.RideLogStatus
 import com.mosaabai.fleetcommander.operations.VehicleOperatingProfile
 import com.mosaabai.fleetcommander.operations.VehicleRentalMode
+import com.mosaabai.fleetcommander.operations.MaintenanceCalibrationEngine
+import com.mosaabai.fleetcommander.operations.MaintenanceCalibrationStatus
+import com.mosaabai.fleetcommander.operations.RentalActivityType
+import com.mosaabai.fleetcommander.operations.RentalPeriodStatus
+import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationEngine
+import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -465,6 +471,325 @@ fun RideJournalPanel(store: DriverOperationsStore) {
             }
         }
     }
+}
+
+
+@Composable
+fun RentalPeriodLedgerPanel(store: DriverOperationsStore) {
+    val scope = rememberCoroutineScope()
+    var state by remember { mutableStateOf(DriverOperationsState()) }
+    var loaded by remember { mutableStateOf(false) }
+    var selectedActivity by remember { mutableStateOf(RentalActivityType.PASSENGER_RIDE) }
+    var activityMinutes by remember { mutableStateOf("") }
+    var activityMenuExpanded by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("تحميل دفتر الإيجار المشفر…") }
+
+    LaunchedEffect(store) {
+        runCatching { withContext(Dispatchers.IO) { store.load() } }
+            .onSuccess {
+                state = it
+                status = "تم تحميل ${it.rentalPeriods.size} فترة إيجار محفوظة."
+                loaded = true
+            }
+            .onFailure {
+                loaded = false
+                status = "تعذر قراءة دفتر الإيجار؛ الحفظ معطل لحماية السجل."
+            }
+    }
+
+    val openPeriod = state.rentalPeriods.firstOrNull { it.status == RentalPeriodStatus.OPEN }
+    val rate = remember(state.vehicleProfile) {
+        VehicleRentalAllocationEngine.rate(state.vehicleProfile)
+    }
+    val completedPeriods = state.rentalPeriods.filter { it.status == RentalPeriodStatus.CLOSED }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF10212D)),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Text("دفتر تسوية إيجار الوردية واليوم", color = OperationsText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text(
+                "سجّل كل دقيقة مرة واحدة فقط: وصول، رحلة، رجوع، انتقال، بحث وانتظار، أو وقت خامل. لا تُغلق الفترة إلا بعد توزيع كامل دقائق التغطية.",
+                color = OperationsMuted,
+                fontSize = 9.sp,
+            )
+            when (rate.status) {
+                VehicleRentalAllocationStatus.READY -> {
+                    val modeLabel = if (rate.rentalMode == VehicleRentalMode.PER_SHIFT) "إيجار وردية" else "إيجار يوم كامل"
+                    Text(
+                        "$modeLabel: ${rate.periodAmountEgp?.money()} جنيه · التغطية: ${rate.coverageMinutes?.oneDecimal()} دقيقة",
+                        color = OperationsAccent,
+                        fontSize = 10.sp,
+                    )
+                }
+                VehicleRentalAllocationStatus.NOT_CONFIGURED ->
+                    Text("لم يُحدد نمط إيجار في ملف السيارة.", color = OperationsWarning, fontSize = 9.sp)
+                VehicleRentalAllocationStatus.NEEDS_DATA ->
+                    Text("أكمل نمط الإيجار ومدته الفعلية في إعدادات السيارة أولاً.", color = OperationsWarning, fontSize = 9.sp)
+                VehicleRentalAllocationStatus.INVALID_INPUT ->
+                    Text("بيانات الإيجار غير صالحة؛ صحح ملف السيارة قبل بدء الفترة.", color = OperationsWarning, fontSize = 9.sp)
+            }
+
+            if (openPeriod == null) {
+                Button(
+                    enabled = loaded && rate.status == VehicleRentalAllocationStatus.READY,
+                    onClick = {
+                        scope.launch {
+                            status = "جارٍ بدء فترة الإيجار…"
+                            runCatching {
+                                withContext(Dispatchers.IO) { store.startRentalPeriod(System.currentTimeMillis()) }
+                            }.onSuccess {
+                                state = withContext(Dispatchers.IO) { store.load() }
+                                activityMinutes = ""
+                                status = "بدأت فترة إيجار جديدة. سجّل كل فترات النشاط والانتظار."
+                            }.onFailure { error ->
+                                status = error.message ?: "تعذر بدء فترة الإيجار."
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("بدء فترة إيجار جديدة", fontSize = 10.sp)
+                }
+            } else {
+                Text(
+                    "الفترة الحالية · ${if (openPeriod.mode == VehicleRentalMode.PER_SHIFT) "وردية" else "يوم كامل"} · ${openPeriod.amountEgp.money()} جنيه",
+                    color = OperationsText,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "المسجل: ${openPeriod.recordedMinutes.oneDecimal()} / ${openPeriod.coverageMinutes.oneDecimal()} دقيقة · المتبقي: ${openPeriod.remainingMinutes.oneDecimal()} دقيقة · التكلفة الموزعة: ${openPeriod.allocatedCostEgp?.money() ?: "غير متاح"} جنيه",
+                    color = OperationsAccent,
+                    fontSize = 9.sp,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(onClick = { activityMenuExpanded = true }) {
+                        Text(selectedActivity.labelArabic(), color = OperationsAccent, fontSize = 9.sp)
+                    }
+                    DropdownMenu(
+                        expanded = activityMenuExpanded,
+                        onDismissRequest = { activityMenuExpanded = false },
+                    ) {
+                        RentalActivityType.entries.forEach { type ->
+                            DropdownMenuItem(
+                                text = { Text(type.labelArabic(), fontSize = 10.sp) },
+                                onClick = {
+                                    selectedActivity = type
+                                    activityMenuExpanded = false
+                                },
+                            )
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OperationsField("مدة النشاط الفعلية (دقيقة)", activityMinutes, Modifier.weight(1f)) {
+                        activityMinutes = it
+                    }
+                    Button(
+                        enabled = loaded && activityMinutes.isNotBlank(),
+                        onClick = {
+                            val parsed = runCatching { activityMinutes.toOptionalDouble() }
+                            parsed.onSuccess { minutes ->
+                                if (minutes == null) {
+                                    status = "أدخل مدة النشاط بالدقائق."
+                                } else {
+                                    scope.launch {
+                                        status = "جارٍ تسجيل دقائق النشاط…"
+                                        runCatching {
+                                            withContext(Dispatchers.IO) {
+                                                store.appendRentalActivity(
+                                                    openPeriod.id,
+                                                    selectedActivity,
+                                                    minutes,
+                                                    System.currentTimeMillis(),
+                                                )
+                                            }
+                                        }.onSuccess {
+                                            state = withContext(Dispatchers.IO) { store.load() }
+                                            activityMinutes = ""
+                                            status = "تم تسجيل النشاط. أضيفت حصته الزمنية فقط."
+                                        }.onFailure { error ->
+                                            status = error.message ?: "تعذر تسجيل النشاط."
+                                        }
+                                    }
+                                }
+                            }.onFailure { error ->
+                                status = error.message ?: "أدخل مدة رقمية صحيحة."
+                            }
+                        },
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("تسجيل النشاط", fontSize = 9.sp)
+                    }
+                }
+                if (openPeriod.activities.isNotEmpty()) {
+                    Text("تفصيل الدقائق المسجلة", color = OperationsMuted, fontSize = 9.sp)
+                    openPeriod.activities.takeLast(8).forEach { activity ->
+                        val share = openPeriod.amountEgp * activity.durationMinutes / openPeriod.coverageMinutes
+                        Text(
+                            "${activity.type.labelArabic()}: ${activity.durationMinutes.oneDecimal()} دقيقة · حصة الإيجار ${share.money()} جنيه",
+                            color = OperationsMuted,
+                            fontSize = 8.sp,
+                        )
+                    }
+                }
+                Text(
+                    "استخدم «وقت خامل/غير مستغل» لتغطية الدقائق المدفوعة التي لا تنتمي لنشاط آخر. لا تسجل نفس الفترة في فئتين.",
+                    color = OperationsWarning,
+                    fontSize = 8.sp,
+                )
+                Button(
+                    enabled = loaded && openPeriod.remainingMinutes <= 0.01 && openPeriod.activities.isNotEmpty(),
+                    onClick = {
+                        scope.launch {
+                            status = "جارٍ تسوية الإيجار وإغلاق الفترة…"
+                            runCatching {
+                                withContext(Dispatchers.IO) {
+                                    store.closeRentalPeriod(openPeriod.id, System.currentTimeMillis())
+                                }
+                            }.onSuccess {
+                                state = withContext(Dispatchers.IO) { store.load() }
+                                status = "أُغلقت الفترة وتطابقت حصص الأنشطة مع مبلغ الإيجار مرة واحدة."
+                            }.onFailure { error ->
+                                status = error.message ?: "لا يمكن إغلاق الفترة قبل اكتمال دقائق التغطية."
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("تسوية وإغلاق الفترة", fontSize = 10.sp)
+                }
+            }
+
+            if (completedPeriods.isNotEmpty()) {
+                Text("آخر الفترات المغلقة", color = OperationsAccent, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+                completedPeriods.takeLast(4).asReversed().forEach { period ->
+                    Text(
+                        "${if (period.mode == VehicleRentalMode.PER_SHIFT) "وردية" else "يوم كامل"} · ${period.recordedMinutes.oneDecimal()} دقيقة · ${period.allocatedCostEgp?.money() ?: "غير متاح"} / ${period.amountEgp.money()} جنيه",
+                        color = OperationsMuted,
+                        fontSize = 8.sp,
+                    )
+                }
+            }
+            Text(status, color = OperationsWarning, fontSize = 9.sp)
+        }
+    }
+}
+
+@Composable
+fun VehicleMaintenanceCalibrationPanel(store: DriverOperationsStore) {
+    val scope = rememberCoroutineScope()
+    var state by remember { mutableStateOf(DriverOperationsState()) }
+    var loaded by remember { mutableStateOf(false) }
+    var status by remember { mutableStateOf("تحميل سجلات الصيانة الفعلية…") }
+
+    LaunchedEffect(store) {
+        runCatching { withContext(Dispatchers.IO) { store.load() } }
+            .onSuccess {
+                state = it
+                loaded = true
+                status = "تم تحميل ${it.rideHistory.size} سجل رحلة."
+            }
+            .onFailure {
+                loaded = false
+                status = "تعذر قراءة سجل الرحلات."
+            }
+    }
+
+    val assessment = remember(state.rideHistory) {
+        MaintenanceCalibrationEngine.assess(state.rideHistory)
+    }
+    val currentProfile = state.vehicleProfile
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF10212D)),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Text("معايرة الصيانة من المصروف الفعلي", color = OperationsText, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text(
+                "يستخدم فقط تكلفة الصيانة والمسافة المسجلتين لرحلات مكتملة. الحد الأدنى خمس عينات؛ هذا حد تشغيلي مقترح وليس ضمانًا إحصائيًا. لا يتغير ملف السيارة تلقائيًا.",
+                color = OperationsMuted,
+                fontSize = 9.sp,
+            )
+            if (assessment.status == MaintenanceCalibrationStatus.INSUFFICIENT_DATA) {
+                Text(
+                    "عينات فعلية صالحة: ${assessment.sampleCount} من ${assessment.requiredSampleCount}. أكمل تسجيل تكلفة الصيانة والمسافة في الرحلات المكتملة.",
+                    color = OperationsWarning,
+                    fontSize = 9.sp,
+                )
+            } else {
+                Text(
+                    "وسيط الصيانة الفعلي: ${assessment.medianEgpPerKm?.money()} جنيه/كم · المتوسط: ${assessment.meanEgpPerKm?.money()} جنيه/كم",
+                    color = OperationsAccent,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "النطاق الربيعي: ${assessment.lowerQuartileEgpPerKm?.money()} – ${assessment.upperQuartileEgpPerKm?.money()} · العينات: ${assessment.sampleCount}",
+                    color = OperationsMuted,
+                    fontSize = 9.sp,
+                )
+                Text(
+                    "القيمة الحالية في ملف السيارة: ${currentProfile?.maintenanceCostEgpPerKm?.money() ?: "غير محددة"} جنيه/كم",
+                    color = OperationsMuted,
+                    fontSize = 9.sp,
+                )
+                Button(
+                    enabled = loaded && currentProfile != null && assessment.medianEgpPerKm != null,
+                    onClick = {
+                        val profile = currentProfile
+                        val median = assessment.medianEgpPerKm
+                        if (profile == null || median == null) {
+                            status = "لا يوجد ملف سيارة محفوظ لتحديثه."
+                        } else {
+                            scope.launch {
+                                status = "جارٍ تحديث تكلفة الصيانة بعد موافقتك…"
+                                runCatching {
+                                    withContext(Dispatchers.IO) {
+                                        store.saveVehicleProfile(
+                                            profile.copy(
+                                                maintenanceCostEgpPerKm = median,
+                                                updatedAtEpochMillis = System.currentTimeMillis(),
+                                            )
+                                        )
+                                    }
+                                }.onSuccess {
+                                    state = withContext(Dispatchers.IO) { store.load() }
+                                    status = "تم حفظ وسيط الصيانة الفعلي في ملف السيارة."
+                                }.onFailure { error ->
+                                    status = error.message ?: "تعذر تحديث تكلفة الصيانة."
+                                }
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("اعتماد الوسيط في ملف السيارة", fontSize = 9.sp)
+                }
+            }
+            Text(status, color = OperationsWarning, fontSize = 8.sp)
+        }
+    }
+}
+
+private fun RentalActivityType.labelArabic(): String = when (this) {
+    RentalActivityType.PICKUP_APPROACH -> "الوصول للاستلام"
+    RentalActivityType.PASSENGER_RIDE -> "الرحلة بالراكب"
+    RentalActivityType.EMPTY_RETURN -> "الرجوع الفارغ"
+    RentalActivityType.REPOSITION -> "الانتقال لمنطقة أخرى"
+    RentalActivityType.SEARCH_WAIT -> "البحث والانتظار"
+    RentalActivityType.IDLE_OR_UNUSED -> "وقت خامل/غير مستغل"
 }
 
 @Composable
