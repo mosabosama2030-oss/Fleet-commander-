@@ -31,7 +31,7 @@ For total operating distance D km (pickup approach + passenger trip + expected e
 - For one 10-hour shift, modeled vehicle cost = (D × 3.76) + 500 EGP, before other costs.
 - For a full-day rental, modeled vehicle cost = (D × 3.76) + 800 EGP, before other costs.
 - The actual clock duration covered by a full-day rental is UNKNOWN; do not convert EGP 800 into an hourly or per-ride allocation until the covered start/end times are supplied.
-- Under that same assumption, operating contribution = driver payout after platform fees − modeled vehicle cost − other actual costs.
+- Operating contribution = driver payout after platform fees − selected rental-mode vehicle cost − other actual costs.
 
 Do not multiply either rental amount by distance or deduct the full rental on every ride. Select exactly one mode for the operating period: (A) EGP 500 for one shift, or (B) EGP 800 for a full day. Mode B replaces Mode A; it is not EGP 800 + EGP 500 per shift. For ride-level comparison, allocate the selected amount over the actual time covered by that selected shift/day, including search and waiting time. The 10-hour 7:00–17:00 reference shift may use EGP 50/hour only when the EGP 500 shift charge covers that exact 10-hour shift. The full-day period's covered hours are UNKNOWN; do not assume 24 hours or another duration. If mode or covered duration is unknown, return NEEDS_DATA for rental-adjusted offer comparison. All ride allocations plus idle/search time must reconcile exactly once to the selected EGP 500 shift charge or EGP 800 full-day charge.
 
@@ -53,7 +53,7 @@ This is operating contribution, not final accounting profit. It excludes any une
 - Do not use factory Arrizo 5 1.5L figures or generic Lancer 1.8L figures as substitutes for measured consumption on this converted dual-fuel vehicle.
 
 ## Runtime implementation policy
-The current Android economics kernel accepts a liquid-fuel pair (L/100 km and EGP/L); it does not yet accept the approved blended EGP/km value as a first-class vehicle-profile field or store the EGP 500 rental amount and its confirmed billing-period metadata. Therefore:
+The current Android economics kernel accepts a liquid-fuel pair (L/100 km and EGP/L); it does not yet accept the approved blended EGP/km value as a first-class vehicle-profile field or store the EGP 500/shift and EGP 800/full-day rental options with an explicit selected mode. Therefore:
 - This document records the approved planning inputs; it does not prove they are active in the installed Android app.
 - Do not force EGP 1.50 into a litres/100 km or fuel-price field.
 - Until code support is implemented and tested, the runtime must not claim its live offer recommendation has included these two values.
@@ -61,7 +61,7 @@ The current Android economics kernel accepts a liquid-fuel pair (L/100 km and EG
 - Preserve the legacy liquid-fuel fields for other vehicles and backward compatibility. For this converted car, the direct blended EGP/km input takes precedence when configured.
 
 ## Updated ride and shift decision policy (PROPOSED until runtime implementation)
-The previous fixed floors of EGP 140 net/hour and EGP 6.50 net/km are superseded for this profile. They were not calibrated against the EGP 500 rental amount with its billing period still unknown and would distort decisions if treated as final thresholds.
+The previous fixed floors of EGP 140 net/hour and EGP 6.50 net/km are superseded for this profile. They were not calibrated against the now-confirmed alternative rental modes (EGP 500/shift or EGP 800/full day) and would distort decisions if treated as final thresholds.
 
 1. Compute the full operating cycle: pickup approach + passenger trip + expected empty return, with cycle duration and all required inputs.
 2. Compute driver payout using the selected fare basis. If the shown fare is already driver payout after platform fees, do not deduct platform commission again. If it is before fees, deduct the applicable fee once.
@@ -87,7 +87,7 @@ The EGP 1.50/km blended fuel input, EGP 500/shift rental, and EGP 800/full-day r
 8. Keep the rental amount and its billing-period metadata separate from fuel and per-kilometre maintenance costs.
 
 ## Implementation gap
-This profile is not yet a live Android setting. The Android data model and UnifiedRideEconomicsEngine currently expose only fuelConsumptionLitersPer100Km and fuelPriceEgpPerLiter. A follow-up implementation must add the versioned blended-fuel and daily-rental inputs, backwards-compatible encrypted-store migration, canonical economics support, ride-level rental allocation, shift-level rent reconciliation, UI inputs, provenance/freshness, and tests before these values can affect live offer recommendations.
+This profile is not yet a live Android setting. The Android data model and UnifiedRideEconomicsEngine currently expose only fuelConsumptionLitersPer100Km and fuelPriceEgpPerLiter. A follow-up implementation must add the versioned blended-fuel and shift/full-day rental inputs, backwards-compatible encrypted-store migration, canonical economics support, ride-level rental allocation, shift-level rent reconciliation, UI inputs, provenance/freshness, and tests before these values can affect live offer recommendations.
 
 
 ## Conflict control and source of truth
