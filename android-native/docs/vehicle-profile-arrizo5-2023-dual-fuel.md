@@ -1,6 +1,6 @@
 # Arrizo 5 (2023) with Mitsubishi Lancer 1.8L Engine — Dual-Fuel Operating Profile
 
-Status: PROPOSED CONFIGURATION / NOT YET ACTIVE IN THE ANDROID RUNTIME
+Status: DRIVER-CONFIRMED PLANNING PROFILE / DOCUMENTED, NOT YET WIRED INTO THE ANDROID RUNTIME
 
 ## Driver-confirmed vehicle facts
 - Vehicle body/platform: Chery Arrizo 5.
@@ -8,59 +8,80 @@ Status: PROPOSED CONFIGURATION / NOT YET ACTIVE IN THE ANDROID RUNTIME
 - Installed replacement engine: Mitsubishi Lancer 1,800 cc (driver-reported).
 - Current reported condition: running well (driver-reported; not an independent mechanical inspection).
 - Fuel system: dual fuel (CNG + petrol).
-- CNG consumption: UNKNOWN; measure on this exact vehicle.
-- Petrol consumption and petrol share: UNKNOWN; measure on this exact vehicle.
-- Exact engine code/family, donor model year, ECU, transmission compatibility, LPG/CNG kit specification, calibration, and changeover behavior: UNKNOWN.
+- Exact engine code/family, donor model year, ECU, transmission compatibility, CNG kit specification, calibration, and changeover behavior: UNKNOWN.
 
-## Powertrain facts and exclusions
-- Do not model this vehicle as having the factory Arrizo 5 1.5L engine. The installed engine is driver-reported as a Mitsubishi Lancer 1.8L replacement.
-- Do not use factory Arrizo 5 1.5L power, torque, or fuel-consumption figures as inputs to this vehicle's economics.
-- "Mitsubishi Lancer 1.8L" is not a sufficiently precise engine identifier for selecting a fuel map or consumption figure. Capture the engine code and conversion-kit details before using donor-engine specifications.
-- Public petrol-consumption figures for either the original Arrizo engine or a donor Lancer engine are not substitutes for measured consumption on this converted dual-fuel vehicle.
-- CNG pump price was reported at EGP 15.50/m3 on 2026-12-24. This is a dated market input and must be refreshed before use.
-- Petrol price must be confirmed at refuelling; do not assume a fixed price.
+## Driver-approved operating cost inputs
+| Input | Value | Status and interpretation |
+|---|---:|---|
+| Blended fuel cost | EGP 1.50 / operating km | Driver-provided planning assumption; not independently measured. Applies to the combined CNG + petrol use. |
+| Vehicle rental | EGP 500 / rental day | Driver-confirmed fixed daily charge. Deduct once per rental day/shift, never once per trip. |
+| Maintenance and wear reserve | EGP 2.26 / operating km | PROPOSED placeholder from the earlier planning model; not validated from this vehicle's service records. |
+| Shift length | 10 hours | Planning assumption from the stated 7:00–17:00 shift; change when the actual shift differs. |
+| Driver payout target | EGP 2,000 / shift | Target is assumed to mean driver payout after platform fees and before vehicle operating costs. Confirm the fare basis in every offer. |
 
-## Runtime configuration policy
-Do not write fabricated CNG m3/100km or petrol L/100km values into the vehicle profile. The current Android economics kernel accepts one liquid-fuel pair (L/100km and EGP/L). It cannot faithfully represent dual-fuel operation as two independently priced fuels. Until the dual-fuel model is implemented, fuel economics must remain incomplete and the decision engine must return NEEDS_DATA rather than silently treating CNG as petrol or using Arrizo/Lancer factory averages.
+### Canonical planning arithmetic
+For total operating distance D km (pickup approach + passenger trip + expected empty return):
 
-## Required dual-fuel calculation
-For an operating distance D km:
-- cng_m3 = D * cng_m3_per_100km / 100
-- petrol_liters = D * petrol_liters_per_100km / 100
-- cng_cost = cng_m3 * cng_price_egp_per_m3
-- petrol_cost = petrol_liters * petrol_price_egp_per_liter
-- total_fuel_cost = cng_cost + petrol_cost
-- fuel_cost_per_km = total_fuel_cost / D (when D > 0)
+- Fuel cost = D × 1.50 EGP.
+- Maintenance/wear reserve = D × 2.26 EGP.
+- Variable vehicle cost = D × (1.50 + 2.26) = D × 3.76 EGP.
+- Daily rental = EGP 500, fixed once for the rental day.
+- Total modeled vehicle cost for the day = (D × 3.76) + 500 EGP, before any other costs.
+- Daily operating contribution = driver payout after platform fees − total modeled vehicle cost − other actual costs.
 
-Store separate consumption, price, source, observation time, and confidence for each fuel. A measured blended EGP/km fallback is permitted only when its measurement window, distance, fuel quantities, and prices are recorded. Never convert cubic metres to litres or mix units.
+Do not multiply the EGP 500 rental by distance or subtract the full EGP 500 on every ride. For a 10-hour shift, EGP 50/hour is a planning allocation of the daily rental. A ride-level comparison may allocate EGP 50 × the ride's full-cycle hours, but the shift ledger must reconcile to exactly one EGP 500 daily charge across the whole shift. Include waiting/search time in the shift ledger; do not pretend ride-only time represents the entire rented day.
 
-## Initial planning policy (PROPOSED; not activated)
-Shift objective: EGP 2,000 driver payout over a 10-hour shift. This assumes payout after platform fees; confirm before activation.
-- Minimum estimated net contribution rate: EGP 140/hour.
-- Minimum estimated net contribution per operating kilometre: EGP 6.50/km.
-- Both floors must be met for ACCEPT only after complete, fresh fuel-cost inputs are available.
-- Positive net but either floor missed: WAIT / compare with current zone opportunity.
-- Net <= 0: SKIP.
-- Missing/unknown fuel cost, fare basis, pickup distance, trip distance, empty-return distance, or duration: NEEDS_DATA; never replace unknown with zero.
-- Include pickup approach + passenger trip + expected empty return.
-- Never deduct platform commission twice. If fare is already driver payout after fees, platform fee is zero.
-- Do not use a fixed minimum fare alone; derive the decision from full-cycle distance, duration, fuel, wear, and opportunity cost.
+### Reference scenario (illustrative, not actual vehicle telemetry)
+At 180 operating km in one shift:
+- Fuel: 180 × 1.50 = EGP 270.00.
+- Maintenance reserve: 180 × 2.26 = EGP 406.80.
+- Rental: EGP 500.00.
+- Total modeled vehicle cost: EGP 1,176.80.
+- At EGP 2,000 driver payout after platform fees, modeled operating contribution = EGP 823.20 for the shift, or EGP 82.32/hour over 10 hours, before other costs not entered in the model and before valuing the driver's labor.
 
-These floors are starting policy values, not verified optimal thresholds. Review after at least 30 completed, cost-complete rides across Uber and DiDi, segmented by time and zone. The engine swap makes recalibration mandatory; do not carry forward any previous vehicle-specific cost-per-km estimate as measured truth.
+This is operating contribution, not final accounting profit. It excludes any unentered parking/tolls/fines/phone/data/financing/tax costs and does not add back the driver's labor. If EGP 2,000 means passenger-paid gross fare before platform fees, subtract the applicable platform fees before this calculation.
 
-## Temporary maintenance reserve (PROPOSED)
-The previously suggested EGP 2.26 per operating km is only a scenario placeholder. It is NOT validated for this replacement-engine setup. Replace it with a rolling reserve derived from actual service, engine, conversion-kit, tyres, brakes, suspension, battery, and repair records. Do not describe it as the car's actual maintenance cost.
+## Fuel measurement and fallback policy
+- The EGP 1.50/km blended fuel value is the current user-authorized planning override for this vehicle. Use it as a combined cost-per-kilometre input; do not enter it in a litres/100 km or CNG m3/100 km field.
+- CNG consumption in m3/100 km and petrol consumption in L/100 km remain UNKNOWN until measured separately on this exact engine conversion.
+- CNG pump price was reported at EGP 15.50/m3 on 2026-12-24. This is a dated market input and must be refreshed before any future fuel-component analysis. Petrol price must also be refreshed at refuelling.
+- When measured CNG and petrol data become available, calculate their costs independently and compare the resulting blended EGP/km against the EGP 1.50/km planning override. Do not silently replace the user-approved value; require an explicit profile update.
+- Never convert cubic metres to litres or mix units.
+- Do not use factory Arrizo 5 1.5L figures or generic Lancer 1.8L figures as substitutes for measured consumption on this converted dual-fuel vehicle.
+
+## Runtime implementation policy
+The current Android economics kernel accepts a liquid-fuel pair (L/100 km and EGP/L); it does not yet accept the approved blended EGP/km value as a first-class vehicle-profile field or store the EGP 500 daily rental. Therefore:
+- This document records the approved planning inputs; it does not prove they are active in the installed Android app.
+- Do not force EGP 1.50 into a litres/100 km or fuel-price field.
+- Until code support is implemented and tested, the runtime must not claim its live offer recommendation has included these two values.
+- The required implementation is a versioned vehicle profile with a blended fuel-cost-per-km override and a daily rental field, compatible encrypted-store migration, per-ride rental allocation, shift-level once-only rent deduction, UI binding, and regression tests.
+- Preserve the legacy liquid-fuel fields for other vehicles and backward compatibility. For this converted car, the direct blended EGP/km input takes precedence when configured.
+
+## Updated ride and shift decision policy (PROPOSED until runtime implementation)
+The previous fixed floors of EGP 140 net/hour and EGP 6.50 net/km are superseded for this profile. They were not calibrated against the fixed EGP 500 daily rental and would distort decisions if treated as final thresholds.
+
+1. Compute the full operating cycle: pickup approach + passenger trip + expected empty return, with cycle duration and all required inputs.
+2. Compute driver payout using the selected fare basis. If the shown fare is already driver payout after platform fees, do not deduct platform commission again. If it is before fees, deduct the applicable fee once.
+3. Subtract EGP 1.50 × full-cycle kilometres for blended fuel and EGP 2.26 × full-cycle kilometres for the provisional maintenance reserve.
+4. Allocate the EGP 500 daily rent at shift level exactly once. For a 10-hour shift, EGP 50/hour is a temporary time allocation for ride comparison; reconcile all allocations to EGP 500 for the day.
+5. ACCEPT only when the ride's estimated contribution after its variable costs and allocated rental is positive, and the projected shift payout pace can still meet the EGP 2,000 driver-payout target.
+6. WAIT when the contribution is positive but the offer does not support the remaining target pace or a better current-zone opportunity is plausible.
+7. SKIP when the fully costed contribution is zero or negative.
+8. NEEDS_DATA when fare basis, pickup distance, trip distance, expected empty return, or cycle duration is missing or stale. Never replace an unknown value with zero.
+9. Include waiting/search time in shift-level reporting and compare the actual accumulated payout against the remaining target divided by remaining shift hours. Do not judge a full shift using ride-only minutes.
+10. Never auto-accept, auto-reject, or cancel a ride; the result is advisory and the driver remains the decision-maker.
+
+The EGP 1.50/km fuel input and EGP 500/day rental are driver-approved planning values. The EGP 2.26/km maintenance reserve is still only PROPOSED. Review all inputs against at least 30 completed, cost-complete rides across Uber and DiDi before describing the thresholds as calibrated.
 
 ## Required calibration procedure
 1. Record the installed engine code stamped on the engine block or in valid service/registration documents; record donor model/year if known.
-2. Record the transmission, ECU, and CNG conversion-kit type and whether the system starts on petrol before switching to CNG.
-3. Fill CNG until automatic shutoff; record odometer and the quantity dispensed.
-4. Record the petrol level/quantity independently; do not infer petrol use from the dashboard gauge alone.
-5. Drive a representative operating window using normal dual-fuel behavior.
-6. Refill CNG to automatic shutoff; record m3 and distance. Record petrol consumed/refilled over the same window, accounting for starts and changeovers.
-7. Repeat over at least three representative windows, including typical Cairo traffic and air-conditioning use.
-8. Save observation date, distance, m3, litres, prices, route mix, and fuel mode.
-9. Keep CNG and petrol values separate; derive total EGP/km from measured costs.
+2. Record the transmission, ECU, CNG conversion-kit type, and whether the system starts on petrol before switching to CNG.
+3. For a representative operating window, record the odometer and refill CNG to automatic shutoff; capture the exact m3 dispensed.
+4. Record petrol consumed/refilled independently over the same window; do not infer petrol use from the dashboard gauge alone.
+5. Repeat over at least three representative windows, including typical Cairo traffic and air-conditioning use.
+6. Save observation date, distance, m3, litres, prices, route mix, and fuel mode.
+7. Calculate measured blended fuel cost per kilometre and compare with the current EGP 1.50/km planning value.
+8. Keep daily rental separate from fuel and per-kilometre maintenance costs.
 
 ## Implementation gap
-This profile is not a live Android setting. The Android data model and UnifiedRideEconomicsEngine currently expose only fuelConsumptionLitersPer100Km and fuelPriceEgpPerLiter. A follow-up implementation must add a versioned dual-fuel profile, backwards-compatible encrypted-store migration, unified economics support, UI inputs, provenance/freshness, and tests before these values can affect live offer recommendations.
+This profile is not yet a live Android setting. The Android data model and UnifiedRideEconomicsEngine currently expose only fuelConsumptionLitersPer100Km and fuelPriceEgpPerLiter. A follow-up implementation must add the versioned blended-fuel and daily-rental inputs, backwards-compatible encrypted-store migration, canonical economics support, ride-level rental allocation, shift-level rent reconciliation, UI inputs, provenance/freshness, and tests before these values can affect live offer recommendations.
