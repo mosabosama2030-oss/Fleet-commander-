@@ -120,13 +120,15 @@ class InMotionDecisionEngineTest {
                 phase = InMotionPhase.APPROACHING_PICKUP_UNPAID,
                 speed = 25.0,
                 pickupKm = 5.0,
-                pickupMinutes = 10.0
+                pickupMinutes = 10.0,
+                vehicle = vehicleCosts().copy(rentalCostEgpPerMinute = 0.5)
             )
         )
 
         assertEquals(InMotionAction.CONTINUE_TO_PICKUP, result.action)
         assertEquals(15.0, result.unpaidPickupFuelAndWearCostEgp!!, 0.0001)
         assertEquals(11.6666667, result.unpaidPickupTimeCostEgp!!, 0.0001)
+        assertEquals(5.0, result.unpaidPickupRentalCostEgp!!, 0.0001)
         assertEquals(DriverInteractionMode.VOICE_ONLY, result.interactionMode)
     }
 
@@ -262,12 +264,23 @@ class InMotionDecisionEngineTest {
                 minimumPerKm = 0.0,
             ),
         )
-        assertEquals(InMotionAction.ACCEPT_OFFER_TO_KEEP_GOAL_ON_TRACK, corrected.action)
+        assertEquals(InMotionAction.WAIT_FOR_BETTER_OFFER, corrected.action)
         assertEquals(122.5, corrected.estimatedNetEgp!!, 0.0001)
         assertEquals(91.875, corrected.estimatedNetPerHourEgp!!, 0.0001)
         assertEquals(22.5, corrected.estimatedFuelCostEgp!!, 0.0001)
         assertEquals(40.0, corrected.estimatedRentalCostEgp!!, 0.0001)
         assertFalse(corrected.automaticRideActionPerformed)
+    }
+
+    @Test
+    fun missingPickupApproachDurationBlocksCandidateDecision() {
+        val result = engine.evaluate(
+            context(),
+            offer(pickupApproachMinutes = null),
+        )
+        assertEquals(InMotionAction.NEEDS_DATA, result.action)
+        assertTrue(result.missingFields.contains("pickupApproachDurationMinutes"))
+        assertEquals(null, result.estimatedNetEgp)
     }
 
     @Test
