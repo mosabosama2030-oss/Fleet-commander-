@@ -7,12 +7,12 @@ Route the existing deterministic live-offer recommendation to the driver's Egypt
 ## Data path
 
 1. `RideOfferNotificationListenerService` parses a supported provider notification into a structured `RideOfferEvent`.
-2. `LiveShiftDecisionPanel` combines the event with explicit driver inputs and the encrypted local vehicle profile. Passenger-ride duration and empty-return duration are entered separately; both sources are retained, and the coordinator derives their full-cycle total. Missing return time blocks scoring rather than becoming zero.
+2. `LiveShiftDecisionPanel` combines the event with explicit driver inputs and the encrypted local vehicle profile. Pickup-approach duration, passenger-ride duration and empty-return duration are separate inputs; source provenance is retained and the coordinator derives their full-cycle total. Missing pickup or return time blocks scoring rather than becoming zero.
 3. `RideOfferShiftFactMapper` and `ShiftDecisionSession` produce the existing `ShiftDecisionCard`.
 4. `DrivingDecisionVoiceGate` checks the selected operational phase, live GPS freshness, offer freshness, matching offer ID, completed recommendation, driver-confirmation boundary, and duplicate/cooldown state.
 5. The existing `OnDeviceVoiceController` speaks the recommendation when voice output is enabled.
 
-The voice gate does not recalculate fare, commission, vehicle cost, or shift economics. The existing decision session remains the calculation authority for the live offer and passes full-cycle duration (passenger ride plus empty return) to the shared deterministic economics kernel.
+The voice gate does not recalculate fare, commission, vehicle cost, or shift economics. The existing decision session remains the calculation authority for the live offer and passes the full operating cycle (pickup approach + passenger ride + empty return) to the shared deterministic economics kernel. The canonical kernel can use either legacy liquid fuel inputs or a direct blended EGP/km profile, and includes the allocated share of the selected EGP 500/shift or EGP 800/full-day rental. Missing rent coverage or any required cycle duration returns NEEDS_DATA.
 
 ## Speech eligibility
 
@@ -40,4 +40,5 @@ A recommendation is spoken once per offer/recommendation pair, with a 20-second 
 
 - No Uber/DiDi API, network LLM, automatic accept/skip, cancellation, navigation, or vehicle control is introduced.
 - The driver remains responsible for checking that the offer is still visible and deciding inside the provider app.
+- Per-activity rent allocations are not yet a complete period ledger; actual waiting/search/idle time must be reconciled once at shift/day close.
 - This PR does not establish physical-device microphone/TTS behavior, GPS quality across OEMs, or road-safety validation. Those remain device tests.
