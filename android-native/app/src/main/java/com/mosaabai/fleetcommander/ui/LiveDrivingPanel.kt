@@ -69,6 +69,8 @@ import com.mosaabai.fleetcommander.driving.LocationTrackingPermissionBlockReason
 import com.mosaabai.fleetcommander.driving.LocationTrackingPermissionPolicy
 import com.mosaabai.fleetcommander.operations.DriverOperationsState
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
+import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationEngine
+import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationStatus
 import com.mosaabai.fleetcommander.operations.RideLogStatus
 import com.mosaabai.fleetcommander.operations.ZoneOperatingSample
 import com.mosaabai.fleetcommander.operations.ZoneOperatingSampleRules
