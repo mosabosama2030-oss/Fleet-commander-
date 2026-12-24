@@ -11,7 +11,7 @@ import java.util.UUID
 @RunWith(AndroidJUnit4::class)
 class DriverOperationsStoreDeviceTest {
     @Test
-    fun encryptedV8RentalLedgerRoundTripsThroughAndroidKeystoreAndAtomicFile() {
+    fun encryptedV9TimedRentalLedgerRoundTripsThroughAndroidKeystoreAndAtomicFile() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val isolatedId = "ldg-${UUID.randomUUID()}"
         val store = DriverOperationsStore(context, isolatedId)
@@ -31,23 +31,38 @@ class DriverOperationsStoreDeviceTest {
             val started = store.startRentalPeriod(2_000L)
             store.appendRentalActivity(
                 started.id,
-                RentalActivityType.PICKUP_APPROACH,
-                15.0,
-                3_000L,
+                RentalPeriodActivity(
+                    id = UUID.randomUUID().toString(),
+                    type = RentalActivityType.PICKUP_APPROACH,
+                    durationMinutes = 15.0,
+                    recordedAtEpochMillis = 902_000L,
+                    startedAtEpochMillis = 2_000L,
+                    endedAtEpochMillis = 902_000L,
+                ),
             )
             store.appendRentalActivity(
                 started.id,
-                RentalActivityType.PASSENGER_RIDE,
-                30.0,
-                4_000L,
+                RentalPeriodActivity(
+                    id = UUID.randomUUID().toString(),
+                    type = RentalActivityType.PASSENGER_RIDE,
+                    durationMinutes = 30.0,
+                    recordedAtEpochMillis = 2_702_000L,
+                    startedAtEpochMillis = 902_000L,
+                    endedAtEpochMillis = 2_702_000L,
+                ),
             )
             store.appendRentalActivity(
                 started.id,
-                RentalActivityType.SEARCH_WAIT,
-                15.0,
-                5_000L,
+                RentalPeriodActivity(
+                    id = UUID.randomUUID().toString(),
+                    type = RentalActivityType.SEARCH_WAIT,
+                    durationMinutes = 15.0,
+                    recordedAtEpochMillis = 3_602_000L,
+                    startedAtEpochMillis = 2_702_000L,
+                    endedAtEpochMillis = 3_602_000L,
+                ),
             )
-            store.closeRentalPeriod(started.id, 6_000L)
+            store.closeRentalPeriod(started.id, 3_603_000L)
 
             val reloaded = DriverOperationsStore(context, isolatedId).load()
             val period = reloaded.rentalPeriods.single()
@@ -56,6 +71,8 @@ class DriverOperationsStoreDeviceTest {
             assertEquals(60.0, period.recordedMinutes, 0.0001)
             assertEquals(500.0, period.allocatedCostEgp!!, 0.0001)
             assertEquals(3, period.activities.size)
+            assertEquals(2_000L, period.activities.first().startedAtEpochMillis)
+            assertEquals(3_602_000L, period.activities.last().endedAtEpochMillis)
         } finally {
             store.clear()
         }

@@ -193,6 +193,33 @@ class RentalPeriodLedgerRulesTest {
     }
 
     @Test
+    fun legacyDurationOnlyActivitiesMustBeReenteredBeforeTimedActivitiesCanBeAdded() {
+        var state = DriverOperationsRules.startRentalPeriod(
+            DriverOperationsState(), profile(), 1_000L,
+        )
+        val period = state.rentalPeriods.single()
+        val legacy = activity(RentalActivityType.SEARCH_WAIT, 10.0, 601_000L)
+        state = DriverOperationsRules.appendRentalActivity(state, period.id, legacy)
+
+        val timed = RentalPeriodActivity(
+            id = UUID.randomUUID().toString(),
+            type = RentalActivityType.PASSENGER_RIDE,
+            durationMinutes = 10.0,
+            recordedAtEpochMillis = 1_201_000L,
+            startedAtEpochMillis = 601_000L,
+            endedAtEpochMillis = 1_201_000L,
+        )
+        val mixed = runCatching {
+            DriverOperationsRules.appendRentalActivity(state, period.id, timed)
+        }.exceptionOrNull()
+        assertTrue(mixed is IllegalArgumentException)
+
+        state = DriverOperationsRules.removeRentalActivity(state, period.id, legacy.id)
+        state = DriverOperationsRules.appendRentalActivity(state, period.id, timed)
+        assertEquals(timed, state.rentalPeriods.single().activities.single())
+    }
+
+    @Test
     fun intervalDurationMustMatchItsActualWindow() {
         val started = DriverOperationsRules.startRentalPeriod(
             DriverOperationsState(), profile(), 1_000L,

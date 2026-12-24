@@ -669,6 +669,9 @@ fun RentalPeriodLedgerPanel(store: DriverOperationsStore) {
                                             openPeriod.startedAtEpochMillis,
                                             Math.round(endOffset * 60_000.0),
                                         )
+                                        require(endMillis <= System.currentTimeMillis()) {
+                                            "لا يمكن تسجيل نشاط في وقت مستقبلي؛ أدخل نهاية حدثت بالفعل."
+                                        }
                                         val activity = RentalPeriodActivity(
                                             id = UUID.randomUUID().toString(),
                                             type = selectedActivity,

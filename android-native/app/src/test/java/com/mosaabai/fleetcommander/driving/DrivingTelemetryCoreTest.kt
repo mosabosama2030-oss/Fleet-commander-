@@ -450,6 +450,26 @@ class DrivingTelemetryCoreTest {
     }
 
     @Test
+    fun reselectingSamePhaseAfterGpsGapStartsANewSafeBillingWindow() {
+        val initial = DrivingTelemetrySnapshot(
+            phase = DrivingPhase.SEARCHING_EMPTY,
+            shiftId = "rebase-shift",
+            updatedAtEpochMillis = 20_000L,
+            phaseStartedAtEpochMillis = 10_000L,
+            phaseStartGapCountAtStart = 0,
+            unobservedGapCount = 1,
+        )
+        val accumulator = LocationAccumulator(
+            initialSnapshot = initial,
+            zoneCellIndexer = ::fakeCellIndexer,
+        )
+        val refreshed = accumulator.setPhase(DrivingPhase.SEARCHING_EMPTY, 50_000L)
+        assertEquals(50_000L, refreshed.phaseStartedAtEpochMillis)
+        assertEquals(1, refreshed.phaseStartGapCountAtStart)
+        assertEquals(1, refreshed.unobservedGapCount)
+    }
+
+    @Test
     fun aGpsGapWithinAnActivePhaseInvalidatesAutomaticPhaseBillingBaseline() {
         val accumulator = LocationAccumulator(
             maximumFixGapMillis = 10_000L,

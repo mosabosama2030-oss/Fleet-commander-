@@ -397,6 +397,12 @@ object DriverOperationsRules {
         val timedActivities = period.activities
             .filter { it.startedAtEpochMillis != null && it.endedAtEpochMillis != null }
             .sortedBy { it.startedAtEpochMillis }
+        val hasDurationOnlyActivities = period.activities.any {
+            it.startedAtEpochMillis == null && it.endedAtEpochMillis == null
+        }
+        require(timedActivities.isEmpty() || !hasDurationOnlyActivities) {
+            "Timed and legacy duration-only activities cannot be mixed; correct legacy entries with explicit start/end offsets first"
+        }
         timedActivities.zipWithNext().forEach { (left, right) ->
             require(requireNotNull(left.endedAtEpochMillis) <= requireNotNull(right.startedAtEpochMillis)) {
                 "Timed rental activities overlap; the same minute cannot be charged twice"
