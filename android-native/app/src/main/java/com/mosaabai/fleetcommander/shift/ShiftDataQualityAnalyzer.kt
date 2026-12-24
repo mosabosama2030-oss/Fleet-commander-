@@ -31,6 +31,7 @@ object ShiftDataQualityAnalyzer {
             "pickupDistanceKm",
             "tripDistanceKm",
             "emptyReturnDistanceKm",
+            "pickupApproachDurationMinutes",
             "rideDurationMinutes",
             "emptyReturnDurationMinutes",
             "maintenanceCostEgpPerKm",
@@ -99,6 +100,9 @@ object ShiftDataQualityAnalyzer {
 
             if (operations.emptyReturnDistanceKm.value != null) {
                 add("مسافة الرجوع الفارغ افتراض تشغيلي أدخله السائق وليست مسار عودة محسوبًا من خريطة.")
+            }
+            if (operations.pickupApproachDurationMinutes.value != null) {
+                add("زمن الوصول للاستلام مدخل يدويًا أو من مصدر مسار؛ تحقق من ملاءمته للوقت الفعلي.")
             }
             if (operations.emptyReturnDurationMinutes.value != null) {
                 add("زمن الرجوع الفارغ تقدير يدوي؛ لا يوجد حاليًا محرك مسارات يؤكد زمن العودة.")
