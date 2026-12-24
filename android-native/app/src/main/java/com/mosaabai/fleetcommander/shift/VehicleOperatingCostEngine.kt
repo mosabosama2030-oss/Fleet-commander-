@@ -37,9 +37,9 @@ object VehicleOperatingCostEngine {
             !vehicle.timeValueEgpPerHour.isFinite() || vehicle.timeValueEgpPerHour < 0.0
         ) return null
 
-        val fuelLiters = vehicle.blendedFuelCostEgpPerKm?.let { null }
-            ?: (distanceKm * vehicle.fuelConsumptionLitersPer100Km / 100.0)
-                .takeIf { vehicle.blendedFuelCostEgpPerKm == null }
+        val fuelLiters = if (vehicle.blendedFuelCostEgpPerKm == null) {
+            distanceKm * vehicle.fuelConsumptionLitersPer100Km / 100.0
+        } else null
         val fuelCost = vehicle.blendedFuelCostEgpPerKm?.let { distanceKm * it }
             ?: (requireNotNull(fuelLiters) * vehicle.fuelPriceEgpPerLiter)
         val wearCost = distanceKm * vehicle.maintenanceCostEgpPerKm
