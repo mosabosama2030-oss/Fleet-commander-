@@ -31,8 +31,8 @@ data class InMotionZoneEstimate(
 )
 
 data class InMotionVehicleCosts(
-    val fuelConsumptionLitersPer100Km: Double,
-    val fuelPriceEgpPerLiter: Double,
+    val fuelConsumptionLitersPer100Km: Double?,
+    val fuelPriceEgpPerLiter: Double?,
     val maintenanceCostEgpPerKm: Double,
     val timeValueEgpPerHour: Double,
     val blendedFuelCostEgpPerKm: Double? = null,
@@ -77,6 +77,7 @@ data class InMotionPolicy(
  */
 data class InMotionOfferCandidate(
     val economics: RideOfferEconomicsInput,
+    val pickupApproachDurationMinutes: Double?,
     val emptyReturnDurationMinutes: Double?,
     val inputSources: Map<String, ShiftInputSource>,
 )
@@ -96,6 +97,9 @@ data class InMotionDecision(
     val estimatedNetPerKmEgp: Double? = null,
     val unpaidPickupFuelAndWearCostEgp: Double? = null,
     val unpaidPickupTimeCostEgp: Double? = null,
+    val unpaidPickupRentalCostEgp: Double? = null,
+    val estimatedFuelCostEgp: Double? = null,
+    val estimatedRentalCostEgp: Double? = null,
     val repositionCostEgp: Double? = null,
     val expectedAdvantageEgp: Double? = null,
     val missingFields: List<String> = emptyList(),
@@ -223,12 +227,15 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         }
         val cost = operatingCosts.fuelAndWearCostEgp
         val timeCost = operatingCosts.timeCostEgp
+        val rentalCost = operatingCosts.rentalCostEgp
         return result(
             InMotionAction.CONTINUE_TO_PICKUP, c, interaction, goalRisk(c.shift, null),
             "الوصول إلى الراكب تكلفة غير مدفوعة",
-            "تكلفة الوقود والاستهلاك للوصول ${money(cost)} جنيه، وقيمة الوقت ${money(timeCost)} جنيه. أكمل بأمان.",
-            "مسافة الوصول قبل بدء الرحلة لا تدخل ضمن أجرة الراكب، لذلك نحتسبها كتكلفة منفصلة.",
-            unpaidPickupFuelAndWearCostEgp = cost, unpaidPickupTimeCostEgp = timeCost
+            "تكلفة الوقود والاستهلاك للوصول ${money(cost)} جنيه، وقيمة الوقت ${money(timeCost)} جنيه، وحصة الإيجار ${money(rentalCost)} جنيه. أكمل بأمان.",
+            "مسافة الوصول قبل بدء الرحلة لا تدخل ضمن أجرة الراكب، لذلك نحتسب الوقود والصيانة والوقت والإيجار كتكاليف منفصلة.",
+            unpaidPickupFuelAndWearCostEgp = cost,
+            unpaidPickupTimeCostEgp = timeCost,
+            unpaidPickupRentalCostEgp = rentalCost
         )
     }
 
@@ -242,6 +249,7 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         val tripKm = offer.tripDistanceKm
         val returnKm = offer.emptyReturnDistanceKm
         val rideMinutes = offer.estimatedMinutes
+        val pickupMinutes = candidate.pickupApproachDurationMinutes
         val returnMinutes = candidate.emptyReturnDurationMinutes
 
         val shift = c.shift
@@ -262,6 +270,8 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
             if (pickupKm == null) add("pickupDistanceKm")
             if (tripKm == null) add("tripDistanceKm")
             if (returnKm == null) add("emptyReturnDistanceKm")
+            if (pickupMinutes == null) add("pickupApproachDurationMinutes")
+            else if (candidate.inputSources["pickupApproachDurationMinutes"] == null) add("pickupApproachDurationMinutes.source")
             if (rideMinutes == null) add("estimatedMinutes")
             else if (candidate.inputSources["estimatedMinutes"] == null) add("estimatedMinutes.source")
             if (returnMinutes == null) add("emptyReturnDurationMinutes")
@@ -283,13 +293,15 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         val validTripKm = requireNotNull(tripKm)
         val validReturnKm = requireNotNull(returnKm)
         val validRideMinutes = requireNotNull(rideMinutes)
+        val validPickupMinutes = requireNotNull(pickupMinutes)
         val validReturnMinutes = requireNotNull(returnMinutes)
         val totalCandidateKm = validPickupKm + validTripKm + validReturnKm
-        val totalCandidateMinutes = validRideMinutes + validReturnMinutes
+        val totalCandidateMinutes = validPickupMinutes + validRideMinutes + validReturnMinutes
         val candidateErrors = buildList {
             if (!validPickupKm.isFinite() || validPickupKm < 0.0) add("pickupDistanceKm")
             if (!validTripKm.isFinite() || validTripKm <= 0.0) add("tripDistanceKm")
             if (!validReturnKm.isFinite() || validReturnKm < 0.0) add("emptyReturnDistanceKm")
+            if (!validPickupMinutes.isFinite() || validPickupMinutes < 0.0) add("pickupApproachDurationMinutes")
             if (!validRideMinutes.isFinite() || validRideMinutes <= 0.0) add("estimatedMinutes")
             if (!validReturnMinutes.isFinite() || validReturnMinutes < 0.0) {
                 add("emptyReturnDurationMinutes")
@@ -349,6 +361,16 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
                     ShiftFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE
             }
         }
+        val allocatedRentalCost = vehicle.rentalCostEgpPerMinute * totalCandidateMinutes
+        if (!allocatedRentalCost.isFinite() || allocatedRentalCost !in 0.0..1_000_000.0) {
+            return result(
+                InMotionAction.NEEDS_DATA, c, interaction, ShiftGoalRisk.UNKNOWN,
+                "تعذر حساب حصة إيجار دورة الرحلة",
+                "مدة الدورة أو معدل الإيجار خارج النطاق؛ لن أخمّن التكلفة.",
+                "تعذر حساب المبلغ المخصص للإيجار على زمن الوصول والرحلة والرجوع.",
+                validationErrors = listOf("allocatedRentalCostEgp")
+            )
+        }
         val assessment = ShiftDecisionEngine().assess(
             ShiftDecisionInput(
                 fareEgp = sourced(offer.fareEgp, "fareEgp"),
@@ -358,18 +380,25 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
                 tripDistanceKm = sourced(validTripKm, "tripDistanceKm"),
                 emptyReturnDistanceKm = sourced(validReturnKm, "emptyReturnDistanceKm"),
                 totalDurationMinutes = SourcedValue(totalCandidateMinutes, ShiftInputSource.DERIVED),
-                fuelConsumptionLitersPer100Km = SourcedValue(
-                    vehicle.fuelConsumptionLitersPer100Km, ShiftInputSource.VEHICLE_PROFILE
-                ),
-                fuelPriceEgpPerLiter = SourcedValue(
-                    vehicle.fuelPriceEgpPerLiter, ShiftInputSource.VEHICLE_PROFILE
-                ),
+                fuelConsumptionLitersPer100Km = if (vehicle.blendedFuelCostEgpPerKm == null)
+                    SourcedValue(vehicle.fuelConsumptionLitersPer100Km, ShiftInputSource.VEHICLE_PROFILE)
+                else SourcedValue(null, null),
+                fuelPriceEgpPerLiter = if (vehicle.blendedFuelCostEgpPerKm == null)
+                    SourcedValue(vehicle.fuelPriceEgpPerLiter, ShiftInputSource.VEHICLE_PROFILE)
+                else SourcedValue(null, null),
                 maintenanceCostEgpPerKm = SourcedValue(
                     vehicle.maintenanceCostEgpPerKm, ShiftInputSource.VEHICLE_PROFILE
                 ),
                 otherCostEgp = sourced(offer.otherCostsEgp, "otherCostEgp"),
                 minimumNetPerHourEgp = sourced(offer.minimumNetPerHourEgp, "minimumNetPerHourEgp"),
-                minimumNetPerKmEgp = sourced(offer.minimumNetPerKmEgp, "minimumNetPerKmEgp")
+                minimumNetPerKmEgp = sourced(offer.minimumNetPerKmEgp, "minimumNetPerKmEgp"),
+                blendedFuelCostEgpPerKm = if (vehicle.blendedFuelCostEgpPerKm != null)
+                    SourcedValue(vehicle.blendedFuelCostEgpPerKm, ShiftInputSource.VEHICLE_PROFILE)
+                else SourcedValue(null, null),
+                allocatedRentalCostEgp = SourcedValue(
+                    allocatedRentalCost,
+                    if (vehicle.rentalCostEgpPerMinute > 0.0) ShiftInputSource.VEHICLE_PROFILE else ShiftInputSource.DERIVED
+                )
             )
         )
         if (assessment.status != ShiftDecisionStatus.READY) return result(
@@ -585,7 +614,9 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         requiredNetPerKmEgp = requiredNetPerKm,
         estimatedNetEgp = assessment.netEgp,
         estimatedNetPerHourEgp = assessment.netPerHourEgp,
-        estimatedNetPerKmEgp = assessment.netPerKmEgp
+        estimatedNetPerKmEgp = assessment.netPerKmEgp,
+        estimatedFuelCostEgp = assessment.fuelCostEgp,
+        estimatedRentalCostEgp = assessment.rentalCostEgp
     )
 
     private fun result(
@@ -595,12 +626,15 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         estimatedNetEgp: Double? = null,
         estimatedNetPerHourEgp: Double? = null, estimatedNetPerKmEgp: Double? = null,
         unpaidPickupFuelAndWearCostEgp: Double? = null, unpaidPickupTimeCostEgp: Double? = null,
+        unpaidPickupRentalCostEgp: Double? = null,
+        estimatedFuelCostEgp: Double? = null, estimatedRentalCostEgp: Double? = null,
         repositionCostEgp: Double? = null, expectedAdvantageEgp: Double? = null,
         missingFields: List<String> = emptyList(), validationErrors: List<String> = emptyList()
     ) = InMotionDecision(
         action, c.phase, risk, interaction, headline, spoken, reason,
         requiredNetPerHourEgp, requiredNetPerKmEgp, estimatedNetEgp, estimatedNetPerHourEgp, estimatedNetPerKmEgp,
-        unpaidPickupFuelAndWearCostEgp, unpaidPickupTimeCostEgp, repositionCostEgp, expectedAdvantageEgp,
+        unpaidPickupFuelAndWearCostEgp, unpaidPickupTimeCostEgp, unpaidPickupRentalCostEgp,
+        estimatedFuelCostEgp, estimatedRentalCostEgp, repositionCostEgp, expectedAdvantageEgp,
         missingFields, validationErrors
     )
 
@@ -620,8 +654,12 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
                 add("blendedFuelCostEgpPerKm")
             }
         } else {
-            if (!v.fuelConsumptionLitersPer100Km.isFinite() || v.fuelConsumptionLitersPer100Km !in 1.0..50.0) add("fuelConsumptionLitersPer100Km")
-            if (!v.fuelPriceEgpPerLiter.isFinite() || v.fuelPriceEgpPerLiter <= 0.0) add("fuelPriceEgpPerLiter")
+            if (v.fuelConsumptionLitersPer100Km == null ||
+                !v.fuelConsumptionLitersPer100Km.isFinite() || v.fuelConsumptionLitersPer100Km !in 1.0..50.0
+            ) add("fuelConsumptionLitersPer100Km")
+            if (v.fuelPriceEgpPerLiter == null ||
+                !v.fuelPriceEgpPerLiter.isFinite() || v.fuelPriceEgpPerLiter <= 0.0
+            ) add("fuelPriceEgpPerLiter")
         }
         if (!v.maintenanceCostEgpPerKm.isFinite() || v.maintenanceCostEgpPerKm < 0.0) add("maintenanceCostEgpPerKm")
         if (!v.timeValueEgpPerHour.isFinite() || v.timeValueEgpPerHour < 0.0) add("timeValueEgpPerHour")
