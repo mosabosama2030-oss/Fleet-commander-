@@ -340,16 +340,12 @@ fun LiveDrivingPanel(
             (saved.fuelConsumptionLitersPer100Km != null && saved.fuelPriceEgpPerLiter != null)) &&
             saved.maintenanceCostEgpPerKm != null
     }
-    val rentalCostPerMinute = when {
-        vehicleProfileForCosts == null -> null
-        vehicleProfileForCosts.rentalMode == null -> 0.0
-        else -> {
-            val amount = vehicleProfileForCosts.selectedRentalAmountEgp()
-            val coverage = vehicleProfileForCosts.selectedRentalCoverageMinutes()
-            if (amount != null && coverage != null && coverage.isFinite() && coverage > 0.0) {
-                (amount / coverage).takeIf { it.isFinite() && it in 0.0..100_000.0 }
-            } else null
-        }
+    val rentalRate = VehicleRentalAllocationEngine.rate(vehicleProfileForCosts)
+    val rentalCostPerMinute = when (rentalRate.status) {
+        VehicleRentalAllocationStatus.NOT_CONFIGURED -> 0.0
+        VehicleRentalAllocationStatus.READY -> rentalRate.rateEgpPerMinute
+        VehicleRentalAllocationStatus.NEEDS_DATA,
+        VehicleRentalAllocationStatus.INVALID_INPUT -> null
     }
     val vehicleCosts = if (
         vehicleProfileForCosts != null && timeValue != null && rentalCostPerMinute != null
