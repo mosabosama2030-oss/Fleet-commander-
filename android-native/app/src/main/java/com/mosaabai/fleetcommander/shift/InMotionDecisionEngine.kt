@@ -36,6 +36,7 @@ data class InMotionVehicleCosts(
     val maintenanceCostEgpPerKm: Double,
     val timeValueEgpPerHour: Double,
     val blendedFuelCostEgpPerKm: Double? = null,
+    val rentalCostEgpPerMinute: Double = 0.0,
 )
 
 data class InMotionShiftBudget(
@@ -624,6 +625,9 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
         }
         if (!v.maintenanceCostEgpPerKm.isFinite() || v.maintenanceCostEgpPerKm < 0.0) add("maintenanceCostEgpPerKm")
         if (!v.timeValueEgpPerHour.isFinite() || v.timeValueEgpPerHour < 0.0) add("timeValueEgpPerHour")
+        if (!v.rentalCostEgpPerMinute.isFinite() || v.rentalCostEgpPerMinute < 0.0 ||
+            v.rentalCostEgpPerMinute > 100_000.0
+        ) add("rentalCostEgpPerMinute")
     }
 
     private fun isUsable(zone: InMotionZoneEstimate?, now: Long): Boolean =
