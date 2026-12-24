@@ -94,7 +94,12 @@ class DrivingTelemetryStore private constructor(
     @Synchronized
     fun updatePhase(phase: DrivingPhase): DrivingTelemetrySnapshot {
         val current = load()
-        if (current.phase == phase) return current
+        if (
+            current.phase == phase &&
+            (phase == DrivingPhase.UNKNOWN ||
+                (current.phaseStartedAtEpochMillis != null &&
+                    current.phaseStartGapCountAtStart == current.unobservedGapCount))
+        ) return current
         val now = System.currentTimeMillis()
         val enteredAt = when {
             phase != DrivingPhase.SEARCHING_EMPTY -> null

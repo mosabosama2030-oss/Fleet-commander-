@@ -85,6 +85,13 @@ class LocationForegroundService : Service() {
                         recordRentalPhase(previous, updated.phaseStartedAtEpochMillis ?: updated.updatedAtEpochMillis)
                         persistSnapshot(accumulator.snapshot)
                     }
+                } else if (
+                    previous.phaseStartedAtEpochMillis != updated.phaseStartedAtEpochMillis ||
+                    previous.phaseStartGapCountAtStart != updated.phaseStartGapCountAtStart
+                ) {
+                    // A legacy phase or a phase resumed after a GPS gap gets a new
+                    // explicit billing baseline; the uncertain interval is not charged.
+                    serviceScope.launch { persistSnapshot(updated) }
                 }
             }
         }

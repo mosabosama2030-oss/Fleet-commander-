@@ -37,7 +37,13 @@ object DrivingTelemetryEventBus {
     fun publish(snapshot: DrivingTelemetrySnapshot) {
         val previous = mutableSnapshots.value
         mutableSnapshots.value = snapshot
-        if (snapshot.phase != previous.phase) phaseChangeListener?.invoke(previous, snapshot)
+        if (
+            snapshot.phase != previous.phase ||
+            snapshot.phaseStartedAtEpochMillis != previous.phaseStartedAtEpochMillis ||
+            snapshot.phaseStartGapCountAtStart != previous.phaseStartGapCountAtStart
+        ) {
+            phaseChangeListener?.invoke(previous, snapshot)
+        }
         if (snapshot.shiftBudget != previous.shiftBudget) {
             shiftBudgetChangeListener?.invoke(snapshot.shiftBudget)
         }

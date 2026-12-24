@@ -21,13 +21,14 @@ class RentalPeriodPhaseRecorderTest {
         phase: DrivingPhase,
         start: Long?,
         fix: Long?,
+        phaseStartGapCount: Int = 0,
         gapCount: Int = 0,
     ) = DrivingTelemetrySnapshot(
         phase = phase,
         shiftId = "shift-1",
         lastFixEpochMillis = fix,
         phaseStartedAtEpochMillis = start,
-        phaseStartGapCountAtStart = if (start == null) null else gapCount,
+        phaseStartGapCountAtStart = if (start == null) null else phaseStartGapCount,
         unobservedGapCount = gapCount,
     )
 
@@ -85,7 +86,13 @@ class RentalPeriodPhaseRecorderTest {
             period(),
         ))
         assertNull(RentalPeriodPhaseRecorder.createActivity(
-            snapshot(DrivingPhase.SEARCHING_EMPTY, 1_000_000L, 1_050_000L, gapCount = 1),
+            snapshot(
+                DrivingPhase.SEARCHING_EMPTY,
+                1_000_000L,
+                1_050_000L,
+                phaseStartGapCount = 0,
+                gapCount = 1,
+            ),
             1_100_000L,
             period(),
         ))

@@ -30,6 +30,8 @@ object RentalPeriodPhaseRecorder {
             DrivingPhase.REPOSITIONING -> RentalActivityType.REPOSITION
         }
         val phaseStart = previous.phaseStartedAtEpochMillis ?: return null
+        val phaseGapBaseline = previous.phaseStartGapCountAtStart ?: return null
+        if (phaseGapBaseline != previous.unobservedGapCount) return null
         val lastFix = previous.lastFixEpochMillis ?: return null
         if (phaseEndedAtEpochMillis < 0L || lastFix < phaseStart) return null
 

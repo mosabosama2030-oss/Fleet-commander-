@@ -172,7 +172,12 @@ class LocationAccumulator(
         nowEpochMillis: Long = System.currentTimeMillis(),
     ): DrivingTelemetrySnapshot {
         require(nowEpochMillis >= 0L) { "Phase transition time cannot be negative" }
-        if (phase == snapshot.phase) return snapshot
+        if (
+            phase == snapshot.phase &&
+            (phase == DrivingPhase.UNKNOWN ||
+                (snapshot.phaseStartedAtEpochMillis != null &&
+                    snapshot.phaseStartGapCountAtStart == snapshot.unobservedGapCount))
+        ) return snapshot
         val now = nowEpochMillis
         val enteredAt = when {
             phase != DrivingPhase.SEARCHING_EMPTY -> null
