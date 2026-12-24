@@ -56,7 +56,9 @@ data class ShiftDecisionInput(
     val maintenanceCostEgpPerKm: SourcedValue<Double>,
     val otherCostEgp: SourcedValue<Double>,
     val minimumNetPerHourEgp: SourcedValue<Double>,
-    val minimumNetPerKmEgp: SourcedValue<Double>
+    val minimumNetPerKmEgp: SourcedValue<Double>,
+    val blendedFuelCostEgpPerKm: SourcedValue<Double> = SourcedValue(null, null),
+    val allocatedRentalCostEgp: SourcedValue<Double> = SourcedValue(0.0, ShiftInputSource.DERIVED),
 )
 
 data class ShiftDecisionAssessment(
@@ -64,6 +66,8 @@ data class ShiftDecisionAssessment(
     val recommendation: ShiftRecommendation,
     val driverPayoutEgp: Double? = null,
     val operatingCostEgp: Double? = null,
+    val fuelCostEgp: Double? = null,
+    val rentalCostEgp: Double? = null,
     val netEgp: Double? = null,
     val totalDistanceKm: Double? = null,
     val netPerHourEgp: Double? = null,
