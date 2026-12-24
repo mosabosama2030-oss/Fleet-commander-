@@ -5,7 +5,15 @@ import java.util.UUID
 /**
  * Driver-entered local operating assumptions. Null means not configured, never zero.
  * Values are specific to the vehicle currently used by the driver.
+ *
+ * blendedFuelCostEgpPerKm is a direct combined cost override for vehicles whose
+ * fuel mix (for example CNG + petrol) cannot be represented by the legacy liquid-fuel pair.
  */
+enum class VehicleRentalMode {
+    PER_SHIFT,
+    FULL_DAY,
+}
+
 data class VehicleOperatingProfile(
     val fuelConsumptionLitersPer100Km: Double? = null,
     val fuelPriceEgpPerLiter: Double? = null,
@@ -13,7 +21,25 @@ data class VehicleOperatingProfile(
     val minimumNetPerHourEgp: Double? = null,
     val minimumNetPerKmEgp: Double? = null,
     val updatedAtEpochMillis: Long,
-)
+    val blendedFuelCostEgpPerKm: Double? = null,
+    val rentalPerShiftEgp: Double? = null,
+    val rentalFullDayEgp: Double? = null,
+    val rentalMode: VehicleRentalMode? = null,
+    val shiftCoverageMinutes: Double? = null,
+    val fullDayCoverageMinutes: Double? = null,
+) {
+    fun selectedRentalAmountEgp(): Double? = when (rentalMode) {
+        VehicleRentalMode.PER_SHIFT -> rentalPerShiftEgp
+        VehicleRentalMode.FULL_DAY -> rentalFullDayEgp
+        null -> 0.0
+    }
+
+    fun selectedRentalCoverageMinutes(): Double? = when (rentalMode) {
+        VehicleRentalMode.PER_SHIFT -> shiftCoverageMinutes
+        VehicleRentalMode.FULL_DAY -> fullDayCoverageMinutes
+        null -> null
+    }
+}
 
 enum class RideLogProvider {
     UBER,
@@ -87,6 +113,12 @@ object DriverOperationsRules {
             profile.maintenanceCostEgpPerKm,
             profile.minimumNetPerHourEgp,
             profile.minimumNetPerKmEgp,
+            profile.blendedFuelCostEgpPerKm,
+            profile.rentalPerShiftEgp,
+            profile.rentalFullDayEgp,
+            profile.rentalMode,
+            profile.shiftCoverageMinutes,
+            profile.fullDayCoverageMinutes,
         ).any { it != null }) { "At least one vehicle setting must be provided" }
         profile.fuelConsumptionLitersPer100Km?.let {
             require(it.isFinite() && it in 1.0..50.0) { "Fuel consumption must be between 1 and 50 L/100 km" }
@@ -102,6 +134,40 @@ object DriverOperationsRules {
         }
         profile.minimumNetPerKmEgp?.let {
             require(it.isFinite() && it in 0.0..10_000.0) { "Per-km target is outside the supported range" }
+        }
+        profile.blendedFuelCostEgpPerKm?.let {
+            require(it.isFinite() && it in 0.0..10_000.0) {
+                "Blended fuel cost must be between 0 and 10,000 EGP/km"
+            }
+        }
+        profile.rentalPerShiftEgp?.let {
+            require(it.isFinite() && it in 0.0..1_000_000.0) {
+                "Per-shift rental must be between 0 and 1,000,000 EGP"
+            }
+        }
+        profile.rentalFullDayEgp?.let {
+            require(it.isFinite() && it in 0.0..1_000_000.0) {
+                "Full-day rental must be between 0 and 1,000,000 EGP"
+            }
+        }
+        profile.shiftCoverageMinutes?.let {
+            require(it.isFinite() && it in 1.0..10_080.0) {
+                "Shift rental coverage must be between 1 and 10,080 minutes"
+            }
+        }
+        profile.fullDayCoverageMinutes?.let {
+            require(it.isFinite() && it in 1.0..10_080.0) {
+                "Full-day rental coverage must be between 1 and 10,080 minutes"
+            }
+        }
+        when (profile.rentalMode) {
+            VehicleRentalMode.PER_SHIFT -> require(profile.rentalPerShiftEgp != null) {
+                "Per-shift rental mode requires a configured per-shift amount"
+            }
+            VehicleRentalMode.FULL_DAY -> require(profile.rentalFullDayEgp != null) {
+                "Full-day rental mode requires a configured full-day amount"
+            }
+            null -> Unit
         }
     }
 
