@@ -105,20 +105,32 @@ class DriverOperationsStoreCodecTest {
                     data.writeDouble(600.0)
                     data.writeLong(1_700_000_000_000L)
                     data.writeBoolean(true)
-                    data.writeLong(1_700_000_600_000L)
+                    data.writeLong(if (version >= 9) 1_700_036_000_000L else 1_700_000_600_000L)
                     data.writeInt(3)
                     data.writeUTF("00000000-0000-4000-8000-000000000011")
                     data.writeUTF("PASSENGER_RIDE")
                     data.writeDouble(240.0)
-                    data.writeLong(1_700_000_100_000L)
+                    data.writeLong(if (version >= 9) 1_700_014_400_000L else 1_700_000_100_000L)
+                    if (version >= 9) {
+                        data.writeBoolean(true); data.writeLong(1_700_000_000_000L)
+                        data.writeBoolean(true); data.writeLong(1_700_014_400_000L)
+                    }
                     data.writeUTF("00000000-0000-4000-8000-000000000012")
                     data.writeUTF("SEARCH_WAIT")
                     data.writeDouble(120.0)
-                    data.writeLong(1_700_000_340_000L)
+                    data.writeLong(if (version >= 9) 1_700_021_600_000L else 1_700_000_340_000L)
+                    if (version >= 9) {
+                        data.writeBoolean(true); data.writeLong(1_700_014_400_000L)
+                        data.writeBoolean(true); data.writeLong(1_700_021_600_000L)
+                    }
                     data.writeUTF("00000000-0000-4000-8000-000000000013")
                     data.writeUTF("IDLE_OR_UNUSED")
                     data.writeDouble(240.0)
-                    data.writeLong(1_700_000_460_000L)
+                    data.writeLong(if (version >= 9) 1_700_036_000_000L else 1_700_000_460_000L)
+                    if (version >= 9) {
+                        data.writeBoolean(true); data.writeLong(1_700_021_600_000L)
+                        data.writeBoolean(true); data.writeLong(1_700_036_000_000L)
+                    }
                 }
                 if (trailingByte) data.writeByte(0x7F)
                 Unit
@@ -231,8 +243,29 @@ class DriverOperationsStoreCodecTest {
     }
 
     @Test
+    fun decodesV9TimedRentalActivitiesAndPreservesV8DurationOnlyRecords() {
+        val legacy = decodeDriverOperationsData(fixture(version = 8, includeProfile = true))
+        val legacyActivities = legacy.rentalPeriods.single().activities
+        assertTrue(legacyActivities.all { it.startedAtEpochMillis == null && it.endedAtEpochMillis == null })
+
+        val decoded = decodeDriverOperationsData(fixture(version = 9, includeProfile = true))
+        DriverOperationsRules.validateState(decoded)
+        val period = decoded.rentalPeriods.single()
+        val activities = period.activities
+        assertEquals(3, activities.size)
+        assertEquals(1_700_000_000_000L, activities[0].startedAtEpochMillis)
+        assertEquals(1_700_014_400_000L, activities[0].endedAtEpochMillis)
+        assertEquals(1_700_014_400_000L, activities[1].startedAtEpochMillis)
+        assertEquals(1_700_021_600_000L, activities[1].endedAtEpochMillis)
+        assertEquals(1_700_021_600_000L, activities[2].startedAtEpochMillis)
+        assertEquals(1_700_036_000_000L, activities[2].endedAtEpochMillis)
+        assertEquals(600.0, period.recordedMinutes, 0.0001)
+        assertEquals(500.0, period.allocatedCostEgp!!, 0.0001)
+    }
+
+    @Test
     fun rejectsUnsupportedVersionAndTrailingBytes() {
-        assertTrue(runCatching { decodeDriverOperationsData(fixture(9)) }.exceptionOrNull() is IOException)
-        assertTrue(runCatching { decodeDriverOperationsData(fixture(8, trailingByte = true)) }.exceptionOrNull() is IOException)
+        assertTrue(runCatching { decodeDriverOperationsData(fixture(10)) }.exceptionOrNull() is IOException)
+        assertTrue(runCatching { decodeDriverOperationsData(fixture(9, trailingByte = true)) }.exceptionOrNull() is IOException)
     }
 }
