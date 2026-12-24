@@ -16,7 +16,7 @@ Status: DRIVER-CONFIRMED PLANNING PROFILE / DOCUMENTED, NOT YET WIRED INTO THE A
 | Blended fuel cost | EGP 1.50 / operating km | Driver-provided planning assumption; not independently measured. Applies to the combined CNG + petrol use. |
 | Vehicle rental | EGP 500 / rental day | Driver-confirmed fixed daily charge. Deduct once per rental day/shift, never once per trip. |
 | Maintenance and wear reserve | EGP 2.26 / operating km | PROPOSED placeholder from the earlier planning model; not validated from this vehicle's service records. |
-| Shift length | 10 hours | Planning assumption from the stated 7:00–17:00 shift; change when the actual shift differs. |
+| Reference shift length | 10 hours (600 minutes) | PROPOSED only for the previously specified 7:00–17:00 shift; every new shift must use its actual planned duration. It is not a permanent vehicle setting. |
 | Driver payout target | EGP 2,000 / shift | Target is assumed to mean driver payout after platform fees and before vehicle operating costs. Confirm the fare basis in every offer. |
 
 ### Canonical planning arithmetic
