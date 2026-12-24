@@ -18,7 +18,7 @@ Status: DRIVER-CONFIRMED PROFILE / IMPLEMENTATION ADDED ON THIS OPEN PR BRANCH; 
 | Vehicle rental — full day | EGP 800 / full day | VERIFIED — driver-confirmed alternative charge for a full day. It replaces the per-shift charge for that full-day rental period; do not add EGP 500 on top of EGP 800. |
 | Maintenance and wear reserve | EGP 2.26 / operating km | PROPOSED placeholder from the earlier planning model; not validated from this vehicle's service records. |
 | Reference shift length | 10 hours (600 minutes) | PROPOSED only for the previously specified 7:00–17:00 shift; every new shift must use its actual planned duration. It is not a permanent vehicle setting. |
-| Driver payout target | EGP 2,000 / shift | Target is assumed to mean driver payout after platform fees and before vehicle operating costs. Confirm the fare basis in every offer. |
+| Shift income target | EGP 2,000 / shift | Driver-stated gross target; whether it means passenger-paid fare, platform payout before costs, or another basis is UNKNOWN. Do not treat it as net driver payout or use it as a per-hour acceptance threshold until the basis is explicitly confirmed. |
 
 ### Canonical planning arithmetic
 For total operating distance D km (pickup approach + passenger trip + expected empty return):
@@ -84,14 +84,14 @@ The previous fixed floors of EGP 140 net/hour and EGP 6.50 net/km are superseded
 2. Compute driver payout using the selected fare basis. If the shown fare is already driver payout after platform fees, do not deduct platform commission again. If it is before fees, deduct the applicable fee once.
 3. Subtract EGP 1.50 × full-cycle kilometres for blended fuel and EGP 2.26 × full-cycle kilometres for the provisional maintenance reserve.
 4. Choose one rental mode for the period: EGP 500 per shift OR EGP 800 for a full day. Never add the full-day charge to per-shift charges. Allocate once across all active and idle/search time within the selected period. EGP 50/hour is valid only when the EGP 500 charge covers the stated 10-hour reference shift; the full-day covered duration remains UNKNOWN. If the rental mode or its covered duration is missing, return NEEDS_DATA. Reconcile all ride allocations plus idle/search time to exactly one selected rental charge.
-5. ACCEPT only when the ride's estimated contribution after its variable costs and allocated rental is positive, and the projected shift payout pace can still meet the EGP 2,000 driver-payout target.
+5. ACCEPT only when the ride's estimated contribution after its variable costs and allocated rental is positive. Do not apply the EGP 2,000 shift target as a net-payout pace rule until its gross/payout basis is confirmed.
 6. WAIT when the contribution is positive but the offer does not support the remaining target pace or a better current-zone opportunity is plausible.
 7. SKIP when the fully costed contribution is zero or negative.
 8. NEEDS_DATA when fare basis, pickup distance, trip distance, expected empty return, or cycle duration is missing or stale. Never replace an unknown value with zero.
-9. Include waiting/search time in shift-level reporting and compare the actual accumulated payout against the remaining target divided by remaining shift hours. Do not judge a full shift using ride-only minutes.
+9. Include waiting/search time in shift-level reporting. Once the driver confirms the EGP 2,000 target basis, compare the corresponding accumulated amount against the remaining target and remaining shift time. Until then, display the target as unclassified gross income only; do not drive ACCEPT/WAIT/SKIP from it.
 10. Never auto-accept, auto-reject, or cancel a ride; the result is advisory and the driver remains the decision-maker.
 
-The EGP 1.50/km blended fuel input, EGP 500/shift rental, and EGP 800/full-day rental are driver-approved planning inputs. The EGP 2.26/km maintenance reserve is still only PROPOSED. Review all inputs against at least 30 completed, cost-complete rides across Uber and DiDi before describing the thresholds as calibrated.
+The EGP 1.50/km blended fuel input, EGP 500/shift rental, and EGP 800/full-day rental are driver-approved planning inputs. The EGP 2.26/km maintenance reserve is still only PROPOSED. The EGP 2,000 shift target basis is UNKNOWN and is not an acceptance threshold. Review operating costs against completed, cost-complete rides before describing maintenance or profitability thresholds as calibrated.
 
 ## Required calibration procedure
 1. Record the installed engine code stamped on the engine block or in valid service/registration documents; record donor model/year if known.
