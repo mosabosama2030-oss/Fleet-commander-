@@ -40,6 +40,24 @@ class VehicleOperatingCostEngineTest {
     }
 
     @Test
+    fun movementCostIncludesRentalRateByElapsedMinutes() {
+        val result = VehicleOperatingCostEngine.calculate(
+            distanceKm = 5.0,
+            durationMinutes = 10.0,
+            vehicle = vehicle.copy(
+                blendedFuelCostEgpPerKm = 1.50,
+                rentalCostEgpPerMinute = 500.0 / 600.0,
+            ),
+        )!!
+        assertNull(result.fuelLiters)
+        assertEquals(7.5, result.fuelCostEgp, 0.0001)
+        assertEquals(8.333333, result.rentalCostEgp, 0.0001)
+        assertEquals(5.0, result.wearCostEgp, 0.0001)
+        assertEquals(10.0, result.timeCostEgp, 0.0001)
+        assertEquals(30.833333, result.totalCostEgp, 0.0001)
+    }
+
+    @Test
     fun arithmeticOverflowFailsClosedWithoutReturningInfinity() {
         val result = VehicleOperatingCostEngine.calculate(
             distanceKm = Double.MAX_VALUE,
