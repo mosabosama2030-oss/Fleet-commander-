@@ -115,6 +115,11 @@ class DriverOperationsStore private constructor(
     }
 
     @Synchronized
+    fun removeRentalActivity(periodId: String, activityId: String) {
+        write(DriverOperationsRules.removeRentalActivity(load(), periodId, activityId))
+    }
+
+    @Synchronized
     fun closeRentalPeriod(periodId: String, closedAtEpochMillis: Long) {
         write(DriverOperationsRules.closeRentalPeriod(load(), periodId, closedAtEpochMillis))
     }
