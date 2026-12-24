@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -19,7 +18,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -131,8 +129,8 @@ fun ShiftClockPanel(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF10212D)),
+        shape = FleetDesignTokens.CardShape,
+        colors = CardDefaults.cardColors(containerColor = FleetDesignTokens.Surface),
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -142,7 +140,7 @@ fun ShiftClockPanel(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("إدارة الشيفت", color = Color(0xFFEAF4F7), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("إدارة الشيفت", color = FleetDesignTokens.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
                 Text(
                     text = when {
                         activeSession == null -> "لا يوجد شيفت مفتوح"
@@ -150,9 +148,9 @@ fun ShiftClockPanel(
                         else -> "الشيفت يعمل"
                     },
                     color = when {
-                        activeSession == null -> Color(0xFF9CB0BC)
-                        isPaused -> Color(0xFFFFD38A)
-                        else -> Color(0xFF42E6D0)
+                        activeSession == null -> FleetDesignTokens.TextMuted
+                        isPaused -> FleetDesignTokens.Warning
+                        else -> FleetDesignTokens.Accent
                     },
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
@@ -175,7 +173,7 @@ fun ShiftClockPanel(
                 if (isPaused) {
                     Text(
                         "المؤقت يحسب الاستراحة منفصلة ولا يضيفها إلى وقت العمل الفعلي.",
-                        color = Color(0xFFFFD38A),
+                        color = FleetDesignTokens.Warning,
                         fontSize = 10.sp,
                     )
                 }
@@ -197,7 +195,7 @@ fun ShiftClockPanel(
                         },
                         enabled = enabled,
                         modifier = Modifier.weight(1f),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF26384C)),
+                        colors = ButtonDefaults.buttonColors(containerColor = FleetDesignTokens.SurfaceSoft),
                     ) {
                         Text(if (isPaused) "استئناف" else "استراحة")
                     }
@@ -214,8 +212,8 @@ fun ShiftClockPanel(
                         enabled = enabled,
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = Color(0xFF5A3037),
-                            contentColor = Color(0xFFFFE7E8),
+                            containerColor = FleetDesignTokens.DangerSoft,
+                            contentColor = FleetDesignTokens.TextPrimary,
                         ),
                     ) {
                         Text("إنهاء الشيفت")
@@ -228,7 +226,7 @@ fun ShiftClockPanel(
                     } else {
                         "آخر شيفت محفوظ: ${formatDuration(ShiftSessionPolicy.wallClockElapsedMillis(sessions.last(), nowEpochMillis))}."
                     },
-                    color = Color(0xFF9CB0BC),
+                    color = FleetDesignTokens.TextMuted,
                     fontSize = 10.sp,
                     lineHeight = 16.sp,
                 )
@@ -244,8 +242,8 @@ fun ShiftClockPanel(
                     enabled = enabled,
                     modifier = Modifier.fillMaxWidth(),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = Color(0xFF42E6D0),
-                        contentColor = Color(0xFF07121B),
+                        containerColor = FleetDesignTokens.Accent,
+                        contentColor = FleetDesignTokens.Canvas,
                     ),
                 ) {
                     Text("ابدأ الشيفت", fontWeight = FontWeight.Bold)
@@ -254,7 +252,7 @@ fun ShiftClockPanel(
 
             Text(
                 "سجل محلي فقط: لا حساب دخل أو وقود أو ربح، ولا بدء/إنهاء تلقائي. المؤقت يتحدث أثناء فتح التطبيق ويستعيد المدة من الأوقات المحفوظة بعد العودة.",
-                color = Color(0xFF8197A3),
+                color = FleetDesignTokens.TextMuted,
                 fontSize = 9.sp,
                 lineHeight = 14.sp,
             )
@@ -268,8 +266,8 @@ private fun MetricRow(label: String, value: String) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(label, color = Color(0xFFB8C8D0), fontSize = 10.sp)
-        Text(value, color = Color(0xFF42E6D0), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = FleetDesignTokens.TextSecondary, fontSize = 10.sp)
+        Text(value, color = FleetDesignTokens.Accent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
     }
 }
 

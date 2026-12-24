@@ -27,7 +27,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -130,7 +129,8 @@ fun ProviderSettingsPanel(
             Dialog(onDismissRequest = { expanded = false }) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF10212D)),
+                    shape = FleetDesignTokens.CardShape,
+                    colors = CardDefaults.cardColors(containerColor = FleetDesignTokens.Surface),
                 ) {
                     Column(
                         modifier = Modifier
@@ -144,7 +144,7 @@ fun ProviderSettingsPanel(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("إعداد مزود الذكاء", color = Color(0xFFEAF4F7), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("إعداد مزود الذكاء", color = FleetDesignTokens.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         TextButton(onClick = { expanded = false }) { Text("إغلاق") }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -181,7 +181,7 @@ fun ProviderSettingsPanel(
                     }
                     Text(
                         text = if (savedKey) "يوجد مفتاح محفوظ لهذا المزود داخل خزنة Android Keystore." else "لا يوجد مفتاح محفوظ لهذا المزود حتى الآن.",
-                        color = if (savedKey) Color(0xFF8FE6C0) else Color(0xFF9CB0BC),
+                        color = if (savedKey) FleetDesignTokens.Success else FleetDesignTokens.TextMuted,
                         fontSize = 10.sp,
                     )
                     OutlinedTextField(
@@ -227,13 +227,13 @@ fun ProviderSettingsPanel(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 "أؤكد أن حساب ${provider.displayName} لهذا المفتاح على الخطة المجانية فقط، دون تفعيل Billing أو الدفع حسب الاستخدام.",
-                                color = Color(0xFFEAF4F7),
+                                color = FleetDesignTokens.TextPrimary,
                                 fontSize = 10.sp,
                                 lineHeight = 14.sp,
                             )
                             Text(
                                 "تحقق يدويًا من لوحة الحساب. لا يستطيع التطبيق قراءة حالة الفوترة. عند نفاد الحصة أوقف الاستخدام؛ لا تفعّل ترقية مدفوعة.",
-                                color = Color(0xFFFFD38A),
+                                color = FleetDesignTokens.Warning,
                                 fontSize = 9.sp,
                                 lineHeight = 13.sp,
                             )
@@ -349,7 +349,7 @@ fun ProviderSettingsPanel(
                         } else {
                             "المفتاح يُحفظ مشفرًا داخل Android Keystore فقط. لا يتم إرساله حتى اعتماد الاتصال الخارجي وموافقة Human Director."
                         },
-                        color = Color(0xFFFFD38A),
+                        color = FleetDesignTokens.Warning,
                         fontSize = 10.sp,
                         lineHeight = 15.sp,
                     )
@@ -358,7 +358,7 @@ fun ProviderSettingsPanel(
                         val recommended = chatModels.firstOrNull()
                         Text(
                             "نماذج الكتالوج: ${result.totalListed} — مرشحو المحادثة (بحاجة لاختبار): ${chatModels.size} — خارج الدردشة: ${result.excludedFromChat}",
-                            color = Color(0xFFEAF4F7),
+                            color = FleetDesignTokens.TextPrimary,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
                         )
@@ -391,7 +391,7 @@ fun ProviderSettingsPanel(
                     }
                     Text(
                         status,
-                        color = if (status.startsWith("نجح") || status.startsWith("المفتاح صحيح")) Color(0xFF8FE6C0) else Color(0xFFB7C8D1),
+                        color = if (status.startsWith("نجح") || status.startsWith("المفتاح صحيح")) FleetDesignTokens.Success else FleetDesignTokens.TextSecondary,
                         fontSize = 10.sp,
                         lineHeight = 15.sp,
                     )
@@ -417,7 +417,7 @@ fun ProviderSettingsPanel(
                             },
                             enabled = savedKey && !busy,
                         ) {
-                            Text("حذف مفتاح هذا المزود", color = Color(0xFFFF9A9A), fontSize = 10.sp)
+                            Text("حذف مفتاح هذا المزود", color = FleetDesignTokens.Danger, fontSize = 10.sp)
                         }
                     }
                     Text(
@@ -430,13 +430,13 @@ fun ProviderSettingsPanel(
                         } else {
                             "الحالة الحالية: لا تُرسل المحادثات أو المفاتيح إلى Groq/Gemini. سيظل الاتصال محليًا حتى اعتماد الوصول الخارجي."
                         },
-                        color = Color(0xFF9CB0BC),
+                        color = FleetDesignTokens.TextMuted,
                         fontSize = 9.sp,
                         lineHeight = 14.sp,
                     )
                     Text(
                         "تنبيه أمني: التشفير يحمي المفتاح وهو مخزّن، لكنه يُستخدم داخل تطبيق الهاتف ويمكن استخراجه من جهاز مخترق. Google لا توصي بتعريض مفاتيح Gemini داخل تطبيقات الهاتف للإنتاج؛ الأكثر أمانًا خادم وسيط خاص. استخدم هذه الوصلة المباشرة على جهاز شخصي موثوق ولا توزّع APK بمفاتيح مستخدمين.",
-                        color = Color(0xFFFFD38A),
+                        color = FleetDesignTokens.Warning,
                         fontSize = 9.sp,
                         lineHeight = 14.sp,
                     )
@@ -457,12 +457,13 @@ private fun RecommendationCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF183847)),
+        shape = FleetDesignTokens.PanelShape,
+        colors = CardDefaults.cardColors(containerColor = FleetDesignTokens.SurfaceRaised),
     ) {
         Column(modifier = Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("الأنسب مبدئيًا لـ Fleet Commander", color = Color(0xFF8FE6C0), fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text(model.displayName, color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-            Text(model.id, color = Color(0xFFB7C8D1), fontSize = 9.sp)
+            Text("الأنسب مبدئيًا لـ Fleet Commander", color = FleetDesignTokens.Success, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text(model.displayName, color = FleetDesignTokens.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(model.id, color = FleetDesignTokens.TextSecondary, fontSize = 9.sp)
             ModelMetadata(model)
             ModelRecommendationReasons(model)
             Button(
@@ -493,18 +494,19 @@ private fun ModelRow(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF0B1B27)),
+        shape = FleetDesignTokens.PanelShape,
+        colors = CardDefaults.cardColors(containerColor = FleetDesignTokens.CanvasRaised),
     ) {
         Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(model.displayName, color = Color(0xFFEAF4F7), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                if (recommended) Text("ترشيح", color = Color(0xFF8FE6C0), fontSize = 9.sp)
-                if (active) Text("نشط", color = Color(0xFF8FE6C0), fontSize = 9.sp)
+                Text(model.displayName, color = FleetDesignTokens.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                if (recommended) Text("ترشيح", color = FleetDesignTokens.Success, fontSize = 9.sp)
+                if (active) Text("نشط", color = FleetDesignTokens.Success, fontSize = 9.sp)
             }
-            Text(model.id, color = Color(0xFF9CB0BC), fontSize = 9.sp)
+            Text(model.id, color = FleetDesignTokens.TextMuted, fontSize = 9.sp)
             ModelMetadata(model)
             model.description?.takeIf { it.isNotBlank() }?.let {
-                Text(it.take(180), color = Color(0xFFB7C8D1), fontSize = 9.sp, lineHeight = 13.sp)
+                Text(it.take(180), color = FleetDesignTokens.TextSecondary, fontSize = 9.sp, lineHeight = 13.sp)
             }
             Button(
                 onClick = onTestAndSelect,
@@ -543,18 +545,18 @@ private fun ModelMetadata(model: ProviderModel) {
         if (model.supportedMethods.isNotEmpty()) add(model.supportedMethods.joinToString())
         if (model.provider == LlmProvider.GROQ) add("قدرات إضافية غير معلنة في استجابة الكتالوج")
     }
-    Text(capabilities.joinToString("  •  "), color = Color(0xFF42E6D0), fontSize = 9.sp, lineHeight = 14.sp)
+    Text(capabilities.joinToString("  •  "), color = FleetDesignTokens.Accent, fontSize = 9.sp, lineHeight = 14.sp)
 }
 
 @Composable
 private fun ModelRecommendationReasons(model: ProviderModel) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
         ModelRecommendation.reasons(model).forEach { reason ->
-            Text("• $reason", color = Color(0xFFCFDDE2), fontSize = 9.sp, lineHeight = 13.sp)
+            Text("• $reason", color = FleetDesignTokens.TextSecondary, fontSize = 9.sp, lineHeight = 13.sp)
         }
         Text(
             "جودة العربية ودعم الصور والأدوات لم تُقَس بعد من بيانات الكتالوج؛ اختبار النموذج هنا يثبت استجابة المحادثة فقط.",
-            color = Color(0xFFFFD38A),
+            color = FleetDesignTokens.Warning,
             fontSize = 9.sp,
             lineHeight = 13.sp,
         )

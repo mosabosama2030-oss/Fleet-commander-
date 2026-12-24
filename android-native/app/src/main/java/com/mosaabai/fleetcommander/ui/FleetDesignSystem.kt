@@ -30,6 +30,7 @@ object FleetDesignTokens {
     val Success = Color(0xFF8FE0B8)
     val Warning = Color(0xFFFFC777)
     val Danger = Color(0xFFFF929F)
+    val DangerSoft = Color(0xFF351F2B)
     val Info = Color(0xFF8FC8FF)
 
     val CardRadius = 24.dp
