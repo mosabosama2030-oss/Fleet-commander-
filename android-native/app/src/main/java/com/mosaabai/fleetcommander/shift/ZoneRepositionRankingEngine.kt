@@ -79,9 +79,14 @@ class ZoneRepositionRankingEngine(
             !shift.remainingKilometers.isFinite() || shift.remainingKilometers <= 0.0
         ) return blocked("ميزانية الوردية غير صالحة أو لا توجد سعة زمنية/مسافية.")
         if (vehicle == null) return blocked("تكاليف السيارة غير متاحة.")
-        if (!vehicle.fuelConsumptionLitersPer100Km.isFinite() ||
-            vehicle.fuelConsumptionLitersPer100Km !in 1.0..50.0 ||
-            !vehicle.fuelPriceEgpPerLiter.isFinite() || vehicle.fuelPriceEgpPerLiter <= 0.0 ||
+        val invalidFuel = if (vehicle.blendedFuelCostEgpPerKm != null) {
+            !vehicle.blendedFuelCostEgpPerKm.isFinite() || vehicle.blendedFuelCostEgpPerKm !in 0.0..10_000.0
+        } else {
+            !vehicle.fuelConsumptionLitersPer100Km.isFinite() ||
+                vehicle.fuelConsumptionLitersPer100Km !in 1.0..50.0 ||
+                !vehicle.fuelPriceEgpPerLiter.isFinite() || vehicle.fuelPriceEgpPerLiter <= 0.0
+        }
+        if (invalidFuel ||
             !vehicle.maintenanceCostEgpPerKm.isFinite() || vehicle.maintenanceCostEgpPerKm < 0.0 ||
             !vehicle.timeValueEgpPerHour.isFinite() || vehicle.timeValueEgpPerHour < 0.0
         ) return blocked("تكاليف الوقود أو الصيانة أو الوقت غير صالحة.")
