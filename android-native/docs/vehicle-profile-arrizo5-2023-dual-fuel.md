@@ -56,7 +56,7 @@ This is operating contribution, not final accounting profit. It excludes any une
 
 The following implementation has been added to this PR branch; it is not yet in `main`, is not merged, and is not yet validated on a physical device:
 - `VehicleOperatingProfile` now supports a direct blended fuel-cost input (EGP/km), the two alternative rent amounts, a selected `PER_SHIFT` / `FULL_DAY` mode, and explicit period coverage minutes.
-- Encrypted Driver Operations storage is upgraded to V7 by appending a profile/snapshot extension after the V1–V6 data sections. The legacy profile, ride history, decision snapshots and zone evidence sections retain their previous field order.
+- Encrypted Driver Operations storage is upgraded to V7 by appending a profile/snapshot extension after the V1–V6 data sections. The legacy profile, ride history, decision snapshots and zone evidence sections retain their previous field order. V6 legacy vehicle profiles remain readable with their original liquid-fuel values and no invented blended-fuel/rental fields.
 - `UnifiedRideEconomicsEngine` accepts direct blended fuel cost and an allocated rental share; legacy liquid-fuel inputs remain supported when no blended value is configured.
 - The offer and shift decision adapters pass the two new cost inputs through the same deterministic kernel.
 - Compose vehicle settings expose the blended EGP/km value and the two mutually exclusive rent modes, plus the coverage-minute inputs.
@@ -103,7 +103,7 @@ The EGP 1.50/km blended fuel input, EGP 500/shift rental, and EGP 800/full-day r
 - Confirm the new V7 encrypted-store format with Android unit tests against all legacy V1–V6 fixtures and the V7 extension.
 - Run the Android build and all Kotlin unit tests on the final PR head SHA; fix any failures before review.
 - Verify the settings, rental-mode selection, profile persistence, offer calculator, live offer advice and in-motion cost output on a physical Android device.
-- Complete and test period-level rent reconciliation for all offer ride-time allocations, movement and actual search/wait/idle time. Do not deduct the full rent once per ride. The current shared allocator calculates per-activity time shares; complete period ledger reconciliation remains a release gate.
+- Complete and test period-level rent reconciliation for all offer ride-time allocations, movement and actual search/wait/idle time. Do not deduct the full rent once per ride. The shared allocator calculates per-activity time shares; complete period ledger reconciliation remains a release gate.
 - Confirm the driver's actual covered minutes for the selected shift/day. No 10-hour or 24-hour duration is assumed.
 - Keep this PR Draft until CI, independent review and device acceptance are completed.
 
