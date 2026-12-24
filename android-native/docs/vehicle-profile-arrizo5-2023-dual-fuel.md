@@ -61,6 +61,8 @@ The following implementation has been added to this PR branch; it is not yet in 
 - The offer and shift decision adapters pass the two new cost inputs through the same deterministic kernel.
 - Compose vehicle settings expose the blended EGP/km value and the two mutually exclusive rent modes, plus the coverage-minute inputs.
 - Live offer evaluation allocates only the selected period's time share to the full ride cycle: pickup approach + passenger trip + empty return. Pickup, ride and return durations are separate, and missing duration blocks the rental-adjusted recommendation. Movement/reposition cost also uses the selected rental cost per minute.
+- The in-motion candidate adapter now applies the same blended fuel override and rental-per-minute amount to pickup approach + passenger ride + empty return; it requires a sourced pickup ETA and reports the estimated fuel/rental breakdown.
+- Unpaid pickup movement reports fuel/wear, time, and rental cost separately. Direct blended-fuel profiles keep legacy litre/price values null instead of inventing liquid-fuel telemetry.
 - Empty-search costing uses the direct blended EGP/km input without inventing a litres or m³ value.
 - Decision snapshots preserve the blended fuel input and allocated rent share. The approved values are not sent to an LLM for calculation.
 
