@@ -370,7 +370,9 @@ class DriverOperationsStore private constructor(
         private const val NONCE_BYTES = 12
         private const val MIN_TAG_BYTES = 16
         private const val TAG_BITS = 128
-        private const val MAX_PLAIN_BYTES = 512 * 1024
+        // The V8 period ledger can hold 250 periods × 64 activities plus legacy ride/snapshot data.
+        // Keep a finite read bound while leaving room for the documented maximum state.
+        private const val MAX_PLAIN_BYTES = 4 * 1024 * 1024
         private const val MAX_ENVELOPE_BYTES = MAX_PLAIN_BYTES + 64
     }
 }
