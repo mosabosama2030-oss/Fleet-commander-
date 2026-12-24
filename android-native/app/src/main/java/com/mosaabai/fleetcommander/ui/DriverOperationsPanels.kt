@@ -74,16 +74,21 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
     var minimumPerHour by remember { mutableStateOf("") }
     var minimumPerKm by remember { mutableStateOf("") }
 
-    val configuredRentalAmount = when (rentalMode) {
-        VehicleRentalMode.PER_SHIFT -> rentalPerShift.toOptionalDouble()
-        VehicleRentalMode.FULL_DAY -> rentalFullDay.toOptionalDouble()
-        null -> null
-    }
-    val configuredRentalCoverage = when (rentalMode) {
-        VehicleRentalMode.PER_SHIFT -> shiftCoverageMinutes.toOptionalDouble()
-        VehicleRentalMode.FULL_DAY -> fullDayCoverageMinutes.toOptionalDouble()
-        null -> null
-    }
+    // User text may be incomplete while editing; preview must never throw during recomposition.
+    val configuredRentalAmount = runCatching {
+        when (rentalMode) {
+            VehicleRentalMode.PER_SHIFT -> rentalPerShift.toOptionalDouble()
+            VehicleRentalMode.FULL_DAY -> rentalFullDay.toOptionalDouble()
+            null -> null
+        }
+    }.getOrNull()
+    val configuredRentalCoverage = runCatching {
+        when (rentalMode) {
+            VehicleRentalMode.PER_SHIFT -> shiftCoverageMinutes.toOptionalDouble()
+            VehicleRentalMode.FULL_DAY -> fullDayCoverageMinutes.toOptionalDouble()
+            null -> null
+        }
+    }.getOrNull()
     val rentalRatePreview = if (
         configuredRentalAmount != null && configuredRentalCoverage != null &&
         configuredRentalAmount.isFinite() && configuredRentalCoverage.isFinite() &&
