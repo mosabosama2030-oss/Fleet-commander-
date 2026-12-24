@@ -68,6 +68,41 @@ class VehicleRentalAllocationEngineTest {
     }
 
     @Test
+    fun rideMovementAndSearchTimeSharesReconcileToExactlyOnePeriodRent() {
+        val shift = profile(
+            mode = VehicleRentalMode.PER_SHIFT,
+            shiftCoverage = 600.0,
+            fullDayCoverage = 1_440.0,
+        )
+        val activityMinutes = listOf(120.0, 240.0, 240.0) // rides, movement, search/idle
+        val allocations = activityMinutes.map {
+            VehicleRentalAllocationEngine.allocate(shift, it)
+        }
+        assertTrue(allocations.all { it.status == VehicleRentalAllocationStatus.READY })
+        assertEquals(
+            500.0,
+            allocations.sumOf { it.allocatedCostEgp!! },
+            0.0001,
+        )
+
+        val fullDay = profile(
+            mode = VehicleRentalMode.FULL_DAY,
+            shiftCoverage = 600.0,
+            fullDayCoverage = 1_440.0,
+        )
+        val fullDayMinutes = listOf(480.0, 360.0, 600.0)
+        val fullDayAllocations = fullDayMinutes.map {
+            VehicleRentalAllocationEngine.allocate(fullDay, it)
+        }
+        assertTrue(fullDayAllocations.all { it.status == VehicleRentalAllocationStatus.READY })
+        assertEquals(
+            800.0,
+            fullDayAllocations.sumOf { it.allocatedCostEgp!! },
+            0.0001,
+        )
+    }
+
+    @Test
     fun unconfiguredVehicleRentalDoesNotInventARentalCharge() {
         val result = VehicleRentalAllocationEngine.allocate(null, 30.0)
         assertEquals(VehicleRentalAllocationStatus.NOT_CONFIGURED, result.status)
