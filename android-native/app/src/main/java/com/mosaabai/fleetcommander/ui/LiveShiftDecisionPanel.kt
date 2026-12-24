@@ -39,6 +39,8 @@ import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.operations.RideDecisionSnapshot
 import com.mosaabai.fleetcommander.operations.VehicleOperatingProfile
+import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationEngine
+import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationStatus
 import com.mosaabai.fleetcommander.shift.RideOfferShiftFactMapper
 import com.mosaabai.fleetcommander.shift.ShiftDecisionSession
 import com.mosaabai.fleetcommander.shift.ShiftDecisionCoordinator
@@ -640,18 +642,16 @@ private fun manualNumber(text: String): SourcedValue<Double> {
 
 
 private fun VehicleOperatingProfile?.rentalAllocationFor(cycleDurationMinutes: Double?): SourcedValue<Double> {
-    val profile = this ?: return SourcedValue(0.0, ShiftInputSource.DERIVED)
-    if (profile.rentalMode == null) return SourcedValue(0.0, ShiftInputSource.DERIVED)
-    val amount = profile.selectedRentalAmountEgp() ?: return SourcedValue(null, null)
-    val coverage = profile.selectedRentalCoverageMinutes() ?: return SourcedValue(null, null)
-    val duration = cycleDurationMinutes
-        ?.takeIf { it.isFinite() && it > 0.0 && it <= coverage }
-        ?: return SourcedValue(null, null)
-    val allocation = amount * duration / coverage
-    return if (allocation.isFinite() && allocation in 0.0..amount) {
-        SourcedValue(allocation, ShiftInputSource.VEHICLE_PROFILE)
-    } else {
-        SourcedValue(null, null)
+    val allocation = VehicleRentalAllocationEngine.allocate(this, cycleDurationMinutes)
+    return when (allocation.status) {
+        VehicleRentalAllocationStatus.NOT_CONFIGURED ->
+            SourcedValue(0.0, ShiftInputSource.DERIVED)
+        VehicleRentalAllocationStatus.READY ->
+            SourcedValue(allocation.allocatedCostEgp, ShiftInputSource.VEHICLE_PROFILE)
+        VehicleRentalAllocationStatus.NEEDS_DATA ->
+            SourcedValue(null, null)
+        VehicleRentalAllocationStatus.INVALID_INPUT ->
+            SourcedValue(Double.NaN, ShiftInputSource.VEHICLE_PROFILE)
     }
 }
 
