@@ -77,7 +77,7 @@ Safety boundaries:
 - DEC-03 now records the driver-approved personal vehicle inputs only. Global profitability thresholds, platform fare rules, commission assumptions and universal financial policies remain BLOCKED pending separate Human Director approval.
 - PR Draft, Android CI and device validation must pass before these values are described as live in a released app.
 
-## Updated ride and shift decision policy (PROPOSED until runtime implementation)
+## Updated ride and shift decision policy (PROPOSED, implemented on this unmerged branch)
 The previous fixed floors of EGP 140 net/hour and EGP 6.50 net/km are superseded for this profile. They were not calibrated against the now-confirmed alternative rental modes (EGP 500/shift or EGP 800/full day) and would distort decisions if treated as final thresholds.
 
 1. Compute the full operating cycle: pickup approach + passenger trip + expected empty return, with cycle duration and all required inputs.
@@ -104,12 +104,12 @@ The EGP 1.50/km blended fuel input, EGP 500/shift rental, and EGP 800/full-day r
 8. Keep the rental amount and its billing-period metadata separate from fuel and per-kilometre maintenance costs.
 
 ## Remaining implementation and verification gaps
-- Confirm the new V7 encrypted-store format with Android unit tests against all legacy V1–V6 fixtures and the V7 extension.
+- Confirm the V8 encrypted-store format with Android unit tests against legacy V1–V7 fixtures, the V7 profile extension, and V8 rental-period data.
 - Run the Android build and all Kotlin unit tests on the final PR head SHA; fix any failures before review.
 - Verify the settings, rental-mode selection, profile persistence, offer calculator, live offer advice and in-motion cost output on a physical Android device.
-- Complete and test period-level rent reconciliation for all offer ride-time allocations, movement and actual search/wait/idle time. Do not deduct the full rent once per ride. The shared allocator calculates per-activity time shares; complete period ledger reconciliation remains a release gate.
-- Confirm the driver's actual covered minutes for the selected shift/day. No 10-hour or 24-hour duration is assumed.
-- Keep this PR Draft until current-head CI including Android emulator instrumentation, independent review, and physical-device acceptance are completed.
+- The V8 period ledger now reconciles manually entered pickup/ride/return/reposition/search/wait/idle minute buckets to exactly one selected charge. Automatic collection of every activity minute from GPS/ride/shift events remains unimplemented; validate manual entries against actual logs and test the ledger on a device.
+- The actual covered minutes for the driver's selected shift/day remain an input to be completed in the vehicle profile. No 10-hour or 24-hour duration is assumed.
+- The final PR head must pass unit tests, emulator instrumentation, APK build and verification. Physical-device acceptance and independent review remain open.
 
 
 ## Conflict control and source of truth
@@ -117,4 +117,4 @@ The EGP 1.50/km blended fuel input, EGP 500/shift rental, and EGP 800/full-day r
 - PR #182 contains an older, conflicting profile based on a proposed CNG consumption of 8.0 m³/100 km, a derived CNG-only fuel cost, and different per-kilometre/per-minute acceptance floors. Those figures are not approved inputs for this converted dual-fuel vehicle and must not be combined with this profile or treated as active.
 - Keep PR #182 and PR #183 unmerged until their overlapping documentation is reconciled by the Human Director. This document does not authorize merging either PR.
 - The EGP 2.26/km maintenance/wear reserve remains PROPOSED. The EGP 2,000 shift target is provisionally interpreted as driver payout after platform fees; the fare basis must still be confirmed in the offer/shift record.
-- Runtime implementation has been added to this unmerged PR branch and remains NOT VALIDATED on a physical phone. This does not mean the code is present on main or in a released APK.
+- Runtime implementation has been added to this unmerged PR branch and remains NOT VALIDATED on a physical phone. The current implementation includes V8 ledger persistence and emulator smoke tests, but this does not mean it is present on main or in a released APK.
