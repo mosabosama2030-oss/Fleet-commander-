@@ -9,12 +9,20 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DriverOperationsStoreCodecTest {
-    private fun fixture(version: Int, trailingByte: Boolean = false): ByteArray =
+    private fun fixture(
+        version: Int,
+        trailingByte: Boolean = false,
+        includeProfile: Boolean = false,
+    ): ByteArray =
         ByteArrayOutputStream().use { bytes ->
             DataOutputStream(bytes).use { data ->
                 data.writeInt(0x46434F50) // FCOP
                 data.writeInt(version)
-                data.writeBoolean(false) // No vehicle profile.
+                data.writeBoolean(includeProfile)
+                if (includeProfile) {
+                    repeat(5) { data.writeBoolean(false) } // Legacy liquid-fuel and target fields.
+                    data.writeLong(1_700_000_000_000L)
+                }
                 data.writeInt(1) // One preserved ride record.
                 data.writeUTF("00000000-0000-4000-8000-000000000001")
                 data.writeUTF("DIDI")
@@ -70,6 +78,22 @@ class DriverOperationsStoreCodecTest {
                     data.writeDouble(45.0)
                     data.writeDouble(18.0)
                 }
+                if (version >= 7) {
+                    data.writeBoolean(includeProfile)
+                    if (includeProfile) {
+                        data.writeBoolean(true); data.writeDouble(1.50) // Blended fuel EGP/km.
+                        data.writeBoolean(true); data.writeDouble(500.0) // Per-shift rent.
+                        data.writeBoolean(true); data.writeDouble(800.0) // Full-day rent.
+                        data.writeBoolean(true); data.writeUTF("PER_SHIFT")
+                        data.writeBoolean(true); data.writeDouble(600.0) // Shift coverage.
+                        data.writeBoolean(true); data.writeDouble(1_440.0) // Full-day coverage.
+                    }
+                    data.writeInt(if (version >= 3) 1 else 0)
+                    if (version >= 3) {
+                        data.writeBoolean(true); data.writeDouble(1.50) // Snapshot blended fuel.
+                        data.writeBoolean(true); data.writeDouble(25.0) // Snapshot rent allocation.
+                    }
+                }
                 if (trailingByte) data.writeByte(0x7F)
                 Unit
             }
@@ -116,6 +140,27 @@ class DriverOperationsStoreCodecTest {
         assertEquals(85.0, sample.actualNetEgp, 0.0001)
         assertEquals(45.0, sample.operatingMinutes, 0.0001)
         assertEquals(18.0, sample.operatingKilometers, 0.0001)
+    }
+
+    @Test
+    fun decodesV7VehicleEconomicsAndSnapshotExtension() {
+        val decoded = decodeDriverOperationsData(
+            fixture(version = 7, includeProfile = true)
+        )
+        DriverOperationsRules.validateState(decoded)
+
+        val profile = decoded.vehicleProfile!!
+        assertEquals(1.50, profile.blendedFuelCostEgpPerKm!!, 0.0001)
+        assertEquals(500.0, profile.rentalPerShiftEgp!!, 0.0001)
+        assertEquals(800.0, profile.rentalFullDayEgp!!, 0.0001)
+        assertEquals(VehicleRentalMode.PER_SHIFT, profile.rentalMode)
+        assertEquals(600.0, profile.shiftCoverageMinutes!!, 0.0001)
+        assertEquals(1_440.0, profile.fullDayCoverageMinutes!!, 0.0001)
+
+        val snapshot = decoded.decisionSnapshots.single()
+        assertEquals(1.50, snapshot.blendedFuelCostEgpPerKm!!, 0.0001)
+        assertEquals(25.0, snapshot.allocatedRentalCostEgp!!, 0.0001)
+        assertEquals(85.0, decoded.zoneOperatingSamples.single().actualNetEgp, 0.0001)
     }
 
     @Test
