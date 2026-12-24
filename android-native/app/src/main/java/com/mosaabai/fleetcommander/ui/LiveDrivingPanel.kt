@@ -332,19 +332,23 @@ fun LiveDrivingPanel(
         fuelConsumptionLitersPer100Km = profile?.fuelConsumptionLitersPer100Km,
         fuelPriceEgpPerLiter = profile?.fuelPriceEgpPerLiter,
         maintenanceCostEgpPerKm = profile?.maintenanceCostEgpPerKm,
+        blendedFuelCostEgpPerKm = profile?.blendedFuelCostEgpPerKm,
         unobservedGapCount = telemetry.unobservedGapCount,
     )
+    val hasBlendedFuel = profile?.blendedFuelCostEgpPerKm != null
+    val hasLegacyFuel = profile?.fuelConsumptionLitersPer100Km != null &&
+        profile.fuelPriceEgpPerLiter != null
     val vehicleCosts = if (
-        profile?.fuelConsumptionLitersPer100Km != null &&
-        profile.fuelPriceEgpPerLiter != null &&
-        profile.maintenanceCostEgpPerKm != null &&
+        (hasBlendedFuel || hasLegacyFuel) &&
+        profile?.maintenanceCostEgpPerKm != null &&
         timeValue != null
     ) {
         InMotionVehicleCosts(
-            fuelConsumptionLitersPer100Km = profile.fuelConsumptionLitersPer100Km,
-            fuelPriceEgpPerLiter = profile.fuelPriceEgpPerLiter,
-            maintenanceCostEgpPerKm = profile.maintenanceCostEgpPerKm,
+            fuelConsumptionLitersPer100Km = profile?.fuelConsumptionLitersPer100Km ?: 1.0,
+            fuelPriceEgpPerLiter = profile?.fuelPriceEgpPerLiter ?: 1.0,
+            maintenanceCostEgpPerKm = requireNotNull(profile.maintenanceCostEgpPerKm),
             timeValueEgpPerHour = timeValue,
+            blendedFuelCostEgpPerKm = profile.blendedFuelCostEgpPerKm,
         )
     } else null
 
