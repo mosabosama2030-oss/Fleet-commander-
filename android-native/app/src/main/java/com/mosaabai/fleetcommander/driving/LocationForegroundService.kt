@@ -182,9 +182,13 @@ class LocationForegroundService : Service() {
             if (!::accumulator.isInitialized || accumulator.snapshot.shiftId != requestedShiftId) {
                 val shiftSnapshot = store.startShift(requestedShiftId)
                 accumulator = LocationAccumulator(shiftSnapshot)
-                lastPersistedAtEpochMillis = shiftSnapshot.updatedAtEpochMillis
-                lastPersistedDistanceMeters = shiftSnapshot.accumulatedDistanceMeters
-                DrivingTelemetryEventBus.publish(shiftSnapshot)
+                // A phase can be selected before GPS starts or while its service is down.
+                // Start automatic rental timing only from this tracking session boundary.
+                val trackingSnapshot = accumulator.rebaselineCurrentPhase(System.currentTimeMillis())
+                if (trackingSnapshot != shiftSnapshot) store.save(trackingSnapshot)
+                lastPersistedAtEpochMillis = trackingSnapshot.updatedAtEpochMillis
+                lastPersistedDistanceMeters = trackingSnapshot.accumulatedDistanceMeters
+                DrivingTelemetryEventBus.publish(trackingSnapshot)
             }
             val notification = buildNotification()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {

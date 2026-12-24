@@ -450,6 +450,27 @@ class DrivingTelemetryCoreTest {
     }
 
     @Test
+    fun startingGpsTrackingRebaselinesAnAlreadySelectedPhase() {
+        val initial = DrivingTelemetrySnapshot(
+            phase = DrivingPhase.APPROACHING_PICKUP_UNPAID,
+            shiftId = "tracking-start",
+            updatedAtEpochMillis = 20_000L,
+            phaseStartedAtEpochMillis = 5_000L,
+            phaseStartGapCountAtStart = 0,
+            unobservedGapCount = 0,
+        )
+        val accumulator = LocationAccumulator(
+            initialSnapshot = initial,
+            zoneCellIndexer = ::fakeCellIndexer,
+        )
+        val trackingStarted = accumulator.rebaselineCurrentPhase(50_000L)
+        assertEquals(DrivingPhase.APPROACHING_PICKUP_UNPAID, trackingStarted.phase)
+        assertEquals(50_000L, trackingStarted.phaseStartedAtEpochMillis)
+        assertEquals(0, trackingStarted.phaseStartGapCountAtStart)
+        assertEquals(50_000L, trackingStarted.updatedAtEpochMillis)
+    }
+
+    @Test
     fun reselectingSamePhaseAfterGpsGapStartsANewSafeBillingWindow() {
         val initial = DrivingTelemetrySnapshot(
             phase = DrivingPhase.SEARCHING_EMPTY,

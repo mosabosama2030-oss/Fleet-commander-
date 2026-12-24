@@ -200,6 +200,22 @@ class LocationAccumulator(
         return snapshot
     }
 
+    /**
+     * Starts a fresh billable observation window when GPS tracking begins or resumes.
+     * Time before this call is not inferred as tracked activity.
+     */
+    @Synchronized
+    fun rebaselineCurrentPhase(nowEpochMillis: Long = System.currentTimeMillis()): DrivingTelemetrySnapshot {
+        require(nowEpochMillis >= 0L) { "Phase baseline time cannot be negative" }
+        if (snapshot.phase == DrivingPhase.UNKNOWN) return snapshot
+        snapshot = snapshot.copy(
+            phaseStartedAtEpochMillis = nowEpochMillis,
+            phaseStartGapCountAtStart = snapshot.unobservedGapCount,
+            updatedAtEpochMillis = nowEpochMillis,
+        )
+        return snapshot
+    }
+
     @Synchronized
     fun setZoneResolution(resolution: Int): DrivingTelemetrySnapshot {
         require(resolution in H3ZoneCellAdapter.MIN_RESOLUTION..H3ZoneCellAdapter.MAX_RESOLUTION) {
