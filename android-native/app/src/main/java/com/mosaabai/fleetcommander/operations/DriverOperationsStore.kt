@@ -66,6 +66,39 @@ class DriverOperationsStore(context: Context) {
     }
 
     @Synchronized
+    fun startRentalPeriod(startedAtEpochMillis: Long): RentalPeriodLedger {
+        val state = load()
+        val updated = DriverOperationsRules.startRentalPeriod(
+            state = state,
+            profile = state.vehicleProfile,
+            startedAtEpochMillis = startedAtEpochMillis,
+        )
+        write(updated)
+        return updated.rentalPeriods.last()
+    }
+
+    @Synchronized
+    fun appendRentalActivity(periodId: String, type: RentalActivityType, durationMinutes: Double, recordedAtEpochMillis: Long) {
+        val state = load()
+        val updated = DriverOperationsRules.appendRentalActivity(
+            state,
+            periodId,
+            RentalPeriodActivity(
+                id = java.util.UUID.randomUUID().toString(),
+                type = type,
+                durationMinutes = durationMinutes,
+                recordedAtEpochMillis = recordedAtEpochMillis,
+            ),
+        )
+        write(updated)
+    }
+
+    @Synchronized
+    fun closeRentalPeriod(periodId: String, closedAtEpochMillis: Long) {
+        write(DriverOperationsRules.closeRentalPeriod(load(), periodId, closedAtEpochMillis))
+    }
+
+    @Synchronized
     fun clear() {
         atomicFile.delete()
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
@@ -185,6 +218,25 @@ class DriverOperationsStore(context: Context) {
                     writeNullableDouble(data, snapshot.blendedFuelCostEgpPerKm)
                     writeNullableDouble(data, snapshot.allocatedRentalCostEgp)
                 }
+
+                // V8 period ledger: one selected charge, allocated across mutually-exclusive activity minutes.
+                data.writeInt(state.rentalPeriods.size)
+                state.rentalPeriods.forEach { period ->
+                    data.writeUTF(period.id)
+                    data.writeUTF(period.mode.name)
+                    data.writeDouble(period.amountEgp)
+                    data.writeDouble(period.coverageMinutes)
+                    data.writeLong(period.startedAtEpochMillis)
+                    data.writeBoolean(period.closedAtEpochMillis != null)
+                    period.closedAtEpochMillis?.let(data::writeLong)
+                    data.writeInt(period.activities.size)
+                    period.activities.forEach { activity ->
+                        data.writeUTF(activity.id)
+                        data.writeUTF(activity.type.name)
+                        data.writeDouble(activity.durationMinutes)
+                        data.writeLong(activity.recordedAtEpochMillis)
+                    }
+                }
             }
             bytes.toByteArray()
         }.also {
@@ -285,7 +337,7 @@ class DriverOperationsStore(context: Context) {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "fleet_commander_driver_ops_aes_v1"
         private const val LEGACY_FORMAT_VERSION = 1
-        private const val FORMAT_VERSION = 7
+        private const val FORMAT_VERSION = 8
         private val MAGIC_BYTES = byteArrayOf(0x46, 0x43, 0x4F, 0x50) // FCOP
         private const val MAGIC = 0x46434F50 // FCOP
         private const val HEADER_BYTES = 5
@@ -299,7 +351,7 @@ class DriverOperationsStore(context: Context) {
 
 private const val DRIVER_OPERATIONS_MAGIC = 0x46434F50 // FCOP
 private const val DRIVER_OPERATIONS_LEGACY_FORMAT_VERSION = 1
-private const val DRIVER_OPERATIONS_FORMAT_VERSION = 7
+private const val DRIVER_OPERATIONS_FORMAT_VERSION = 8
 
 private fun readNullableDouble(data: DataInputStream): Double? =
     if (data.readBoolean()) data.readDouble() else null
@@ -316,7 +368,7 @@ private inline fun <reified T : Enum<T>> enumValue(value: String): T =
 
 /**
  * Pure plaintext decoder, separated from Android Keystore/AtomicFile so version migrations
- * can be verified with deterministic V1–V7 fixtures in local unit tests.
+ * can be verified with deterministic V1–V8 fixtures in local unit tests.
  */
 internal fun decodeDriverOperationsData(plain: ByteArray): DriverOperationsState =
     DataInputStream(ByteArrayInputStream(plain)).use { data ->
@@ -465,6 +517,49 @@ internal fun decodeDriverOperationsData(plain: ByteArray): DriverOperationsState
                 )
             }
         }
+        val rentalPeriods = if (dataVersion >= 8) {
+            val periodCount = data.readInt()
+            if (periodCount !in 0..DriverOperationsRules.MAX_RENTAL_PERIODS) {
+                throw IOException("Rental period count is invalid")
+            }
+            buildList(periodCount) {
+                repeat(periodCount) {
+                    val id = data.readUTF()
+                    val mode = enumValue<VehicleRentalMode>(data.readUTF())
+                    val amount = data.readDouble()
+                    val coverage = data.readDouble()
+                    val startedAt = data.readLong()
+                    val closedAt = if (data.readBoolean()) data.readLong() else null
+                    val activityCount = data.readInt()
+                    if (activityCount !in 0..DriverOperationsRules.MAX_RENTAL_ACTIVITIES_PER_PERIOD) {
+                        throw IOException("Rental activity count is invalid")
+                    }
+                    val activities = buildList(activityCount) {
+                        repeat(activityCount) {
+                            add(
+                                RentalPeriodActivity(
+                                    id = data.readUTF(),
+                                    type = enumValue<RentalActivityType>(data.readUTF()),
+                                    durationMinutes = data.readDouble(),
+                                    recordedAtEpochMillis = data.readLong(),
+                                ),
+                            )
+                        }
+                    }
+                    add(
+                        RentalPeriodLedger(
+                            id = id,
+                            mode = mode,
+                            amountEgp = amount,
+                            coverageMinutes = coverage,
+                            startedAtEpochMillis = startedAt,
+                            activities = activities,
+                            closedAtEpochMillis = closedAt,
+                        ),
+                    )
+                }
+            }
+        } else emptyList()
         if (data.available() != 0) throw IOException("Driver operations data contains trailing bytes")
-        DriverOperationsState(extendedProfile, records, extendedSnapshots, zoneSamples)
+        DriverOperationsState(extendedProfile, records, extendedSnapshots, zoneSamples, rentalPeriods)
     }
