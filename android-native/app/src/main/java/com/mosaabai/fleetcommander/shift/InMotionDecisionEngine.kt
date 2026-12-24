@@ -381,10 +381,10 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
                 emptyReturnDistanceKm = sourced(validReturnKm, "emptyReturnDistanceKm"),
                 totalDurationMinutes = SourcedValue(totalCandidateMinutes, ShiftInputSource.DERIVED),
                 fuelConsumptionLitersPer100Km = if (vehicle.blendedFuelCostEgpPerKm == null)
-                    SourcedValue(vehicle.fuelConsumptionLitersPer100Km, ShiftInputSource.VEHICLE_PROFILE)
+                    SourcedValue(requireNotNull(vehicle.fuelConsumptionLitersPer100Km), ShiftInputSource.VEHICLE_PROFILE)
                 else SourcedValue(null, null),
                 fuelPriceEgpPerLiter = if (vehicle.blendedFuelCostEgpPerKm == null)
-                    SourcedValue(vehicle.fuelPriceEgpPerLiter, ShiftInputSource.VEHICLE_PROFILE)
+                    SourcedValue(requireNotNull(vehicle.fuelPriceEgpPerLiter), ShiftInputSource.VEHICLE_PROFILE)
                 else SourcedValue(null, null),
                 maintenanceCostEgpPerKm = SourcedValue(
                     vehicle.maintenanceCostEgpPerKm, ShiftInputSource.VEHICLE_PROFILE
