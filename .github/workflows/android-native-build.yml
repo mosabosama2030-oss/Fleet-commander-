@@ -107,6 +107,26 @@ jobs:
       - name: Assemble debug APK
         run: gradle --no-daemon :app:assembleDebug
 
+      - name: Install emulator image
+        run: |
+          sdkmanager --install "emulator" "system-images;android-35;google_apis;x86_64"
+          printf 'no\n' | avdmanager create avd -n fc_ci_api35 -k "system-images;android-35;google_apis;x86_64" --device "pixel_2"
+
+      - name: Boot Android emulator
+        run: |
+          nohup emulator -avd fc_ci_api35 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel off > /tmp/fc-emulator.log 2>&1 &
+          adb wait-for-device
+          for attempt in $(seq 1 120); do
+            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+              break
+            fi
+            sleep 5
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+
+      - name: Run Android instrumentation smoke tests
+        run: gradle --no-daemon :app:connectedDebugAndroidTest
+
       - name: Verify debug APK
         run: test -s app/build/outputs/apk/debug/app-debug.apk
 
