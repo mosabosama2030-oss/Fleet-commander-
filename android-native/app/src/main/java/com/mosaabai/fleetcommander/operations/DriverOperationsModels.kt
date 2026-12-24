@@ -371,7 +371,7 @@ object DriverOperationsRules {
         }
         val total = period.recordedMinutes
         require(total.isFinite() && total <= period.coverageMinutes + RENTAL_RECONCILIATION_TOLERANCE_MINUTES) {
-            "Recorded rental activities exceed the paid coverage; overlapping or duplicate time is not allowed"
+            "Recorded activity-minute totals exceed the paid coverage"
         }
         period.closedAtEpochMillis?.let { closedAt ->
             require(closedAt >= period.startedAtEpochMillis) { "Rental period close precedes start" }
