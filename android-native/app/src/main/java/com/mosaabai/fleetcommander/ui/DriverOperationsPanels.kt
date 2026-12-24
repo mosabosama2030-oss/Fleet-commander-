@@ -74,6 +74,22 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
     var minimumPerHour by remember { mutableStateOf("") }
     var minimumPerKm by remember { mutableStateOf("") }
 
+    val configuredRentalAmount = when (rentalMode) {
+        VehicleRentalMode.PER_SHIFT -> rentalPerShift.toOptionalDouble()
+        VehicleRentalMode.FULL_DAY -> rentalFullDay.toOptionalDouble()
+        null -> null
+    }
+    val configuredRentalCoverage = when (rentalMode) {
+        VehicleRentalMode.PER_SHIFT -> shiftCoverageMinutes.toOptionalDouble()
+        VehicleRentalMode.FULL_DAY -> fullDayCoverageMinutes.toOptionalDouble()
+        null -> null
+    }
+    val rentalRatePreview = if (
+        configuredRentalAmount != null && configuredRentalCoverage != null &&
+        configuredRentalAmount.isFinite() && configuredRentalCoverage.isFinite() &&
+        configuredRentalAmount >= 0.0 && configuredRentalCoverage > 0.0
+    ) configuredRentalAmount / configuredRentalCoverage else null
+
     LaunchedEffect(store) {
         runCatching { withContext(Dispatchers.IO) { store.load().vehicleProfile } }
             .onSuccess { saved ->
@@ -142,9 +158,16 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
                 OperationsField("إيجار اليوم الكامل (جنيه)", rentalFullDay, Modifier.weight(1f)) { rentalFullDay = it }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OperationsField("مدة الوردية المغطاة (دقيقة)", shiftCoverageMinutes, Modifier.weight(1f)) { shiftCoverageMinutes = it }
-                OperationsField("مدة اليوم المغطاة (دقيقة)", fullDayCoverageMinutes, Modifier.weight(1f)) { fullDayCoverageMinutes = it }
+                OperationsField("تغطية الوردية الفعلية (دقيقة)", shiftCoverageMinutes, Modifier.weight(1f)) { shiftCoverageMinutes = it }
+                OperationsField("تغطية اليوم الفعلية (دقيقة)", fullDayCoverageMinutes, Modifier.weight(1f)) { fullDayCoverageMinutes = it }
             }
+            Text(
+                rentalRatePreview?.let {
+                    "معدل الإيجار للنمط المختار: ${String.format(Locale.US, "%.4f", it)} جنيه/دقيقة · مدة التغطية ${String.format(Locale.US, "%.2f", requireNotNull(configuredRentalCoverage) / 60.0)} ساعة"
+                } ?: "أدخل مدة التغطية الفعلية حتى يمكن بدء دفتر تسوية الإيجار. لا توجد مدة افتراضية.",
+                color = if (rentalRatePreview == null) OperationsWarning else OperationsMuted,
+                fontSize = 8.sp,
+            )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OperationsField("صيانة/استهلاك لكل كم", maintenancePerKm, Modifier.weight(1f)) { maintenancePerKm = it }
                 OperationsField("هدف صافي الساعة", minimumPerHour, Modifier.weight(1f)) { minimumPerHour = it }
