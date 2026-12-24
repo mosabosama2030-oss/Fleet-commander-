@@ -72,7 +72,7 @@ Safety boundaries:
 - The existing legacy liquid-fuel fields remain intact for other vehicles and old encrypted records.
 - Do not enter EGP 1.50/km into a litres/100 km or fuel-price field.
 - The app does not assume the shift lasts 10 hours or the full day lasts 24 hours. The driver must enter the actual coverage minutes. Missing coverage produces NEEDS_DATA for rental-adjusted advice.
-- The rental-period ledger is implemented on this branch and reconciles manually entered activity minutes plus idle/search/wait buckets to one selected EGP 500 shift or EGP 800 full-day amount. It does not automatically infer every minute from GPS, rides, or the shift clock; the driver must record all activity buckets accurately and must not overlap them.
+- The rental-period ledger is implemented on this branch and reconciles manually entered activity-minute totals plus idle/search/wait buckets to one selected EGP 500 shift or EGP 800 full-day amount. It does not automatically infer activity intervals from GPS, rides, or the shift clock, and it does not store start/end timestamps for each activity. The validator catches total minutes beyond coverage but cannot detect a duplicated interval if the aggregate still fits; the driver must enter every time span once and keep the buckets non-overlapping.
 - The EGP 2.26/km maintenance reserve remains a proposed profile input; this PR does not establish it as a measured cost.
 - DEC-03 now records the driver-approved personal vehicle inputs only. Global profitability thresholds, platform fare rules, commission assumptions and universal financial policies remain BLOCKED pending separate Human Director approval.
 - PR Draft, Android CI and device validation must pass before these values are described as live in a released app.
