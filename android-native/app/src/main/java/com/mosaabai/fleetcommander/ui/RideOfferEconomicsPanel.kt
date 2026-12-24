@@ -140,7 +140,7 @@ fun RideOfferEconomicsPanel(operationsStore: DriverOperationsStore, profileRevis
 
             if (expanded) {
                 Text(
-                    "أدخل مسافة الوصول والرحلة والرجوع الفارغ كلًّا على حدة. لا يُفترض أن الرجوع صفر. حدّد أساس الأجرة وأدخل الزمن والتكاليف الأخرى.",
+                    "أدخل مسافة الوصول والرحلة والرجوع الفارغ كلًّا على حدة، وأدخل إجمالي زمن الدورة من الوصول حتى انتهاء الرجوع. لا يُفترض أن الرجوع صفر. حدّد أساس الأجرة وأدخل التكاليف الأخرى.",
                     color = EconomicsWarning,
                     fontSize = 9.sp,
                     lineHeight = 14.sp,
@@ -161,7 +161,7 @@ fun RideOfferEconomicsPanel(operationsStore: DriverOperationsStore, profileRevis
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     EconomicsField("الرجوع الفارغ (كم)", emptyReturnKm, Modifier.weight(1f)) { emptyReturnKm = it; result = null }
-                    EconomicsField("الوقت الكلي (دقيقة)", minutes, Modifier.weight(1f)) { minutes = it; result = null }
+                    EconomicsField("زمن دورة العرض: وصول + رحلة + رجوع (دقيقة)", minutes, Modifier.weight(1f)) { minutes = it; result = null }
                 }
                 if (vehicleProfile?.blendedFuelCostEgpPerKm == null) {
                     EconomicsField("استهلاك السيارة (لتر/100كم)", consumption) { consumption = it; result = null }
