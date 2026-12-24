@@ -24,12 +24,20 @@ data class ProviderVaultSnapshot(
     val activeProvider: LlmProvider? = null,
     val activeModelId: String? = null,
     val activeModelName: String? = null,
+    val groqFreeTierOnlyAttested: Boolean = false,
+    val geminiFreeTierOnlyAttested: Boolean = false,
 ) {
     fun keyFor(provider: LlmProvider): String? =
         when (provider) {
             LlmProvider.GROQ -> groqApiKey
             LlmProvider.GEMINI -> geminiApiKey
         }?.takeIf { it.isNotBlank() }
+
+    fun isFreeTierOnlyAttested(provider: LlmProvider): Boolean =
+        when (provider) {
+            LlmProvider.GROQ -> groqFreeTierOnlyAttested
+            LlmProvider.GEMINI -> geminiFreeTierOnlyAttested
+        }
 
     fun hasAnyKey(): Boolean = !groqApiKey.isNullOrBlank() || !geminiApiKey.isNullOrBlank()
 }
@@ -66,8 +74,14 @@ class ProviderCredentialsVault(context: Context) {
         val previousKey = current.keyFor(provider)
         val changed = previousKey != null && previousKey != apiKey
         val updated = when (provider) {
-            LlmProvider.GROQ -> current.copy(groqApiKey = apiKey)
-            LlmProvider.GEMINI -> current.copy(geminiApiKey = apiKey)
+            LlmProvider.GROQ -> current.copy(
+                groqApiKey = apiKey,
+                groqFreeTierOnlyAttested = if (changed) false else current.groqFreeTierOnlyAttested,
+            )
+            LlmProvider.GEMINI -> current.copy(
+                geminiApiKey = apiKey,
+                geminiFreeTierOnlyAttested = if (changed) false else current.geminiFreeTierOnlyAttested,
+            )
         }
         write(
             if (changed && current.activeProvider == provider) {
@@ -79,9 +93,32 @@ class ProviderCredentialsVault(context: Context) {
     }
 
     @Synchronized
+    fun setFreeTierOnlyAttested(provider: LlmProvider, attested: Boolean) {
+        val current = load()
+        if (attested) {
+            check(!current.keyFor(provider).isNullOrBlank()) { "Provider key must be saved before free-tier confirmation" }
+        }
+        val wasAttested = current.isFreeTierOnlyAttested(provider)
+        val updated = when (provider) {
+            LlmProvider.GROQ -> current.copy(groqFreeTierOnlyAttested = attested)
+            LlmProvider.GEMINI -> current.copy(geminiFreeTierOnlyAttested = attested)
+        }
+        val mustClearSelection = current.activeProvider == provider &&
+            ((!attested) || (attested && !wasAttested))
+        write(
+            if (mustClearSelection) {
+                updated.copy(activeProvider = null, activeModelId = null, activeModelName = null)
+            } else {
+                updated
+            },
+        )
+    }
+
+    @Synchronized
     fun selectModel(provider: LlmProvider, modelId: String, modelName: String) {
         val current = load()
         check(!current.keyFor(provider).isNullOrBlank()) { "Provider key is not saved" }
+        check(current.isFreeTierOnlyAttested(provider)) { "Free-tier-only account has not been confirmed" }
         require(modelId.isNotBlank() && modelName.isNotBlank())
         write(current.copy(activeProvider = provider, activeModelId = modelId, activeModelName = modelName))
     }
@@ -90,8 +127,8 @@ class ProviderCredentialsVault(context: Context) {
     fun removeApiKey(provider: LlmProvider) {
         val current = load()
         val updated = when (provider) {
-            LlmProvider.GROQ -> current.copy(groqApiKey = null)
-            LlmProvider.GEMINI -> current.copy(geminiApiKey = null)
+            LlmProvider.GROQ -> current.copy(groqApiKey = null, groqFreeTierOnlyAttested = false)
+            LlmProvider.GEMINI -> current.copy(geminiApiKey = null, geminiFreeTierOnlyAttested = false)
         }
         write(
             if (current.activeProvider == provider) {
@@ -137,6 +174,8 @@ class ProviderCredentialsVault(context: Context) {
             .put("activeProvider", snapshot.activeProvider?.name)
             .put("activeModelId", snapshot.activeModelId)
             .put("activeModelName", snapshot.activeModelName)
+            .put("groqFreeTierOnlyAttested", snapshot.groqFreeTierOnlyAttested)
+            .put("geminiFreeTierOnlyAttested", snapshot.geminiFreeTierOnlyAttested)
         return json.toString().toByteArray(Charsets.UTF_8)
     }
 
@@ -154,6 +193,8 @@ class ProviderCredentialsVault(context: Context) {
             activeProvider = provider,
             activeModelId = json.optString("activeModelId").takeIf { it.isNotBlank() && it != "null" },
             activeModelName = json.optString("activeModelName").takeIf { it.isNotBlank() && it != "null" },
+            groqFreeTierOnlyAttested = json.optBoolean("groqFreeTierOnlyAttested", false),
+            geminiFreeTierOnlyAttested = json.optBoolean("geminiFreeTierOnlyAttested", false),
         )
     }
 
