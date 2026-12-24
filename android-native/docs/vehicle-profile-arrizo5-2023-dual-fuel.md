@@ -56,10 +56,12 @@ This is operating contribution, not final accounting profit. It excludes any une
 
 The following implementation has been added to this PR branch; it is not yet in `main`, is not merged, and is not yet validated on a physical device:
 - `VehicleOperatingProfile` now supports a direct blended fuel-cost input (EGP/km), the two alternative rent amounts, a selected `PER_SHIFT` / `FULL_DAY` mode, and explicit period coverage minutes.
-- Encrypted Driver Operations storage is upgraded to V7 by appending a profile/snapshot extension after the V1–V6 data sections. The legacy profile, ride history, decision snapshots and zone evidence sections retain their previous field order. V6 legacy vehicle profiles remain readable with their original liquid-fuel values and no invented blended-fuel/rental fields.
+- Encrypted Driver Operations storage is upgraded to V8. V7 appends the blended-fuel/rental profile and snapshot extension; V8 appends the rental-period ledger after the V7 extension. V1–V7 data sections retain their previous field order and older profiles remain readable without invented new settings.
 - `UnifiedRideEconomicsEngine` accepts direct blended fuel cost and an allocated rental share; legacy liquid-fuel inputs remain supported when no blended value is configured.
 - The offer and shift decision adapters pass the two new cost inputs through the same deterministic kernel.
-- Compose vehicle settings expose the blended EGP/km value and the two mutually exclusive rent modes, plus the coverage-minute inputs.
+- Compose vehicle settings expose the blended EGP/km value, mutually exclusive rent modes, actual coverage-minute inputs, and a preview of the selected EGP/minute rental rate.
+- The Shift screen includes a local encrypted rental-period ledger. Each period freezes one selected mode/amount/coverage; activities are recorded as exclusive minute buckets for pickup, passenger ride, empty return, repositioning, search/wait, and idle/unused time. A period cannot close until activity minutes equal covered minutes and its allocations reconcile to one selected charge. Incorrect activities can be removed only while the period remains open.
+- The Shift screen also includes a read-only maintenance calibration from completed actual rides (median, mean and quartiles; at least five eligible samples). The vehicle profile changes only after the driver explicitly presses the adoption action.
 - Live offer evaluation allocates only the selected period's time share to the full ride cycle: pickup approach + passenger trip + empty return. Pickup, ride and return durations are separate, and missing duration blocks the rental-adjusted recommendation. Movement/reposition cost also uses the selected rental cost per minute.
 - The in-motion candidate adapter now applies the same blended fuel override and rental-per-minute amount to pickup approach + passenger ride + empty return; it requires a sourced pickup ETA and reports the estimated fuel/rental breakdown.
 - Unpaid pickup movement reports fuel/wear, time, and rental cost separately. Direct blended-fuel profiles keep legacy litre/price values null instead of inventing liquid-fuel telemetry.
@@ -70,9 +72,9 @@ Safety boundaries:
 - The existing legacy liquid-fuel fields remain intact for other vehicles and old encrypted records.
 - Do not enter EGP 1.50/km into a litres/100 km or fuel-price field.
 - The app does not assume the shift lasts 10 hours or the full day lasts 24 hours. The driver must enter the actual coverage minutes. Missing coverage produces NEEDS_DATA for rental-adjusted advice.
-- Ride allocations are time shares only. The completed shift/day ledger must also account for search/wait/idle time and reconcile all allocations to exactly one selected rental charge. The complete idle-time reconciliation is not yet verified as a finished shift-ledger workflow.
+- The rental-period ledger is implemented on this branch and reconciles manually entered activity minutes plus idle/search/wait buckets to one selected EGP 500 shift or EGP 800 full-day amount. It does not automatically infer every minute from GPS, rides, or the shift clock; the driver must record all activity buckets accurately and must not overlap them.
 - The EGP 2.26/km maintenance reserve remains a proposed profile input; this PR does not establish it as a measured cost.
-- The global profitability thresholds and platform fare rules remain outside this vehicle-specific change because DEC-03 is still open.
+- DEC-03 now records the driver-approved personal vehicle inputs only. Global profitability thresholds, platform fare rules, commission assumptions and universal financial policies remain BLOCKED pending separate Human Director approval.
 - PR Draft, Android CI and device validation must pass before these values are described as live in a released app.
 
 ## Updated ride and shift decision policy (PROPOSED until runtime implementation)
@@ -107,7 +109,7 @@ The EGP 1.50/km blended fuel input, EGP 500/shift rental, and EGP 800/full-day r
 - Verify the settings, rental-mode selection, profile persistence, offer calculator, live offer advice and in-motion cost output on a physical Android device.
 - Complete and test period-level rent reconciliation for all offer ride-time allocations, movement and actual search/wait/idle time. Do not deduct the full rent once per ride. The shared allocator calculates per-activity time shares; complete period ledger reconciliation remains a release gate.
 - Confirm the driver's actual covered minutes for the selected shift/day. No 10-hour or 24-hour duration is assumed.
-- Keep this PR Draft until CI, independent review and device acceptance are completed.
+- Keep this PR Draft until current-head CI including Android emulator instrumentation, independent review, and physical-device acceptance are completed.
 
 
 ## Conflict control and source of truth
@@ -115,4 +117,4 @@ The EGP 1.50/km blended fuel input, EGP 500/shift rental, and EGP 800/full-day r
 - PR #182 contains an older, conflicting profile based on a proposed CNG consumption of 8.0 m³/100 km, a derived CNG-only fuel cost, and different per-kilometre/per-minute acceptance floors. Those figures are not approved inputs for this converted dual-fuel vehicle and must not be combined with this profile or treated as active.
 - Keep PR #182 and PR #183 unmerged until their overlapping documentation is reconciled by the Human Director. This document does not authorize merging either PR.
 - The EGP 2.26/km maintenance/wear reserve remains PROPOSED. The EGP 2,000 shift target is provisionally interpreted as driver payout after platform fees; the fare basis must still be confirmed in the offer/shift record.
-- Runtime status remains NOT IMPLEMENTED / NOT TESTED. This document change alone does not activate the values in the Android offer engine, shift engine, or in-motion cost engine.
+- Runtime implementation has been added to this unmerged PR branch and remains NOT VALIDATED on a physical phone. This does not mean the code is present on main or in a released APK.
