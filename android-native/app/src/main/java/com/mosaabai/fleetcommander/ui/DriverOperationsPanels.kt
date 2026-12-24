@@ -42,6 +42,7 @@ import com.mosaabai.fleetcommander.operations.VehicleRentalMode
 import com.mosaabai.fleetcommander.operations.MaintenanceCalibrationEngine
 import com.mosaabai.fleetcommander.operations.MaintenanceCalibrationStatus
 import com.mosaabai.fleetcommander.operations.RentalActivityType
+import com.mosaabai.fleetcommander.operations.RentalPeriodActivity
 import com.mosaabai.fleetcommander.operations.RentalPeriodStatus
 import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationEngine
 import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationStatus
