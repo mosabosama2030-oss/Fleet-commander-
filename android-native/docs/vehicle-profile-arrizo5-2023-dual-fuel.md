@@ -29,7 +29,7 @@ For total operating distance D km (pickup approach + passenger trip + expected e
 - Total modeled vehicle cost for the day = (D × 3.76) + 500 EGP, before any other costs.
 - Daily operating contribution = driver payout after platform fees − total modeled vehicle cost − other actual costs.
 
-Do not multiply the EGP 500 rental by distance or subtract the full EGP 500 on every ride. For a 10-hour shift, EGP 50/hour is a planning allocation of the daily rental. A ride-level comparison may allocate EGP 50 × the ride's full-cycle hours, but the shift ledger must reconcile to exactly one EGP 500 daily charge across the whole shift. Include waiting/search time in the shift ledger; do not pretend ride-only time represents the entire rented day.
+Treat EGP 500 as one fixed charge for each actual rental day. Deduct it exactly once in the day/shift ledger; never multiply it by kilometres, never deduct EGP 500 on each ride, and never charge it again when a shift is split across Uber and DiDi. For the previously specified 10-hour (600-minute) 7:00–17:00 shift only, EGP 50 per elapsed shift hour is an illustrative allocation. For any other shift, calculate the hourly allocation as EGP 500 ÷ that shift's actual planned minutes × 60. This allocation is PROPOSED for ride comparisons; the ledger must reconcile allocated amounts to exactly EGP 500 for the rental day and must include search/wait time. If actual shift duration or remaining rental-day allocation is unknown, do not silently use EGP 50/hour; return NEEDS_DATA for a rental-adjusted offer comparison.
 
 ### Reference scenario (illustrative, not actual vehicle telemetry)
 At 180 operating km in one shift:
@@ -63,7 +63,7 @@ The previous fixed floors of EGP 140 net/hour and EGP 6.50 net/km are superseded
 1. Compute the full operating cycle: pickup approach + passenger trip + expected empty return, with cycle duration and all required inputs.
 2. Compute driver payout using the selected fare basis. If the shown fare is already driver payout after platform fees, do not deduct platform commission again. If it is before fees, deduct the applicable fee once.
 3. Subtract EGP 1.50 × full-cycle kilometres for blended fuel and EGP 2.26 × full-cycle kilometres for the provisional maintenance reserve.
-4. Allocate the EGP 500 daily rent at shift level exactly once. For a 10-hour shift, EGP 50/hour is a temporary time allocation for ride comparison; reconcile all allocations to EGP 500 for the day.
+4. Deduct EGP 500 once in the rental-day ledger. For offer comparison, use a time allocation based on that shift's actual planned duration; EGP 50/hour applies only to the previously specified 10-hour 7:00–17:00 reference shift. If duration/allocation is unknown, return NEEDS_DATA rather than using a hard-coded hourly amount. All ride allocations plus idle/search time must reconcile to one EGP 500 daily charge.
 5. ACCEPT only when the ride's estimated contribution after its variable costs and allocated rental is positive, and the projected shift payout pace can still meet the EGP 2,000 driver-payout target.
 6. WAIT when the contribution is positive but the offer does not support the remaining target pace or a better current-zone opportunity is plausible.
 7. SKIP when the fully costed contribution is zero or negative.
@@ -85,3 +85,11 @@ The EGP 1.50/km fuel input and EGP 500/day rental are driver-approved planning v
 
 ## Implementation gap
 This profile is not yet a live Android setting. The Android data model and UnifiedRideEconomicsEngine currently expose only fuelConsumptionLitersPer100Km and fuelPriceEgpPerLiter. A follow-up implementation must add the versioned blended-fuel and daily-rental inputs, backwards-compatible encrypted-store migration, canonical economics support, ride-level rental allocation, shift-level rent reconciliation, UI inputs, provenance/freshness, and tests before these values can affect live offer recommendations.
+
+
+## Conflict control and source of truth
+- This driver-specific profile is the controlling specification for this exact vehicle: Arrizo 5 (2023), replacement Mitsubishi Lancer 1.8L engine, dual CNG + petrol, blended fuel cost EGP 1.50/km, and rental EGP 500/day.
+- PR #182 contains an older, conflicting profile based on a proposed CNG consumption of 8.0 m³/100 km, a derived CNG-only fuel cost, and different per-kilometre/per-minute acceptance floors. Those figures are not approved inputs for this converted dual-fuel vehicle and must not be combined with this profile or treated as active.
+- Keep PR #182 and PR #183 unmerged until their overlapping documentation is reconciled by the Human Director. This document does not authorize merging either PR.
+- The EGP 2.26/km maintenance/wear reserve remains PROPOSED. The EGP 2,000 shift target is provisionally interpreted as driver payout after platform fees; the fare basis must still be confirmed in the offer/shift record.
+- Runtime status remains NOT IMPLEMENTED / NOT TESTED. This document change alone does not activate the values in the Android offer engine, shift engine, or in-motion cost engine.
