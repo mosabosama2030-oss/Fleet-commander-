@@ -37,7 +37,12 @@ object ProviderApiClient {
         }
     }
 
-    fun testModel(provider: LlmProvider, apiKey: String, modelId: String): String =
+    fun testModel(
+        provider: LlmProvider,
+        apiKey: String,
+        modelId: String,
+        freeTierOnlyAttested: Boolean = false,
+    ): String =
         generateReply(
             provider = provider,
             apiKey = apiKey,
@@ -45,6 +50,7 @@ object ProviderApiClient {
             history = emptyList(),
             userText = "اختبار اتصال فقط. أجب بكلمة OK.",
             maxOutputTokens = 8,
+            freeTierOnlyAttested = freeTierOnlyAttested,
         )
 
     fun generateReply(
@@ -54,11 +60,21 @@ object ProviderApiClient {
         history: List<LlmChatTurn>,
         userText: String,
         maxOutputTokens: Int = 1_024,
+        freeTierOnlyAttested: Boolean = false,
     ): String {
         ExternalProviderAccessPolicy.requireOpen()
+        ExternalProviderAccessPolicy.requireFreeTierOnlyAttested(provider, freeTierOnlyAttested)
+        if (history.isNotEmpty()) {
+            throw ProviderApiException(
+                httpStatus = null,
+                providerCode = "EXTERNAL_CHAT_HISTORY_BLOCKED",
+                message = "لم نرسل سجل المحادثة السابق إلى مزود الخطة المجانية. أرسل السؤال الحالي فقط.",
+            )
+        }
         requireValidKey(apiKey)
         require(modelId.isNotBlank()) { "لم يتم اختيار نموذج." }
         require(userText.isNotBlank()) { "رسالة المستخدم فارغة." }
+        ExternalPromptPrivacyPolicy.requireSafe(userText)
         return when (provider) {
             LlmProvider.GROQ -> generateGroq(apiKey, modelId, history, userText, maxOutputTokens)
             LlmProvider.GEMINI -> generateGemini(apiKey, modelId, history, userText, maxOutputTokens)
