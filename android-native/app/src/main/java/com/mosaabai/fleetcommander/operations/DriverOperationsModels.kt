@@ -436,6 +436,23 @@ object DriverOperationsRules {
             .also(::validateState)
     }
 
+    fun removeRentalActivity(
+        state: DriverOperationsState,
+        periodId: String,
+        activityId: String,
+    ): DriverOperationsState {
+        validateState(state)
+        val index = state.rentalPeriods.indexOfFirst { it.id == periodId }
+        require(index >= 0) { "Rental period was not found" }
+        val period = state.rentalPeriods[index]
+        require(period.status == RentalPeriodStatus.OPEN) { "A closed rental period cannot be changed" }
+        require(period.activities.any { it.id == activityId }) { "Rental activity was not found" }
+        val updated = period.copy(activities = period.activities.filterNot { it.id == activityId })
+        validateRentalPeriod(updated)
+        return state.copy(rentalPeriods = state.rentalPeriods.toMutableList().apply { set(index, updated) })
+            .also(::validateState)
+    }
+
     fun closeRentalPeriod(
         state: DriverOperationsState,
         periodId: String,
