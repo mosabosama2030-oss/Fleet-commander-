@@ -101,6 +101,7 @@ fun LiveShiftDecisionPanel(
     var pickupDistance by remember { mutableStateOf("") }
     var tripDistance by remember { mutableStateOf("") }
     var emptyReturnDistance by remember { mutableStateOf("") }
+    var pickupApproachDuration by remember { mutableStateOf("") }
     var emptyReturnDuration by remember { mutableStateOf("") }
     var durationMinutes by remember { mutableStateOf("") }
     var otherCosts by remember { mutableStateOf("") }
@@ -138,6 +139,7 @@ fun LiveShiftDecisionPanel(
                 pickupDistance = ""
                 tripDistance = ""
                 emptyReturnDistance = ""
+                pickupApproachDuration = ""
                 emptyReturnDuration = ""
                 durationMinutes = ""
                 otherCosts = ""
@@ -183,7 +185,7 @@ fun LiveShiftDecisionPanel(
     LaunchedEffect(
         currentOffer, isLiveSignal, vehicleProfile, fareOverride, fareBasis,
         commissionPercent, pickupDistance, tripDistance, emptyReturnDistance,
-        emptyReturnDuration, durationMinutes, otherCosts, telemetry.phase, telemetry.lastFixEpochMillis,
+        pickupApproachDuration, emptyReturnDuration, durationMinutes, otherCosts, telemetry.phase, telemetry.lastFixEpochMillis,
         telemetry.zoneCellId, telemetry.zoneEnteredAtEpochMillis, telemetry.zoneResolution,
     ) {
         val offer = currentOffer ?: return@LaunchedEffect
@@ -202,12 +204,13 @@ fun LiveShiftDecisionPanel(
         if (!isLiveSignal) return@LaunchedEffect
 
         val notificationFacts = RideOfferShiftFactMapper.map(offer)
+        val pickupDurationForRent = pickupApproachDuration.toFiniteOrNull()
         val rideDurationForRent = durationMinutes.toFiniteOrNull()
             ?: notificationFacts.estimatedDurationMinutes.value
         val returnDurationForRent = emptyReturnDuration.toFiniteOrNull()
         val cycleDurationForRent = if (
-            rideDurationForRent != null && returnDurationForRent != null
-        ) rideDurationForRent + returnDurationForRent else null
+            pickupDurationForRent != null && rideDurationForRent != null && returnDurationForRent != null
+        ) pickupDurationForRent + rideDurationForRent + returnDurationForRent else null
         val rentalAllocation = vehicleProfile.rentalAllocationFor(cycleDurationForRent)
 
         val operations = ShiftOperationalFacts(
@@ -225,6 +228,7 @@ fun LiveShiftDecisionPanel(
             maintenanceCostEgpPerKm = profileNumber(vehicleProfile?.maintenanceCostEgpPerKm),
             blendedFuelCostEgpPerKm = profileNumber(vehicleProfile?.blendedFuelCostEgpPerKm),
             allocatedRentalCostEgp = rentalAllocation,
+            pickupApproachDurationMinutes = manualNumber(pickupApproachDuration),
             otherCostEgp = manualNumber(otherCosts),
             minimumNetPerHourEgp = profileNumber(vehicleProfile?.minimumNetPerHourEgp),
             minimumNetPerKmEgp = profileNumber(vehicleProfile?.minimumNetPerKmEgp),
@@ -574,7 +578,7 @@ fun LiveShiftDecisionPanel(
                     ) { Text("السعر قبل العمولة", fontSize = 9.sp) }
                 }
                 Text(
-                    "أدخل زمن الرحلة وزمن الرجوع الفارغ كلًا على حدة. لا تترك زمن الرجوع مجهولًا ولا تكتب 0 إلا إذا كنت متأكدًا أنه لا يوجد رجوع فارغ.",
+                    "أدخل زمن الوصول للاستلام وزمن الرحلة وزمن الرجوع الفارغ كلًا على حدة. لا تترك أي زمن مجهولًا ولا تكتب 0 إلا إذا لم توجد هذه المرحلة.",
                     color = DecisionMuted,
                     fontSize = 9.sp,
                 )
@@ -590,10 +594,24 @@ fun LiveShiftDecisionPanel(
                     DecisionNumberField("الرجوع الفارغ كم", emptyReturnDistance, { emptyReturnDistance = it }, Modifier.weight(1f))
                     DecisionNumberField("زمن الرجوع دقيقة", emptyReturnDuration, { emptyReturnDuration = it }, Modifier.weight(1f))
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    DecisionNumberField(
+                        "زمن الوصول دقيقة",
+                        pickupApproachDuration,
+                        { pickupApproachDuration = it },
+                        Modifier.weight(1f),
+                    )
+                    DecisionNumberField(
+                        "زمن الرحلة دقيقة",
+                        durationMinutes,
+                        { durationMinutes = it },
+                        Modifier.weight(1f),
+                    )
+                }
                 DecisionNumberField(
-                    "زمن الرحلة بالراكب دقيقة",
-                    durationMinutes,
-                    { durationMinutes = it },
+                    "زمن الرجوع الفارغ دقيقة",
+                    emptyReturnDuration,
+                    { emptyReturnDuration = it },
                     Modifier.fillMaxWidth(),
                 )
                 DecisionNumberField(
@@ -677,6 +695,7 @@ private fun fieldArabicName(field: String): String = when (field) {
     "pickupDistanceKm" -> "مسافة الوصول"
     "tripDistanceKm" -> "مسافة الرحلة"
     "emptyReturnDistanceKm" -> "مسافة الرجوع الفارغ"
+    "pickupApproachDurationMinutes" -> "زمن الوصول للاستلام"
     "emptyReturnDurationMinutes" -> "زمن الرجوع الفارغ"
     "rideDurationMinutes" -> "زمن الرحلة بالراكب"
     "totalDurationMinutes" -> "زمن دورة التشغيل"
