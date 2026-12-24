@@ -1,0 +1,63 @@
+package com.mosaabai.fleetcommander.operations
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.util.UUID
+
+@RunWith(AndroidJUnit4::class)
+class DriverOperationsStoreDeviceTest {
+    @Test
+    fun encryptedV8RentalLedgerRoundTripsThroughAndroidKeystoreAndAtomicFile() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val isolatedId = "ledger-${UUID.randomUUID()}"
+        val store = DriverOperationsStore(context, isolatedId)
+        try {
+            store.saveVehicleProfile(
+                VehicleOperatingProfile(
+                    updatedAtEpochMillis = 1_000L,
+                    blendedFuelCostEgpPerKm = 1.50,
+                    rentalPerShiftEgp = 500.0,
+                    rentalFullDayEgp = 800.0,
+                    rentalMode = VehicleRentalMode.PER_SHIFT,
+                    shiftCoverageMinutes = 60.0,
+                    fullDayCoverageMinutes = 1_440.0,
+                )
+            )
+
+            val started = store.startRentalPeriod(2_000L)
+            store.appendRentalActivity(
+                started.id,
+                RentalActivityType.PICKUP_APPROACH,
+                15.0,
+                3_000L,
+            )
+            store.appendRentalActivity(
+                started.id,
+                RentalActivityType.PASSENGER_RIDE,
+                30.0,
+                4_000L,
+            )
+            store.appendRentalActivity(
+                started.id,
+                RentalActivityType.SEARCH_WAIT,
+                15.0,
+                5_000L,
+            )
+            store.closeRentalPeriod(started.id, 6_000L)
+
+            val reloaded = DriverOperationsStore(context, isolatedId).load()
+            val period = reloaded.rentalPeriods.single()
+            assertEquals(1.50, reloaded.vehicleProfile!!.blendedFuelCostEgpPerKm!!, 0.0001)
+            assertEquals(RentalPeriodStatus.CLOSED, period.status)
+            assertEquals(60.0, period.recordedMinutes, 0.0001)
+            assertEquals(500.0, period.allocatedCostEgp!!, 0.0001)
+            assertEquals(3, period.activities.size)
+        } finally {
+            store.clear()
+        }
+    }
+}
