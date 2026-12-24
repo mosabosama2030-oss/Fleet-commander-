@@ -23,6 +23,8 @@ class UnifiedRideEconomicsEngineTest {
         fuelPrice: Double? = 20.0,
         maintenance: Double? = 2.0,
         other: Double? = 0.0,
+        blendedFuel: Double? = null,
+        rental: Double? = 0.0,
     ) = UnifiedRideEconomicsInput(
         fareEgp = fare,
         fareBasis = basis,
@@ -35,6 +37,8 @@ class UnifiedRideEconomicsEngineTest {
         fuelPriceEgpPerLiter = fuelPrice,
         maintenanceCostEgpPerKm = maintenance,
         otherCostsEgp = other,
+        blendedFuelCostEgpPerKm = blendedFuel,
+        allocatedRentalCostEgp = rental,
     )
 
     @Test
@@ -94,6 +98,32 @@ class UnifiedRideEconomicsEngineTest {
         assertEquals(shift.netEgp!!, offer.netEarningsEgp!!, 0.0001)
         assertEquals(17.0, shift.totalDistanceKm!!, 0.0001)
         assertEquals(shift.totalDistanceKm!!, offer.totalDistanceKm!!, 0.0001)
+    }
+
+    @Test
+    fun blendedFuelAndAllocatedRentalAreIncludedWithoutLiquidFuelInputs() {
+        val result = UnifiedRideEconomicsEngine.evaluate(
+            input(
+                consumption = null,
+                fuelPrice = null,
+                blendedFuel = 1.50,
+                rental = 25.0,
+            )
+        )
+        assertEquals(UnifiedEconomicsStatus.READY, result.status)
+        assertEquals(25.5, result.fuelCostEgp!!, 0.0001)
+        assertEquals(25.0, result.rentalCostEgp!!, 0.0001)
+        assertEquals(34.0, result.maintenanceCostEgp!!, 0.0001)
+        assertEquals(84.5, result.operatingCostsEgp!!, 0.0001)
+        assertEquals(75.5, result.netEgp!!, 0.0001)
+    }
+
+    @Test
+    fun missingRentalAllocationBlocksEconomicsInsteadOfAssumingZero() {
+        val result = UnifiedRideEconomicsEngine.evaluate(input(rental = null))
+        assertEquals(UnifiedEconomicsStatus.NEEDS_DATA, result.status)
+        assertTrue(result.missingInputs.contains("allocatedRentalCostEgp"))
+        assertEquals(null, result.netEgp)
     }
 
     @Test
