@@ -199,6 +199,15 @@ fun LiveShiftDecisionPanel(
         }
         if (!isLiveSignal) return@LaunchedEffect
 
+        val notificationFacts = RideOfferShiftFactMapper.map(offer)
+        val rideDurationForRent = durationMinutes.toFiniteOrNull()
+            ?: notificationFacts.estimatedDurationMinutes.value
+        val returnDurationForRent = emptyReturnDuration.toFiniteOrNull()
+        val cycleDurationForRent = if (
+            rideDurationForRent != null && returnDurationForRent != null
+        ) rideDurationForRent + returnDurationForRent else null
+        val rentalAllocation = vehicleProfile.rentalAllocationFor(cycleDurationForRent)
+
         val operations = ShiftOperationalFacts(
             fareManualOverrideEgp = manualNumber(fareOverride),
             fareBasis = fareBasis?.let { SourcedValue(it, ShiftInputSource.MANUAL_ENTRY) }
@@ -212,11 +221,12 @@ fun LiveShiftDecisionPanel(
             fuelConsumptionLitersPer100Km = profileNumber(vehicleProfile?.fuelConsumptionLitersPer100Km),
             fuelPriceEgpPerLiter = profileNumber(vehicleProfile?.fuelPriceEgpPerLiter),
             maintenanceCostEgpPerKm = profileNumber(vehicleProfile?.maintenanceCostEgpPerKm),
+            blendedFuelCostEgpPerKm = profileNumber(vehicleProfile?.blendedFuelCostEgpPerKm),
+            allocatedRentalCostEgp = rentalAllocation,
             otherCostEgp = manualNumber(otherCosts),
             minimumNetPerHourEgp = profileNumber(vehicleProfile?.minimumNetPerHourEgp),
             minimumNetPerKmEgp = profileNumber(vehicleProfile?.minimumNetPerKmEgp),
         )
-        val notificationFacts = RideOfferShiftFactMapper.map(offer)
 
         decisionState = if (processedOfferId != offer.id) {
             processedOfferId = offer.id
@@ -409,6 +419,11 @@ fun LiveShiftDecisionPanel(
                             (result.totalDistanceKm?.let { String.format(Locale.US, "%.1f كم", it) } ?: "غير محددة"),
                         color = DecisionMuted,
                         fontSize = 10.sp,
+                    )
+                    Text(
+                        "تكلفة الوقود: ${money(result.fuelCostEgp)} ج.م · حصة الإيجار المخصصة للعرض: ${money(result.rentalCostEgp)} ج.م",
+                        color = DecisionMuted,
+                        fontSize = 9.sp,
                     )
                 }
                 if (result.missingFields.isNotEmpty()) {
@@ -623,6 +638,26 @@ private fun manualNumber(text: String): SourcedValue<Double> {
     return SourcedValue(parsed, ShiftInputSource.MANUAL_ENTRY)
 }
 
+
+private fun VehicleOperatingProfile?.rentalAllocationFor(cycleDurationMinutes: Double?): SourcedValue<Double> {
+    val profile = this ?: return SourcedValue(0.0, ShiftInputSource.DERIVED)
+    if (profile.rentalMode == null) return SourcedValue(0.0, ShiftInputSource.DERIVED)
+    val amount = profile.selectedRentalAmountEgp() ?: return SourcedValue(null, null)
+    val coverage = profile.selectedRentalCoverageMinutes() ?: return SourcedValue(null, null)
+    val duration = cycleDurationMinutes
+        ?.takeIf { it.isFinite() && it > 0.0 && it <= coverage }
+        ?: return SourcedValue(null, null)
+    val allocation = amount * duration / coverage
+    return if (allocation.isFinite() && allocation in 0.0..amount) {
+        SourcedValue(allocation, ShiftInputSource.VEHICLE_PROFILE)
+    } else {
+        SourcedValue(null, null)
+    }
+}
+
+private fun String.toFiniteOrNull(): Double? =
+    LocalizedDecimalInput.parse(this)?.takeIf { it.isFinite() }
+
 private fun profileNumber(value: Double?): SourcedValue<Double> =
     if (value == null) SourcedValue(null, null)
     else SourcedValue(value, ShiftInputSource.VEHICLE_PROFILE)
@@ -647,6 +682,8 @@ private fun fieldArabicName(field: String): String = when (field) {
     "totalDurationMinutes" -> "زمن دورة التشغيل"
     "fuelConsumptionLitersPer100Km" -> "استهلاك الوقود"
     "fuelPriceEgpPerLiter" -> "سعر الوقود"
+    "blendedFuelCostEgpPerKm" -> "تكلفة الوقود المجمعة لكل كم"
+    "allocatedRentalCostEgp" -> "حصة إيجار الوردية/اليوم"
     "maintenanceCostEgpPerKm" -> "الصيانة لكل كم"
     "otherCostEgp" -> "تكاليف أخرى"
     "minimumNetPerHourEgp" -> "هدف الساعة"
