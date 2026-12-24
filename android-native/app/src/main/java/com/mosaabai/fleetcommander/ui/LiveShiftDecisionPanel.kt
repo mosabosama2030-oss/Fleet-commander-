@@ -189,7 +189,7 @@ fun LiveShiftDecisionPanel(
         telemetry.zoneCellId, telemetry.zoneEnteredAtEpochMillis, telemetry.zoneResolution,
     ) {
         val offer = currentOffer ?: return@LaunchedEffect
-        if (telemetry.phase != DrivingPhase.SEARCHING_EMPTY) {
+        if (!telemetry.phase.canEvaluateNewOffer()) {
             decisionState = decisionSession.clear()
             processedOfferId = null
             isLiveSignal = false
@@ -198,6 +198,8 @@ fun LiveShiftDecisionPanel(
                 DrivingPhase.PASSENGER_ONBOARD -> "أنت في رحلة فعلية؛ لا تصدر توصيات قبول رحلات أخرى."
                 DrivingPhase.UNKNOWN -> "حدد حالة التشغيل قبل تقييم عرض جديد."
                 DrivingPhase.SEARCHING_EMPTY -> panelStatus
+                DrivingPhase.EMPTY_RETURNING -> panelStatus
+                DrivingPhase.REPOSITIONING -> panelStatus
             }
             return@LaunchedEffect
         }
@@ -287,7 +289,7 @@ fun LiveShiftDecisionPanel(
 
     LaunchedEffect(decisionState.decisionCard, currentOffer, isLiveSignal, telemetry.phase) {
         val liveOffer = currentOffer?.takeIf {
-            isLiveSignal && telemetry.phase == DrivingPhase.SEARCHING_EMPTY
+            isLiveSignal && telemetry.phase.canEvaluateNewOffer()
         }
         DrivingDecisionEventBus.publish(liveOffer, decisionState.decisionCard)
     }
@@ -349,6 +351,8 @@ fun LiveShiftDecisionPanel(
                         DrivingPhase.PASSENGER_ONBOARD -> "وضع الرحلة الفعلية: استمر في الرحلة الحالية؛ لا أقيّم عروضًا جديدة."
                         DrivingPhase.UNKNOWN -> "حدد حالة التشغيل يدويًا قبل إصدار توصيات عروض."
                         DrivingPhase.SEARCHING_EMPTY -> ""
+                        DrivingPhase.EMPTY_RETURNING -> ""
+                        DrivingPhase.REPOSITIONING -> ""
                     },
                     color = DecisionMuted,
                     fontSize = 10.sp,
@@ -537,7 +541,7 @@ fun LiveShiftDecisionPanel(
                 TextButton(onClick = { expanded = !expanded }, enabled = !interactionLocked) {
                     Text(if (expanded) "إخفاء مدخلات التقييم" else "إعداد بيانات التقييم", color = DecisionAccent, fontSize = 10.sp)
                 }
-                if (isLiveSignal && offer != null && !interactionLocked && telemetry.phase == DrivingPhase.SEARCHING_EMPTY) {
+                if (isLiveSignal && offer != null && !interactionLocked && telemetry.phase.canEvaluateNewOffer()) {
                     TextButton(
                         onClick = {
                             decisionState = decisionSession.dismissCurrentOffer(offer.id)
@@ -557,7 +561,7 @@ fun LiveShiftDecisionPanel(
                     fontSize = 10.sp,
                 )
             }
-            if (expanded && !interactionLocked && telemetry.phase == DrivingPhase.SEARCHING_EMPTY) {
+            if (expanded && !interactionLocked && telemetry.phase.canEvaluateNewOffer()) {
                 Text("أساس السعر", color = DecisionText, fontWeight = FontWeight.Bold, fontSize = 10.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     Button(
@@ -718,4 +722,14 @@ private fun sourceArabicName(source: ShiftInputSource): String = when (source) {
     ShiftInputSource.VEHICLE_PROFILE -> "ملف السيارة"
     ShiftInputSource.LOCAL_HISTORY -> "السجل المحلي"
     ShiftInputSource.DERIVED -> "محسوب"
+}
+
+
+private fun DrivingPhase.canEvaluateNewOffer(): Boolean = when (this) {
+    DrivingPhase.SEARCHING_EMPTY,
+    DrivingPhase.EMPTY_RETURNING,
+    DrivingPhase.REPOSITIONING -> true
+    DrivingPhase.UNKNOWN,
+    DrivingPhase.APPROACHING_PICKUP_UNPAID,
+    DrivingPhase.PASSENGER_ONBOARD -> false
 }
