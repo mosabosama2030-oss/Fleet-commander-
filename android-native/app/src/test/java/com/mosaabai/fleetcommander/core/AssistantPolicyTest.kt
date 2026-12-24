@@ -30,4 +30,37 @@ class AssistantPolicyTest {
     fun blankInputPromptsForQuestion() {
         assertTrue(AssistantPolicy.reply("  ").contains("اكتب سؤالك"))
     }
+
+    @Test
+    fun shiftGuidanceStaysLocalAndNonNumeric() {
+        val reply = AssistantPolicy.reply("إزاي أفتح الشيفت؟")
+        assertTrue(reply.contains("الشيفت"))
+        assertFalse(Regex("\\d").containsMatchIn(reply))
+    }
+
+    @Test
+    fun offerQuestionsDoNotClaimAcceptance() {
+        val reply = AssistantPolicy.reply("في عرض كويس؟")
+        assertTrue(reply.contains("العروض") || reply.contains("موافقتك"))
+        assertFalse(reply.contains("هقبل"))
+    }
+
+    @Test
+    fun modelSetupExplainsFreeTierPath() {
+        val reply = AssistantPolicy.reply("فعّل Gemini")
+        assertTrue(reply.contains("Free") || reply.contains("المجانية") || reply.contains("مفتاح"))
+    }
+
+    @Test
+    fun privacyMentionsCurrentPromptOnly() {
+        val reply = AssistantPolicy.reply("بتبعت بياناتي للمزود؟")
+        assertTrue(reply.contains("السؤال الحالي") || reply.contains("مشفرة"))
+    }
+
+    @Test
+    fun helpListsBoundariesWithoutDigits() {
+        val reply = AssistantPolicy.reply("مساعدة")
+        assertTrue(reply.contains("لا أقرأ") || reply.contains("لا أنفّذ") || reply.contains("حدود"))
+        assertFalse(Regex("\\d").containsMatchIn(reply))
+    }
 }
