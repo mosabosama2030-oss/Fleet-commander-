@@ -61,7 +61,7 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
     var blendedFuelCost by remember { mutableStateOf("1.50") }
     var rentalPerShift by remember { mutableStateOf("500") }
     var rentalFullDay by remember { mutableStateOf("800") }
-    var rentalMode by remember { mutableStateOf(VehicleRentalMode.PER_SHIFT) }
+    var rentalMode by remember { mutableStateOf<VehicleRentalMode?>(null) }
     var shiftCoverageMinutes by remember { mutableStateOf("") }
     var fullDayCoverageMinutes by remember { mutableStateOf("") }
     var maintenancePerKm by remember { mutableStateOf("") }
@@ -73,10 +73,15 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
             .onSuccess { saved ->
                 consumption = saved?.fuelConsumptionLitersPer100Km?.plain() ?: ""
                 fuelPrice = saved?.fuelPriceEgpPerLiter?.plain() ?: ""
-                blendedFuelCost = saved?.blendedFuelCostEgpPerKm?.plain() ?: "1.50"
-                rentalPerShift = saved?.rentalPerShiftEgp?.plain() ?: "500"
-                rentalFullDay = saved?.rentalFullDayEgp?.plain() ?: "800"
-                rentalMode = saved?.rentalMode ?: VehicleRentalMode.PER_SHIFT
+                // Only a brand-new profile gets the current driver's approved Arrizo defaults.
+                // Legacy profiles keep nulls so another vehicle is never silently reclassified.
+                blendedFuelCost = saved?.blendedFuelCostEgpPerKm?.plain()
+                    ?: if (saved == null) "1.50" else ""
+                rentalPerShift = saved?.rentalPerShiftEgp?.plain()
+                    ?: if (saved == null) "500" else ""
+                rentalFullDay = saved?.rentalFullDayEgp?.plain()
+                    ?: if (saved == null) "800" else ""
+                rentalMode = saved?.rentalMode
                 shiftCoverageMinutes = saved?.shiftCoverageMinutes?.plain() ?: ""
                 fullDayCoverageMinutes = saved?.fullDayCoverageMinutes?.plain() ?: ""
                 maintenancePerKm = saved?.maintenanceCostEgpPerKm?.plain() ?: ""
