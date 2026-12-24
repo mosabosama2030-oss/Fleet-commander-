@@ -24,8 +24,27 @@ import javax.crypto.spec.GCMParameterSpec
  * Device-local encrypted storage for vehicle assumptions and manually recorded ride outcomes.
  * Uses its own Keystore key and does not export this data through the chat backup.
  */
-class DriverOperationsStore(context: Context) {
-    private val atomicFile = AtomicFile(File(context.applicationContext.filesDir, FILE_NAME))
+class DriverOperationsStore private constructor(
+    private val atomicFile: AtomicFile,
+    private val keyAlias: String,
+) {
+    constructor(context: Context) : this(
+        AtomicFile(File(context.applicationContext.filesDir, FILE_NAME)),
+        KEY_ALIAS,
+    )
+
+    /**
+     * Isolated constructor for Android instrumentation tests. It uses a unique AtomicFile
+     * and Android Keystore alias, so tests never clear or overwrite the driver's real data.
+     */
+    internal constructor(context: Context, isolatedId: String) : this(
+        AtomicFile(File(context.applicationContext.filesDir, "$FILE_NAME.$isolatedId")),
+        "$KEY_ALIAS.$isolatedId",
+    ) {
+        require(isolatedId.matches(Regex("[A-Za-z0-9_-]{1,40}"))) {
+            "Instrumentation storage ID must be short and filesystem-safe"
+        }
+    }
 
     @Synchronized
     fun load(): DriverOperationsState {
@@ -104,7 +123,7 @@ class DriverOperationsStore(context: Context) {
     fun clear() {
         atomicFile.delete()
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS)
+        if (keyStore.containsAlias(keyAlias)) keyStore.deleteEntry(keyAlias)
     }
 
     private fun write(state: DriverOperationsState) {
@@ -290,12 +309,12 @@ class DriverOperationsStore(context: Context) {
 
     private fun getOrCreateKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+        val existing = keyStore.getKey(keyAlias, null) as? SecretKey
         if (existing != null) return existing
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         generator.init(
             KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
+                keyAlias,
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
             )
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
