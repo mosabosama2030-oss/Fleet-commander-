@@ -168,6 +168,23 @@ class DriverOperationsStore(context: Context) {
                     data.writeDouble(sample.operatingMinutes)
                     data.writeDouble(sample.operatingKilometers)
                 }
+
+                // V7 extension is appended after legacy sections to keep V1-V6 byte layouts intact.
+                data.writeBoolean(state.vehicleProfile != null)
+                state.vehicleProfile?.let { profile ->
+                    writeNullableDouble(data, profile.blendedFuelCostEgpPerKm)
+                    writeNullableDouble(data, profile.rentalPerShiftEgp)
+                    writeNullableDouble(data, profile.rentalFullDayEgp)
+                    data.writeBoolean(profile.rentalMode != null)
+                    profile.rentalMode?.let { data.writeUTF(it.name) }
+                    writeNullableDouble(data, profile.shiftCoverageMinutes)
+                    writeNullableDouble(data, profile.fullDayCoverageMinutes)
+                }
+                data.writeInt(state.decisionSnapshots.size)
+                state.decisionSnapshots.forEach { snapshot ->
+                    writeNullableDouble(data, snapshot.blendedFuelCostEgpPerKm)
+                    writeNullableDouble(data, snapshot.allocatedRentalCostEgp)
+                }
             }
             bytes.toByteArray()
         }.also {
@@ -268,7 +285,7 @@ class DriverOperationsStore(context: Context) {
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "fleet_commander_driver_ops_aes_v1"
         private const val LEGACY_FORMAT_VERSION = 1
-        private const val FORMAT_VERSION = 6
+        private const val FORMAT_VERSION = 7
         private val MAGIC_BYTES = byteArrayOf(0x46, 0x43, 0x4F, 0x50) // FCOP
         private const val MAGIC = 0x46434F50 // FCOP
         private const val HEADER_BYTES = 5
@@ -282,7 +299,7 @@ class DriverOperationsStore(context: Context) {
 
 private const val DRIVER_OPERATIONS_MAGIC = 0x46434F50 // FCOP
 private const val DRIVER_OPERATIONS_LEGACY_FORMAT_VERSION = 1
-private const val DRIVER_OPERATIONS_FORMAT_VERSION = 6
+private const val DRIVER_OPERATIONS_FORMAT_VERSION = 7
 
 private fun readNullableDouble(data: DataInputStream): Double? =
     if (data.readBoolean()) data.readDouble() else null
@@ -299,7 +316,7 @@ private inline fun <reified T : Enum<T>> enumValue(value: String): T =
 
 /**
  * Pure plaintext decoder, separated from Android Keystore/AtomicFile so version migrations
- * can be verified with deterministic V1–V6 fixtures in local unit tests.
+ * can be verified with deterministic V1–V7 fixtures in local unit tests.
  */
 internal fun decodeDriverOperationsData(plain: ByteArray): DriverOperationsState =
     DataInputStream(ByteArrayInputStream(plain)).use { data ->
@@ -413,6 +430,41 @@ internal fun decodeDriverOperationsData(plain: ByteArray): DriverOperationsState
                 }
             }
         } else emptyList()
+
+        var extendedProfile = profile
+        var extendedSnapshots = snapshots
+        if (dataVersion >= 7) {
+            if (data.readBoolean()) {
+                val existing = extendedProfile
+                    ?: throw IOException("Vehicle profile extension exists without a base profile")
+                val blendedFuelCost = readNullableDouble(data)
+                val rentalPerShift = readNullableDouble(data)
+                val rentalFullDay = readNullableDouble(data)
+                val rentalMode = if (data.readBoolean()) {
+                    enumValue<VehicleRentalMode>(data.readUTF())
+                } else null
+                val shiftCoverage = readNullableDouble(data)
+                val fullDayCoverage = readNullableDouble(data)
+                extendedProfile = existing.copy(
+                    blendedFuelCostEgpPerKm = blendedFuelCost,
+                    rentalPerShiftEgp = rentalPerShift,
+                    rentalFullDayEgp = rentalFullDay,
+                    rentalMode = rentalMode,
+                    shiftCoverageMinutes = shiftCoverage,
+                    fullDayCoverageMinutes = fullDayCoverage,
+                )
+            }
+            val extensionSnapshotCount = data.readInt()
+            if (extensionSnapshotCount != snapshots.size) {
+                throw IOException("Decision snapshot extension count does not match the legacy section")
+            }
+            extendedSnapshots = snapshots.map { snapshot ->
+                snapshot.copy(
+                    blendedFuelCostEgpPerKm = readNullableDouble(data),
+                    allocatedRentalCostEgp = readNullableDouble(data),
+                )
+            }
+        }
         if (data.available() != 0) throw IOException("Driver operations data contains trailing bytes")
-        DriverOperationsState(profile, records, snapshots, zoneSamples)
+        DriverOperationsState(extendedProfile, records, extendedSnapshots, zoneSamples)
     }
