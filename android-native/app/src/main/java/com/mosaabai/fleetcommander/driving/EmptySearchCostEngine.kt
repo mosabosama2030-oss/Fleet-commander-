@@ -29,11 +29,16 @@ object EmptySearchCostEngine {
         fuelPriceEgpPerLiter: Double?,
         maintenanceCostEgpPerKm: Double?,
         unobservedGapCount: Int,
+        blendedFuelCostEgpPerKm: Double? = null,
     ): EmptySearchCostEstimate {
         if (!observedEmptySearchDistanceKm.isFinite() || observedEmptySearchDistanceKm < 0.0 ||
             unobservedGapCount < 0 ||
-            fuelConsumptionLitersPer100Km?.let { !it.isFinite() || it !in 1.0..50.0 } == true ||
-            fuelPriceEgpPerLiter?.let { !it.isFinite() || it <= 0.0 } == true ||
+            if (blendedFuelCostEgpPerKm == null) {
+                fuelConsumptionLitersPer100Km?.let { !it.isFinite() || it !in 1.0..50.0 } == true ||
+                    fuelPriceEgpPerLiter?.let { !it.isFinite() || it <= 0.0 } == true
+            } else {
+                !blendedFuelCostEgpPerKm.isFinite() || blendedFuelCostEgpPerKm !in 0.0..10_000.0
+            } ||
             maintenanceCostEgpPerKm?.let { !it.isFinite() || it < 0.0 } == true
         ) return EmptySearchCostEstimate(
             EmptySearchCostStatus.INVALID,
@@ -42,21 +47,25 @@ object EmptySearchCostEngine {
             "تعذر حساب تكلفة البحث؛ راجع المسافة أو بيانات التكلفة.",
         )
 
-        if (fuelConsumptionLitersPer100Km == null ||
-            fuelPriceEgpPerLiter == null ||
+        if ((blendedFuelCostEgpPerKm == null &&
+                (fuelConsumptionLitersPer100Km == null || fuelPriceEgpPerLiter == null)) ||
             maintenanceCostEgpPerKm == null
         ) return EmptySearchCostEstimate(
             EmptySearchCostStatus.NEEDS_VEHICLE_PROFILE,
             observedEmptySearchDistanceKm,
             null, null, null, null,
-            "أكمل استهلاك الوقود وسعر اللتر وتكلفة الصيانة لكل كيلومتر.",
+            if (blendedFuelCostEgpPerKm == null) "أكمل استهلاك الوقود وسعر اللتر وتكلفة الصيانة لكل كيلومتر."
+            else "أكمل تكلفة الوقود المجمعة وتكلفة الصيانة لكل كيلومتر.",
         )
 
-        val liters = observedEmptySearchDistanceKm * fuelConsumptionLitersPer100Km / 100.0
-        val fuelCost = liters * fuelPriceEgpPerLiter
-        val wearCost = observedEmptySearchDistanceKm * maintenanceCostEgpPerKm
+        val liters = if (blendedFuelCostEgpPerKm == null) {
+            observedEmptySearchDistanceKm * requireNotNull(fuelConsumptionLitersPer100Km) / 100.0
+        } else null
+        val fuelCost = blendedFuelCostEgpPerKm?.let { observedEmptySearchDistanceKm * it }
+            ?: (requireNotNull(liters) * requireNotNull(fuelPriceEgpPerLiter))
+        val wearCost = observedEmptySearchDistanceKm * requireNotNull(maintenanceCostEgpPerKm)
         val total = fuelCost + wearCost
-        if (!listOf(liters, fuelCost, wearCost, total).all(Double::isFinite)) {
+        if (!listOfNotNull(liters, fuelCost, wearCost, total).all(Double::isFinite)) {
             return EmptySearchCostEstimate(
                 EmptySearchCostStatus.INVALID,
                 observedEmptySearchDistanceKm,
