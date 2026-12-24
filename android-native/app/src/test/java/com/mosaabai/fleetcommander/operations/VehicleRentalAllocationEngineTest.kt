@@ -1,0 +1,77 @@
+package com.mosaabai.fleetcommander.operations
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class VehicleRentalAllocationEngineTest {
+    private fun profile(
+        mode: VehicleRentalMode = VehicleRentalMode.PER_SHIFT,
+        shiftCoverage: Double? = 600.0,
+        fullDayCoverage: Double? = 1_440.0,
+    ) = VehicleOperatingProfile(
+        updatedAtEpochMillis = 1L,
+        blendedFuelCostEgpPerKm = 1.50,
+        rentalPerShiftEgp = 500.0,
+        rentalFullDayEgp = 800.0,
+        rentalMode = mode,
+        shiftCoverageMinutes = shiftCoverage,
+        fullDayCoverageMinutes = fullDayCoverage,
+    )
+
+    @Test
+    fun shiftModeAllocatesOnlyTheRideShareOfTheShiftRent() {
+        val rate = VehicleRentalAllocationEngine.rate(profile())
+        val allocation = VehicleRentalAllocationEngine.allocate(profile(), 45.0)
+
+        assertEquals(VehicleRentalAllocationStatus.READY, rate.status)
+        assertEquals(500.0 / 600.0, rate.rateEgpPerMinute!!, 0.000001)
+        assertEquals(VehicleRentalAllocationStatus.READY, allocation.status)
+        assertEquals(37.5, allocation.allocatedCostEgp!!, 0.0001)
+        assertEquals(500.0, allocation.periodAmountEgp!!, 0.0001)
+    }
+
+    @Test
+    fun fullDayModeReplacesShiftRentAndUsesItsOwnCoverage() {
+        val candidate = profile(
+            mode = VehicleRentalMode.FULL_DAY,
+            shiftCoverage = 600.0,
+            fullDayCoverage = 1_440.0,
+        )
+        val allocation = VehicleRentalAllocationEngine.allocate(candidate, 180.0)
+
+        assertEquals(VehicleRentalAllocationStatus.READY, allocation.status)
+        assertEquals(100.0, allocation.allocatedCostEgp!!, 0.0001)
+        assertEquals(800.0, allocation.periodAmountEgp!!, 0.0001)
+        assertEquals(800.0 / 1_440.0, allocation.rateEgpPerMinute!!, 0.000001)
+    }
+
+    @Test
+    fun missingCoverageOrCycleDurationNeverDefaultsToAFullPeriodOrZero() {
+        val missingCoverage = VehicleRentalAllocationEngine.allocate(
+            profile(shiftCoverage = null),
+            30.0,
+        )
+        val missingDuration = VehicleRentalAllocationEngine.allocate(profile(), null)
+
+        assertEquals(VehicleRentalAllocationStatus.NEEDS_DATA, missingCoverage.status)
+        assertNull(missingCoverage.allocatedCostEgp)
+        assertEquals(VehicleRentalAllocationStatus.NEEDS_DATA, missingDuration.status)
+        assertNull(missingDuration.allocatedCostEgp)
+    }
+
+    @Test
+    fun durationBeyondTheSelectedPeriodIsInvalid() {
+        val result = VehicleRentalAllocationEngine.allocate(profile(), 601.0)
+        assertEquals(VehicleRentalAllocationStatus.INVALID_INPUT, result.status)
+        assertNull(result.allocatedCostEgp)
+    }
+
+    @Test
+    fun unconfiguredVehicleRentalDoesNotInventARentalCharge() {
+        val result = VehicleRentalAllocationEngine.allocate(null, 30.0)
+        assertEquals(VehicleRentalAllocationStatus.NOT_CONFIGURED, result.status)
+        assertEquals(0.0, result.allocatedCostEgp!!, 0.0)
+        assertEquals(0.0, result.rateEgpPerMinute!!, 0.0)
+    }
+}
