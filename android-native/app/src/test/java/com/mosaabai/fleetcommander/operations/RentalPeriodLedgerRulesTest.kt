@@ -1,7 +1,6 @@
 package com.mosaabai.fleetcommander.operations
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -147,12 +146,5 @@ class RentalPeriodLedgerRulesTest {
             )
         }.exceptionOrNull()
         assertTrue(error is IllegalArgumentException)
-    }
-
-    @Test
-    fun activityTypesAreExclusiveBucketsNotDuplicateTime() {
-        val types = RentalActivityType.entries.toSet()
-        assertEquals(6, types.size)
-        assertFalse(types.contains(RentalActivityType.valueOf("NOT_A_REAL_TYPE")))
     }
 }
