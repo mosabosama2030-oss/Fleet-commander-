@@ -14,7 +14,8 @@ Status: DRIVER-CONFIRMED PLANNING PROFILE / DOCUMENTED, NOT YET WIRED INTO THE A
 | Input | Value | Status and interpretation |
 |---|---:|---|
 | Blended fuel cost | EGP 1.50 / operating km | Driver-provided planning assumption; not independently measured. Applies to the combined CNG + petrol use. |
-| Vehicle rental | EGP 500 / rental period | VERIFIED amount supplied by driver; billing period is UNKNOWN. Treating it as a daily charge is an INFERRED planning assumption only, pending confirmation. Charge once per confirmed billing period, never per trip. |
+| Vehicle rental — one shift | EGP 500 / shift | VERIFIED — driver-confirmed charge for one shift. Deduct once per shift, never per trip. |
+| Vehicle rental — full day | EGP 800 / full day | VERIFIED — driver-confirmed alternative charge for a full day. It replaces the per-shift charge for that full-day rental period; do not add EGP 500 on top of EGP 800. |
 | Maintenance and wear reserve | EGP 2.26 / operating km | PROPOSED placeholder from the earlier planning model; not validated from this vehicle's service records. |
 | Reference shift length | 10 hours (600 minutes) | PROPOSED only for the previously specified 7:00–17:00 shift; every new shift must use its actual planned duration. It is not a permanent vehicle setting. |
 | Driver payout target | EGP 2,000 / shift | Target is assumed to mean driver payout after platform fees and before vehicle operating costs. Confirm the fare basis in every offer. |
@@ -25,20 +26,21 @@ For total operating distance D km (pickup approach + passenger trip + expected e
 - Fuel cost = D × 1.50 EGP.
 - Maintenance/wear reserve = D × 2.26 EGP.
 - Variable vehicle cost = D × (1.50 + 2.26) = D × 3.76 EGP.
-- Vehicle rental = EGP 500 per billing period; the actual billing period (day, shift, or another period) is UNKNOWN.
-- For the daily planning scenario only, assume one rental period equals one day and charge EGP 500 once.
-- Under that daily assumption, modeled vehicle cost = (D × 3.76) + 500 EGP, before any other costs.
+- Shift rental = EGP 500 once per shift, OR full-day rental = EGP 800 once for the full day.
+- These are alternative rental modes, not additive charges. When the full-day amount is paid, do not add EGP 500 per shift on top of it.
+- For one 10-hour shift, modeled vehicle cost = (D × 3.76) + 500 EGP, before other costs.
+- For a full-day rental, modeled vehicle cost = (D × 3.76) + 800 EGP, before other costs.
+- The actual clock duration covered by a full-day rental is UNKNOWN; do not convert EGP 800 into an hourly or per-ride allocation until the covered start/end times are supplied.
 - Under that same assumption, operating contribution = driver payout after platform fees − modeled vehicle cost − other actual costs.
 
-Do not multiply EGP 500 by distance or deduct the full amount on every ride. The amount is confirmed, but its billing period is UNKNOWN. For the worked daily scenario only, the model INFERRED that EGP 500 is charged once per rental day; confirm the actual period before runtime activation. If the period is daily and the previously specified 10-hour (600-minute) 7:00–17:00 shift consumes that full period, EGP 50 per elapsed shift hour is an illustrative allocation. For another shift or billing period, allocate by the actual confirmed period duration: EGP 500 ÷ period minutes × 60. This per-ride time allocation is PROPOSED and must reconcile to exactly one EGP 500 charge per billing period, including search/wait time. If billing period or its duration is unknown, return NEEDS_DATA for a rental-adjusted offer comparison.
+Do not multiply either rental amount by distance or deduct the full rental on every ride. Select exactly one mode for the operating period: (A) EGP 500 for one shift, or (B) EGP 800 for a full day. Mode B replaces Mode A; it is not EGP 800 + EGP 500 per shift. For ride-level comparison, allocate the selected amount over the actual time covered by that selected shift/day, including search and waiting time. The 10-hour 7:00–17:00 reference shift may use EGP 50/hour only when the EGP 500 shift charge covers that exact 10-hour shift. The full-day period's covered hours are UNKNOWN; do not assume 24 hours or another duration. If mode or covered duration is unknown, return NEEDS_DATA for rental-adjusted offer comparison. All ride allocations plus idle/search time must reconcile exactly once to the selected EGP 500 shift charge or EGP 800 full-day charge.
 
 ### Reference scenario (illustrative, not actual vehicle telemetry)
-At 180 operating km in one shift, assuming for illustration that EGP 500 is charged once for that rental day:
+At 180 operating km, using EGP 500 for one shift or EGP 800 for a full-day rental as two separate alternatives:
 - Fuel: 180 × 1.50 = EGP 270.00.
 - Maintenance reserve: 180 × 2.26 = EGP 406.80.
-- Assumed daily rental: EGP 500.00.
-- Total modeled vehicle cost under the daily-rental assumption: EGP 1,176.80.
-- At EGP 2,000 driver payout after platform fees, modeled operating contribution under that assumption = EGP 823.20 for the shift, or EGP 82.32/hour over 10 hours, before other costs not entered in the model and before valuing the driver's labor.
+- One-shift option: rental EGP 500.00; total modeled vehicle cost EGP 1,176.80; operating contribution from EGP 2,000 driver payout = EGP 823.20 for that 10-hour shift, or EGP 82.32/hour, before unentered costs and driver labour.
+- Full-day option: rental EGP 800.00; total modeled vehicle cost EGP 1,476.80; operating contribution from the same EGP 2,000 driver payout = EGP 523.20 for the full-day rental period, before unentered costs and driver labour. Full-day hourly contribution is not calculated because the full-day covered duration is UNKNOWN.
 
 This is operating contribution, not final accounting profit. It excludes any unentered parking/tolls/fines/phone/data/financing/tax costs and does not add back the driver's labor. If EGP 2,000 means passenger-paid gross fare before platform fees, subtract the applicable platform fees before this calculation.
 
@@ -64,7 +66,7 @@ The previous fixed floors of EGP 140 net/hour and EGP 6.50 net/km are superseded
 1. Compute the full operating cycle: pickup approach + passenger trip + expected empty return, with cycle duration and all required inputs.
 2. Compute driver payout using the selected fare basis. If the shown fare is already driver payout after platform fees, do not deduct platform commission again. If it is before fees, deduct the applicable fee once.
 3. Subtract EGP 1.50 × full-cycle kilometres for blended fuel and EGP 2.26 × full-cycle kilometres for the provisional maintenance reserve.
-4. Deduct EGP 500 exactly once per confirmed rental billing period. For offer comparison, use a time allocation based on that period's actual planned duration. EGP 50/hour is valid only under the provisional assumption that the charge is daily and the period lasts 10 hours (7:00–17:00). If billing period/duration is unknown, return NEEDS_DATA rather than using a hard-coded hourly amount. All ride allocations plus idle/search time must reconcile to one EGP 500 charge per billing period.
+4. Choose one rental mode for the period: EGP 500 per shift OR EGP 800 for a full day. Never add the full-day charge to per-shift charges. Allocate once across all active and idle/search time within the selected period. EGP 50/hour is valid only when the EGP 500 charge covers the stated 10-hour reference shift; the full-day covered duration remains UNKNOWN. If the rental mode or its covered duration is missing, return NEEDS_DATA. Reconcile all ride allocations plus idle/search time to exactly one selected rental charge.
 5. ACCEPT only when the ride's estimated contribution after its variable costs and allocated rental is positive, and the projected shift payout pace can still meet the EGP 2,000 driver-payout target.
 6. WAIT when the contribution is positive but the offer does not support the remaining target pace or a better current-zone opportunity is plausible.
 7. SKIP when the fully costed contribution is zero or negative.
@@ -72,7 +74,7 @@ The previous fixed floors of EGP 140 net/hour and EGP 6.50 net/km are superseded
 9. Include waiting/search time in shift-level reporting and compare the actual accumulated payout against the remaining target divided by remaining shift hours. Do not judge a full shift using ride-only minutes.
 10. Never auto-accept, auto-reject, or cancel a ride; the result is advisory and the driver remains the decision-maker.
 
-The EGP 1.50/km fuel input and EGP 500 rental amount are driver-approved values; the rental billing period remains UNKNOWN, and daily treatment is only an INFERRED planning assumption. The EGP 2.26/km maintenance reserve is still only PROPOSED. Review all inputs against at least 30 completed, cost-complete rides across Uber and DiDi before describing the thresholds as calibrated.
+The EGP 1.50/km blended fuel input, EGP 500/shift rental, and EGP 800/full-day rental are driver-approved planning inputs. The EGP 2.26/km maintenance reserve is still only PROPOSED. Review all inputs against at least 30 completed, cost-complete rides across Uber and DiDi before describing the thresholds as calibrated.
 
 ## Required calibration procedure
 1. Record the installed engine code stamped on the engine block or in valid service/registration documents; record donor model/year if known.
@@ -89,7 +91,7 @@ This profile is not yet a live Android setting. The Android data model and Unifi
 
 
 ## Conflict control and source of truth
-- This driver-specific profile is the controlling specification for this exact vehicle: Arrizo 5 (2023), replacement Mitsubishi Lancer 1.8L engine, dual CNG + petrol, blended fuel cost EGP 1.50/km, and rental amount EGP 500; rental billing period UNKNOWN (daily planning assumption only).
+- This driver-specific profile is the controlling specification for this exact vehicle: Arrizo 5 (2023), driver-reported replacement Mitsubishi Lancer 1.8L engine, dual CNG + petrol, blended fuel cost EGP 1.50/km, and alternative rental modes of EGP 500/shift or EGP 800/full day.
 - PR #182 contains an older, conflicting profile based on a proposed CNG consumption of 8.0 m³/100 km, a derived CNG-only fuel cost, and different per-kilometre/per-minute acceptance floors. Those figures are not approved inputs for this converted dual-fuel vehicle and must not be combined with this profile or treated as active.
 - Keep PR #182 and PR #183 unmerged until their overlapping documentation is reconciled by the Human Director. This document does not authorize merging either PR.
 - The EGP 2.26/km maintenance/wear reserve remains PROPOSED. The EGP 2,000 shift target is provisionally interpreted as driver payout after platform fees; the fare basis must still be confirmed in the offer/shift record.
