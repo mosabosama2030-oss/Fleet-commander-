@@ -82,8 +82,10 @@ class ZoneRepositionRankingEngine(
         val invalidFuel = if (vehicle.blendedFuelCostEgpPerKm != null) {
             !vehicle.blendedFuelCostEgpPerKm.isFinite() || vehicle.blendedFuelCostEgpPerKm !in 0.0..10_000.0
         } else {
-            !vehicle.fuelConsumptionLitersPer100Km.isFinite() ||
+            vehicle.fuelConsumptionLitersPer100Km == null ||
+                !vehicle.fuelConsumptionLitersPer100Km.isFinite() ||
                 vehicle.fuelConsumptionLitersPer100Km !in 1.0..50.0 ||
+                vehicle.fuelPriceEgpPerLiter == null ||
                 !vehicle.fuelPriceEgpPerLiter.isFinite() || vehicle.fuelPriceEgpPerLiter <= 0.0
         }
         if (invalidFuel ||
