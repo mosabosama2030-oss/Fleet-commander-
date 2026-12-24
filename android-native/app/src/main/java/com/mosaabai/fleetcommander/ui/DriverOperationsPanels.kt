@@ -660,11 +660,37 @@ fun RentalPeriodLedgerPanel(store: DriverOperationsStore) {
                     Text("تفصيل الدقائق المسجلة", color = OperationsMuted, fontSize = 9.sp)
                     openPeriod.activities.takeLast(8).forEach { activity ->
                         val share = openPeriod.amountEgp * activity.durationMinutes / openPeriod.coverageMinutes
-                        Text(
-                            "${activity.type.labelArabic()}: ${activity.durationMinutes.oneDecimal()} دقيقة · حصة الإيجار ${share.money()} جنيه",
-                            color = OperationsMuted,
-                            fontSize = 8.sp,
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text(
+                                "${activity.type.labelArabic()}: ${activity.durationMinutes.oneDecimal()} دقيقة · حصة الإيجار ${share.money()} جنيه",
+                                color = OperationsMuted,
+                                fontSize = 8.sp,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(
+                                enabled = loaded,
+                                onClick = {
+                                    scope.launch {
+                                        status = "جارٍ تصحيح النشاط…"
+                                        runCatching {
+                                            withContext(Dispatchers.IO) {
+                                                store.removeRentalActivity(openPeriod.id, activity.id)
+                                            }
+                                        }.onSuccess {
+                                            state = withContext(Dispatchers.IO) { store.load() }
+                                            status = "حُذف النشاط الخاطئ من الفترة المفتوحة؛ لم يتغير مبلغ الإيجار."
+                                        }.onFailure { error ->
+                                            status = error.message ?: "تعذر تصحيح النشاط."
+                                        }
+                                    }
+                                },
+                            ) {
+                                Text("تصحيح", color = OperationsWarning, fontSize = 8.sp)
+                            }
+                        }
                     }
                 }
                 Text(
