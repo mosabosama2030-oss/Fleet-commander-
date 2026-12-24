@@ -38,6 +38,8 @@ import com.mosaabai.fleetcommander.notifications.RideOfferEventBus
 import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.operations.VehicleOperatingProfile
+import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationEngine
+import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -277,14 +279,13 @@ private fun EconomicsResultView(result: RideOfferEconomicsResult) {
 
 
 private fun VehicleOperatingProfile?.rentalAllocationFor(cycleDurationMinutes: Double?): Double? {
-    val profile = this ?: return 0.0
-    if (profile.rentalMode == null) return 0.0
-    val amount = profile.selectedRentalAmountEgp() ?: return null
-    val coverage = profile.selectedRentalCoverageMinutes() ?: return null
-    val duration = cycleDurationMinutes
-        ?.takeIf { it.isFinite() && it > 0.0 && it <= coverage }
-        ?: return null
-    return (amount * duration / coverage).takeIf { it.isFinite() && it in 0.0..amount }
+    val allocation = VehicleRentalAllocationEngine.allocate(this, cycleDurationMinutes)
+    return when (allocation.status) {
+        VehicleRentalAllocationStatus.NOT_CONFIGURED -> 0.0
+        VehicleRentalAllocationStatus.READY -> allocation.allocatedCostEgp
+        VehicleRentalAllocationStatus.NEEDS_DATA,
+        VehicleRentalAllocationStatus.INVALID_INPUT -> null
+    }
 }
 
 private fun String.toFiniteDouble(): Double? = LocalizedDecimalInput.parse(this)
