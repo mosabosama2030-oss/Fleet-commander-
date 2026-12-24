@@ -41,6 +41,53 @@ data class VehicleOperatingProfile(
     }
 }
 
+enum class RentalActivityType {
+    PICKUP_APPROACH,
+    PASSENGER_RIDE,
+    EMPTY_RETURN,
+    REPOSITION,
+    SEARCH_WAIT,
+    IDLE_OR_UNUSED,
+}
+
+enum class RentalPeriodStatus {
+    OPEN,
+    CLOSED,
+}
+
+data class RentalPeriodActivity(
+    val id: String,
+    val type: RentalActivityType,
+    val durationMinutes: Double,
+    val recordedAtEpochMillis: Long,
+)
+
+data class RentalPeriodLedger(
+    val id: String,
+    val mode: VehicleRentalMode,
+    val amountEgp: Double,
+    val coverageMinutes: Double,
+    val startedAtEpochMillis: Long,
+    val activities: List<RentalPeriodActivity> = emptyList(),
+    val closedAtEpochMillis: Long? = null,
+) {
+    val status: RentalPeriodStatus
+        get() = if (closedAtEpochMillis == null) RentalPeriodStatus.OPEN else RentalPeriodStatus.CLOSED
+
+    val recordedMinutes: Double
+        get() = activities.sumOf { it.durationMinutes }
+
+    val remainingMinutes: Double
+        get() = (coverageMinutes - recordedMinutes).coerceAtLeast(0.0)
+
+    val allocatedCostEgp: Double?
+        get() {
+            if (!amountEgp.isFinite() || !coverageMinutes.isFinite() || coverageMinutes <= 0.0) return null
+            val value = recordedMinutes * amountEgp / coverageMinutes
+            return value.takeIf { it.isFinite() && it in 0.0..amountEgp }
+        }
+}
+
 enum class RideLogProvider {
     UBER,
     DIDI,
@@ -95,12 +142,16 @@ data class DriverOperationsState(
     val rideHistory: List<RideHistoryRecord> = emptyList(),
     val decisionSnapshots: List<RideDecisionSnapshot> = emptyList(),
     val zoneOperatingSamples: List<ZoneOperatingSample> = emptyList(),
+    val rentalPeriods: List<RentalPeriodLedger> = emptyList(),
 )
 
 object DriverOperationsRules {
     const val MAX_RIDE_RECORDS = 500
     const val MAX_DECISION_SNAPSHOTS = 500
     const val MAX_ZONE_OPERATING_SAMPLES = 500
+    const val MAX_RENTAL_PERIODS = 250
+    const val MAX_RENTAL_ACTIVITIES_PER_PERIOD = 64
+    private const val RENTAL_RECONCILIATION_TOLERANCE_MINUTES = 0.01
     private const val MAX_RIDE_AMOUNT_EGP = 1_000_000.0
     private const val MAX_RIDE_DISTANCE_KM = 10_000.0
     private const val MAX_RIDE_DURATION_MINUTES = 10_080.0
@@ -253,6 +304,7 @@ object DriverOperationsRules {
         require(state.rideHistory.size <= MAX_RIDE_RECORDS) { "Too many ride-history records" }
         require(state.decisionSnapshots.size <= MAX_DECISION_SNAPSHOTS) { "Too many decision snapshots" }
         require(state.zoneOperatingSamples.size <= MAX_ZONE_OPERATING_SAMPLES) { "Too many zone operating samples" }
+        require(state.rentalPeriods.size <= MAX_RENTAL_PERIODS) { "Too many rental periods" }
         state.vehicleProfile?.let(::validateProfile)
         val ids = HashSet<String>(state.rideHistory.size)
         state.rideHistory.forEach {
@@ -271,6 +323,133 @@ object DriverOperationsRules {
             ZoneOperatingSampleRules.validate(it)
             require(zoneSampleIds.add(it.id)) { "Duplicate zone operating sample ID" }
         }
+        val rentalPeriodIds = HashSet<String>(state.rentalPeriods.size)
+        state.rentalPeriods.forEach {
+            validateRentalPeriod(it)
+            require(rentalPeriodIds.add(it.id)) { "Duplicate rental period ID" }
+        }
+        require(state.rentalPeriods.count { it.status == RentalPeriodStatus.OPEN } <= 1) {
+            "Only one rental period can remain open at a time"
+        }
+    }
+
+    fun validateRentalPeriod(period: RentalPeriodLedger) {
+        fun requireUuid(value: String, name: String) {
+            val parsed = try {
+                UUID.fromString(value)
+            } catch (_: IllegalArgumentException) {
+                throw IllegalArgumentException("$name must be a canonical UUID")
+            }
+            require(parsed.toString() == value) { "$name must be a canonical UUID" }
+        }
+        requireUuid(period.id, "Rental period ID")
+        require(period.startedAtEpochMillis >= 0L) { "Rental period start cannot be negative" }
+        require(period.amountEgp.isFinite() && period.amountEgp in 0.0..1_000_000.0) {
+            "Rental amount is outside the supported range"
+        }
+        require(period.coverageMinutes.isFinite() && period.coverageMinutes in 1.0..10_080.0) {
+            "Rental coverage must be between 1 and 10,080 minutes"
+        }
+        require(period.activities.size <= MAX_RENTAL_ACTIVITIES_PER_PERIOD) {
+            "Too many activities in one rental period"
+        }
+        val activityIds = HashSet<String>(period.activities.size)
+        period.activities.forEach { activity ->
+            requireUuid(activity.id, "Rental activity ID")
+            require(activityIds.add(activity.id)) { "Duplicate rental activity ID" }
+            require(activity.durationMinutes.isFinite() && activity.durationMinutes in 0.01..10_080.0) {
+                "Rental activity duration must be positive and finite"
+            }
+            require(activity.recordedAtEpochMillis >= period.startedAtEpochMillis) {
+                "Rental activity cannot be recorded before its period starts"
+            }
+            period.closedAtEpochMillis?.let { closedAt ->
+                require(activity.recordedAtEpochMillis <= closedAt) {
+                    "Rental activity cannot be recorded after period close"
+                }
+            }
+        }
+        val total = period.recordedMinutes
+        require(total.isFinite() && total <= period.coverageMinutes + RENTAL_RECONCILIATION_TOLERANCE_MINUTES) {
+            "Recorded rental activities exceed the paid coverage; overlapping or duplicate time is not allowed"
+        }
+        period.closedAtEpochMillis?.let { closedAt ->
+            require(closedAt >= period.startedAtEpochMillis) { "Rental period close precedes start" }
+            require(kotlin.math.abs(period.coverageMinutes - total) <= RENTAL_RECONCILIATION_TOLERANCE_MINUTES) {
+                "A rental period can close only after every covered minute is allocated to an activity"
+            }
+            val allocated = period.allocatedCostEgp
+                ?: throw IllegalArgumentException("Rental allocations could not be calculated")
+            require(kotlin.math.abs(allocated - period.amountEgp) <= 0.01) {
+                "Closed rental allocations must reconcile to exactly one rental charge"
+            }
+        }
+    }
+
+    fun startRentalPeriod(
+        state: DriverOperationsState,
+        profile: VehicleOperatingProfile?,
+        startedAtEpochMillis: Long,
+        id: String = UUID.randomUUID().toString(),
+    ): DriverOperationsState {
+        validateState(state)
+        require(state.rentalPeriods.none { it.status == RentalPeriodStatus.OPEN }) {
+            "Close the current rental period before starting another"
+        }
+        val rate = VehicleRentalAllocationEngine.rate(profile)
+        require(rate.status == VehicleRentalAllocationStatus.READY) {
+            rate.reason ?: "Select a rental mode and configure its amount and coverage minutes first"
+        }
+        val mode = requireNotNull(rate.rentalMode)
+        val period = RentalPeriodLedger(
+            id = id,
+            mode = mode,
+            amountEgp = requireNotNull(rate.periodAmountEgp),
+            coverageMinutes = requireNotNull(rate.coverageMinutes),
+            startedAtEpochMillis = startedAtEpochMillis,
+        )
+        validateRentalPeriod(period)
+        check(state.rentalPeriods.size < MAX_RENTAL_PERIODS) {
+            "Rental-period history is full; archive records explicitly before adding another"
+        }
+        return state.copy(rentalPeriods = (state.rentalPeriods + period).sortedBy { it.startedAtEpochMillis })
+            .also(::validateState)
+    }
+
+    fun appendRentalActivity(
+        state: DriverOperationsState,
+        periodId: String,
+        activity: RentalPeriodActivity,
+    ): DriverOperationsState {
+        validateState(state)
+        val index = state.rentalPeriods.indexOfFirst { it.id == periodId }
+        require(index >= 0) { "Rental period was not found" }
+        val period = state.rentalPeriods[index]
+        require(period.status == RentalPeriodStatus.OPEN) { "A closed rental period cannot be changed" }
+        require(period.activities.none { it.id == activity.id }) { "Duplicate rental activity ID" }
+        check(period.activities.size < MAX_RENTAL_ACTIVITIES_PER_PERIOD) {
+            "Rental activity history is full for this period"
+        }
+        val updated = period.copy(activities = period.activities + activity)
+        validateRentalPeriod(updated)
+        return state.copy(rentalPeriods = state.rentalPeriods.toMutableList().apply { set(index, updated) })
+            .also(::validateState)
+    }
+
+    fun closeRentalPeriod(
+        state: DriverOperationsState,
+        periodId: String,
+        closedAtEpochMillis: Long,
+    ): DriverOperationsState {
+        validateState(state)
+        val index = state.rentalPeriods.indexOfFirst { it.id == periodId }
+        require(index >= 0) { "Rental period was not found" }
+        val period = state.rentalPeriods[index]
+        require(period.status == RentalPeriodStatus.OPEN) { "Rental period is already closed" }
+        val closed = period.copy(closedAtEpochMillis = closedAtEpochMillis)
+        validateRentalPeriod(closed)
+        return state.copy(rentalPeriods = state.rentalPeriods.toMutableList().apply { set(index, closed) })
+            .also(::validateState)
     }
 
     /** Preserve all observations; refuse overflow instead of silently evicting evidence. */
