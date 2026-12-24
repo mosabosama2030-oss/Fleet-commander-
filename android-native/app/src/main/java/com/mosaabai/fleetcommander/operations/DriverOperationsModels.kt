@@ -60,6 +60,9 @@ data class RentalPeriodActivity(
     val type: RentalActivityType,
     val durationMinutes: Double,
     val recordedAtEpochMillis: Long,
+    /** Optional measured interval; absent only for legacy duration-only entries. */
+    val startedAtEpochMillis: Long? = null,
+    val endedAtEpochMillis: Long? = null,
 )
 
 data class RentalPeriodLedger(
@@ -368,6 +371,36 @@ object DriverOperationsRules {
                     "Rental activity cannot be recorded after period close"
                 }
             }
+            require((activity.startedAtEpochMillis == null) == (activity.endedAtEpochMillis == null)) {
+                "Rental activity start and end timestamps must be supplied together"
+            }
+            val activityStart = activity.startedAtEpochMillis
+            val activityEnd = activity.endedAtEpochMillis
+            if (activityStart != null && activityEnd != null) {
+                require(activityStart >= period.startedAtEpochMillis && activityEnd > activityStart) {
+                    "Rental activity interval is outside the valid period"
+                }
+                val intervalMinutes = (activityEnd - activityStart) / 60_000.0
+                require(kotlin.math.abs(intervalMinutes - activity.durationMinutes) <= 0.01) {
+                    "Rental activity interval does not match its duration"
+                }
+                require(activity.recordedAtEpochMillis == activityEnd) {
+                    "Timed rental activity must be recorded at its interval end"
+                }
+                val coverageMillis = (period.coverageMinutes * 60_000.0).toLong()
+                val periodEnd = Math.addExact(period.startedAtEpochMillis, coverageMillis)
+                require(activityEnd <= periodEnd) {
+                    "Rental activity interval exceeds the paid coverage window"
+                }
+            }
+        }
+        val timedActivities = period.activities
+            .filter { it.startedAtEpochMillis != null && it.endedAtEpochMillis != null }
+            .sortedBy { it.startedAtEpochMillis }
+        timedActivities.zipWithNext().forEach { (left, right) ->
+            require(requireNotNull(left.endedAtEpochMillis) <= requireNotNull(right.startedAtEpochMillis)) {
+                "Timed rental activities overlap; the same minute cannot be charged twice"
+            }
         }
         val total = period.recordedMinutes
         require(total.isFinite() && total <= period.coverageMinutes + RENTAL_RECONCILIATION_TOLERANCE_MINUTES) {
@@ -426,7 +459,11 @@ object DriverOperationsRules {
         require(index >= 0) { "Rental period was not found" }
         val period = state.rentalPeriods[index]
         require(period.status == RentalPeriodStatus.OPEN) { "A closed rental period cannot be changed" }
-        require(period.activities.none { it.id == activity.id }) { "Duplicate rental activity ID" }
+        val existing = period.activities.firstOrNull { it.id == activity.id }
+        if (existing != null) {
+            require(existing == activity) { "Rental activity ID was replayed with different data" }
+            return state
+        }
         check(period.activities.size < MAX_RENTAL_ACTIVITIES_PER_PERIOD) {
             "Rental activity history is full for this period"
         }

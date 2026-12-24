@@ -115,6 +115,11 @@ class DriverOperationsStore private constructor(
     }
 
     @Synchronized
+    fun appendRentalActivity(periodId: String, activity: RentalPeriodActivity) {
+        write(DriverOperationsRules.appendRentalActivity(load(), periodId, activity))
+    }
+
+    @Synchronized
     fun removeRentalActivity(periodId: String, activityId: String) {
         write(DriverOperationsRules.removeRentalActivity(load(), periodId, activityId))
     }
@@ -261,6 +266,10 @@ class DriverOperationsStore private constructor(
                         data.writeUTF(activity.type.name)
                         data.writeDouble(activity.durationMinutes)
                         data.writeLong(activity.recordedAtEpochMillis)
+                        data.writeBoolean(activity.startedAtEpochMillis != null)
+                        activity.startedAtEpochMillis?.let(data::writeLong)
+                        data.writeBoolean(activity.endedAtEpochMillis != null)
+                        activity.endedAtEpochMillis?.let(data::writeLong)
                     }
                 }
             }
@@ -363,7 +372,7 @@ class DriverOperationsStore private constructor(
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
         private const val KEY_ALIAS = "fleet_commander_driver_ops_aes_v1"
         private const val LEGACY_FORMAT_VERSION = 1
-        private const val FORMAT_VERSION = 8
+        private const val FORMAT_VERSION = 9
         private val MAGIC_BYTES = byteArrayOf(0x46, 0x43, 0x4F, 0x50) // FCOP
         private const val MAGIC = 0x46434F50 // FCOP
         private const val HEADER_BYTES = 5
@@ -379,7 +388,7 @@ class DriverOperationsStore private constructor(
 
 private const val DRIVER_OPERATIONS_MAGIC = 0x46434F50 // FCOP
 private const val DRIVER_OPERATIONS_LEGACY_FORMAT_VERSION = 1
-private const val DRIVER_OPERATIONS_FORMAT_VERSION = 8
+private const val DRIVER_OPERATIONS_FORMAT_VERSION = 9
 
 private fun readNullableDouble(data: DataInputStream): Double? =
     if (data.readBoolean()) data.readDouble() else null
@@ -396,7 +405,7 @@ private inline fun <reified T : Enum<T>> enumValue(value: String): T =
 
 /**
  * Pure plaintext decoder, separated from Android Keystore/AtomicFile so version migrations
- * can be verified with deterministic V1–V8 fixtures in local unit tests.
+ * can be verified with deterministic V1–V9 fixtures in local unit tests.
  */
 internal fun decodeDriverOperationsData(plain: ByteArray): DriverOperationsState =
     DataInputStream(ByteArrayInputStream(plain)).use { data ->
@@ -570,6 +579,8 @@ internal fun decodeDriverOperationsData(plain: ByteArray): DriverOperationsState
                                     type = enumValue<RentalActivityType>(data.readUTF()),
                                     durationMinutes = data.readDouble(),
                                     recordedAtEpochMillis = data.readLong(),
+                                    startedAtEpochMillis = if (dataVersion >= 9 && data.readBoolean()) data.readLong() else null,
+                                    endedAtEpochMillis = if (dataVersion >= 9 && data.readBoolean()) data.readLong() else null,
                                 ),
                             )
                         }
