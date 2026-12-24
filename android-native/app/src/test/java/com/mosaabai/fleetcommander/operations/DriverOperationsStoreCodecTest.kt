@@ -20,7 +20,10 @@ class DriverOperationsStoreCodecTest {
                 data.writeInt(version)
                 data.writeBoolean(includeProfile)
                 if (includeProfile) {
-                    repeat(5) { data.writeBoolean(false) } // Legacy liquid-fuel and target fields.
+                    listOf(8.5, 17.0, 1.25, 140.0, 6.5).forEach { value ->
+                        data.writeBoolean(true)
+                        data.writeDouble(value)
+                    }
                     data.writeLong(1_700_000_000_000L)
                 }
                 data.writeInt(1) // One preserved ride record.
@@ -143,6 +146,25 @@ class DriverOperationsStoreCodecTest {
     }
 
     @Test
+    fun v6LegacyVehicleProfileRemainsReadableWithoutInventingNewSettings() {
+        val decoded = decodeDriverOperationsData(
+            fixture(version = 6, includeProfile = true)
+        )
+        DriverOperationsRules.validateState(decoded)
+
+        val profile = decoded.vehicleProfile!!
+        assertEquals(8.5, profile.fuelConsumptionLitersPer100Km!!, 0.0001)
+        assertEquals(17.0, profile.fuelPriceEgpPerLiter!!, 0.0001)
+        assertEquals(1.25, profile.maintenanceCostEgpPerKm!!, 0.0001)
+        assertNull(profile.blendedFuelCostEgpPerKm)
+        assertNull(profile.rentalPerShiftEgp)
+        assertNull(profile.rentalFullDayEgp)
+        assertNull(profile.rentalMode)
+        assertNull(profile.shiftCoverageMinutes)
+        assertNull(profile.fullDayCoverageMinutes)
+    }
+
+    @Test
     fun decodesV7VehicleEconomicsAndSnapshotExtension() {
         val decoded = decodeDriverOperationsData(
             fixture(version = 7, includeProfile = true)
@@ -150,6 +172,9 @@ class DriverOperationsStoreCodecTest {
         DriverOperationsRules.validateState(decoded)
 
         val profile = decoded.vehicleProfile!!
+        assertEquals(8.5, profile.fuelConsumptionLitersPer100Km!!, 0.0001)
+        assertEquals(17.0, profile.fuelPriceEgpPerLiter!!, 0.0001)
+        assertEquals(1.25, profile.maintenanceCostEgpPerKm!!, 0.0001)
         assertEquals(1.50, profile.blendedFuelCostEgpPerKm!!, 0.0001)
         assertEquals(500.0, profile.rentalPerShiftEgp!!, 0.0001)
         assertEquals(800.0, profile.rentalFullDayEgp!!, 0.0001)
