@@ -34,7 +34,8 @@ data class InMotionVehicleCosts(
     val fuelConsumptionLitersPer100Km: Double,
     val fuelPriceEgpPerLiter: Double,
     val maintenanceCostEgpPerKm: Double,
-    val timeValueEgpPerHour: Double
+    val timeValueEgpPerHour: Double,
+    val blendedFuelCostEgpPerKm: Double? = null,
 )
 
 data class InMotionShiftBudget(
@@ -613,8 +614,14 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
     }
 
     private fun validateVehicle(v: InMotionVehicleCosts): List<String> = buildList {
-        if (!v.fuelConsumptionLitersPer100Km.isFinite() || v.fuelConsumptionLitersPer100Km !in 1.0..50.0) add("fuelConsumptionLitersPer100Km")
-        if (!v.fuelPriceEgpPerLiter.isFinite() || v.fuelPriceEgpPerLiter <= 0.0) add("fuelPriceEgpPerLiter")
+        if (v.blendedFuelCostEgpPerKm != null) {
+            if (!v.blendedFuelCostEgpPerKm.isFinite() || v.blendedFuelCostEgpPerKm !in 0.0..10_000.0) {
+                add("blendedFuelCostEgpPerKm")
+            }
+        } else {
+            if (!v.fuelConsumptionLitersPer100Km.isFinite() || v.fuelConsumptionLitersPer100Km !in 1.0..50.0) add("fuelConsumptionLitersPer100Km")
+            if (!v.fuelPriceEgpPerLiter.isFinite() || v.fuelPriceEgpPerLiter <= 0.0) add("fuelPriceEgpPerLiter")
+        }
         if (!v.maintenanceCostEgpPerKm.isFinite() || v.maintenanceCostEgpPerKm < 0.0) add("maintenanceCostEgpPerKm")
         if (!v.timeValueEgpPerHour.isFinite() || v.timeValueEgpPerHour < 0.0) add("timeValueEgpPerHour")
     }
