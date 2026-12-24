@@ -26,8 +26,11 @@ fun AssistantSettingsDialog(
     visible: Boolean,
     voiceInputEnabled: Boolean,
     voiceOutputEnabled: Boolean,
+    shareRideHistoryEnabled: Boolean,
+    liveModelApproved: Boolean,
     onVoiceInputEnabledChange: (Boolean) -> Unit,
     onVoiceOutputEnabledChange: (Boolean) -> Unit,
+    onShareRideHistoryChange: (Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     if (!visible) return
@@ -58,6 +61,16 @@ fun AssistantSettingsDialog(
                     detail = "يستخدم صوت ar-EG المثبت وغير المحتاج للشبكة إن توفر؛ وإلا يبقى الرد نصيًا.",
                     checked = voiceOutputEnabled,
                     onCheckedChange = onVoiceOutputEnabledChange,
+                )
+                SettingsToggle(
+                    title = "إرسال إجماليات رحلاتي للنموذج الحي",
+                    detail = if (liveModelApproved) {
+                        "مغلق افتراضيًا. عند التشغيل، ولما تسأل عن الدخل أو الأداء فقط، تُرسل مع سؤالك إجماليات رحلاتك المسجلة (أعداد ومجاميع صافي وكم) بدون معرّفات أو مناطق أو أوقات. عند الإغلاق تُجاب أسئلة الدخل على جهازك من سجلك ولا يُرسل شيء."
+                    } else {
+                        "مغلق افتراضيًا. النموذج الحي غير معتمد في هذه النسخة، فلن يُرسل شيء حتى لو شغّلت المفتاح. عند الإغلاق أو عدم الاعتماد تُجاب أسئلة الدخل على جهازك من سجلك."
+                    },
+                    checked = shareRideHistoryEnabled,
+                    onCheckedChange = onShareRideHistoryChange,
                 )
                 SettingsInfo(
                     title = "اللغة",

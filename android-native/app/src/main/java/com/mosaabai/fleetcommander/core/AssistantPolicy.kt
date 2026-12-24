@@ -26,7 +26,7 @@ object AssistantPolicy {
 
         val normalized = text.lowercase(Locale.ROOT)
         return when {
-            containsAny(normalized, "دخل", "ربح", "كسب", "صافي", "أجرة", "إيراد", "مصروف", "فلوس") ->
+            isEarningsQuestion(prompt) ->
                 earningsReply(rideHistory, nowEpochMillis)
 
             containsAny(normalized, "اقبل", "أقبل", "ارفض", "سيب", "الغ", "ألغي", "ابدأ الشيفت", "اقفل الشيفت") ->
@@ -39,6 +39,10 @@ object AssistantPolicy {
                 "أنا نواة Fleet Commander المحلية. أقدر أوضح حدود النسخة وطريقة استخدامها، لكن لسه مفيش نموذج ذكاء حي أو بيانات تشغيل متصلة. أي معلومة محتاجة بيانات فعلية هقولك إنها غير متاحة بدل ما أخمن."
         }
     }
+
+    /** True for the questions this policy answers as earnings questions (also used to route them). */
+    fun isEarningsQuestion(prompt: String): Boolean =
+        containsAny(prompt.trim().lowercase(Locale.ROOT), "دخل", "ربح", "كسب", "صافي", "أجرة", "إيراد", "مصروف", "فلوس")
 
     private fun earningsReply(rideHistory: List<RideHistoryRecord>?, nowEpochMillis: Long): String {
         if (rideHistory == null) {

@@ -66,13 +66,15 @@ import com.mosaabai.fleetcommander.ai.ProviderApiClient
 import com.mosaabai.fleetcommander.ai.ProviderApiException
 import com.mosaabai.fleetcommander.core.assistantOrbModeFor
 import com.mosaabai.fleetcommander.core.FleetOperationalContext
-import com.mosaabai.fleetcommander.core.AssistantIntent
+import com.mosaabai.fleetcommander.core.AssistantDataSharing
 import com.mosaabai.fleetcommander.core.AssistantNumberGuard
 import com.mosaabai.fleetcommander.core.AssistantPolicy
+import com.mosaabai.fleetcommander.core.AssistantRoute
 import com.mosaabai.fleetcommander.core.ChatMessage
 import com.mosaabai.fleetcommander.core.FleetAppState
 import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.core.VoiceState
+import com.mosaabai.fleetcommander.data.AssistantConsentStore
 import com.mosaabai.fleetcommander.data.LocalConversationRepository
 import com.mosaabai.fleetcommander.data.ProviderCredentialsVault
 import com.mosaabai.fleetcommander.driving.DrivingTelemetryEventBus
@@ -109,6 +111,8 @@ fun FleetCommanderApp() {
     val context = LocalContext.current
     val repository = remember(context) { LocalConversationRepository(context.applicationContext) }
     val driverOperationsStore = remember(context) { DriverOperationsStore(context.applicationContext) }
+    val assistantConsentStore = remember(context) { AssistantConsentStore(context.applicationContext) }
+    var shareRideHistory by remember { mutableStateOf(assistantConsentStore.isRideHistorySharingEnabled()) }
     val scope = rememberCoroutineScope()
     var voiceState by remember { mutableStateOf(VoiceState.IDLE) }
     var draft by remember { mutableStateOf("") }
@@ -195,7 +199,14 @@ fun FleetCommanderApp() {
         val clean = draft.trim()
         if (clean.isNotEmpty() && storageReady && llmConfigurationReady && !storageBusy && !assistantResponding) {
             val previous = messages.toList()
-            val selectedLlm = effectiveActiveLlmConfiguration(activeLlmConfiguration, ExternalProviderAccessPolicy.isApproved)
+            val configuredLlm = effectiveActiveLlmConfiguration(activeLlmConfiguration, ExternalProviderAccessPolicy.isApproved)
+            val routing = AssistantDataSharing.decide(
+                prompt = clean,
+                liveModelConfigured = configuredLlm != null,
+                rideHistorySharingEnabled = assistantConsentStore.isRideHistorySharingEnabled(),
+            )
+            // A question answered on the device never goes to the provider, whatever is configured.
+            val selectedLlm = configuredLlm.takeIf { routing.route == AssistantRoute.LIVE_MODEL }
             val now = System.currentTimeMillis()
             val userMessage = ChatMessage(UUID.randomUUID().toString(), clean, true, now)
             val userOnly = previous + userMessage
@@ -235,7 +246,8 @@ fun FleetCommanderApp() {
                             val localHistory = runCatching {
                                 driverOperationsStore.load().rideHistory
                             }.getOrNull()
-                            AssistantPolicy.reply(clean, localHistory, System.currentTimeMillis())
+                            val localReply = AssistantPolicy.reply(clean, localHistory, System.currentTimeMillis())
+                            if (routing.appendSharingHint) "$localReply\n\n${AssistantDataSharing.SHARING_HINT}" else localReply
                         } else {
                             val latestOffer = runCatching {
                                 RideOfferInboxStore(context.applicationContext).load()
@@ -243,14 +255,13 @@ fun FleetCommanderApp() {
                             }.getOrNull()
                             val operationsState = runCatching { driverOperationsStore.load() }.getOrNull()
                             val vehicleProfile = operationsState?.vehicleProfile
-                            val wantsRideHistory = AssistantIntent.needsRideHistory(clean)
                             val operationalContext = FleetOperationalContext.build(
                                 nowEpochMillis = System.currentTimeMillis(),
                                 activeShift = activeShiftAtPrompt,
                                 latestOffer = latestOffer,
                                 vehicleProfile = vehicleProfile,
                                 rideHistory = operationsState?.rideHistory.orEmpty(),
-                                includeRideHistory = wantsRideHistory,
+                                includeRideHistory = routing.attachRideHistory,
                             )
                             val providerReply = ProviderApiClient.generateReply(
                                 provider = selectedLlm.provider,
@@ -324,6 +335,8 @@ fun FleetCommanderApp() {
                         visible = settingsVisible,
                         voiceInputEnabled = voiceInputEnabled,
                         voiceOutputEnabled = voiceOutputEnabled,
+                        shareRideHistoryEnabled = shareRideHistory,
+                        liveModelApproved = ExternalProviderAccessPolicy.isApproved,
                         onVoiceInputEnabledChange = { enabled ->
                             voiceInputEnabled = enabled
                             if (!enabled && (voiceState == VoiceState.LISTENING || voiceState == VoiceState.PROCESSING)) {
@@ -333,6 +346,10 @@ fun FleetCommanderApp() {
                         onVoiceOutputEnabledChange = { enabled ->
                             voiceOutputEnabled = enabled
                             if (!enabled) voiceController.stopSpeaking()
+                        },
+                        onShareRideHistoryChange = { enabled ->
+                            assistantConsentStore.setRideHistorySharingEnabled(enabled)
+                            shareRideHistory = assistantConsentStore.isRideHistorySharingEnabled()
                         },
                         onDismiss = { settingsVisible = false },
                     )
@@ -511,7 +528,11 @@ fun FleetCommanderApp() {
                                                     driverOperationsStore.clear()
                                                     ProviderCredentialsVault(context.applicationContext).clear()
                                                     repository.clear()
+                                                    if (!assistantConsentStore.clear()) {
+                                                        throw IllegalStateException("Assistant consent could not be cleared")
+                                                    }
                                                 }
+                                                shareRideHistory = false
                                                 activeLlmConfiguration = null
                                                 llmConfigurationReady = true
                                                 localDataResetToken++

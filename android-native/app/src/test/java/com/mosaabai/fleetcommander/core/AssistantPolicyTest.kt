@@ -78,4 +78,14 @@ class AssistantPolicyTest {
 
         assertTrue(reply.contains("غير مفعّل"))
     }
+
+    @Test
+    fun theEarningsQuestionTestMatchesWhatReplyTreatsAsEarnings() {
+        listOf("كم دخلت؟", "صافي ربحي", "فلوس الأسبوع", "مصروف البنزين", "أجرة الرحلة").forEach {
+            assertTrue(it, AssistantPolicy.isEarningsQuestion(it))
+        }
+        listOf("الساعة كام", "اروح فين", "").forEach {
+            assertFalse(it, AssistantPolicy.isEarningsQuestion(it))
+        }
+    }
 }
