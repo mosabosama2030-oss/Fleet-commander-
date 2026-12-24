@@ -161,6 +161,58 @@ class RentalPeriodLedgerRulesTest {
     }
 
     @Test
+    fun timedActivitiesCannotOverlapAndReplayIsIdempotent() {
+        val started = DriverOperationsRules.startRentalPeriod(
+            DriverOperationsState(), profile(), 1_000L,
+        )
+        val period = started.rentalPeriods.single()
+        val activity = RentalPeriodActivity(
+            id = "00000000-0000-4000-8000-000000000021",
+            type = RentalActivityType.PASSENGER_RIDE,
+            durationMinutes = 30.0,
+            recordedAtEpochMillis = 1_801_000L,
+            startedAtEpochMillis = 1_000L,
+            endedAtEpochMillis = 1_801_000L,
+        )
+        val once = DriverOperationsRules.appendRentalActivity(started, period.id, activity)
+        val replay = DriverOperationsRules.appendRentalActivity(once, period.id, activity)
+        assertEquals(once, replay)
+
+        val overlap = activity.copy(
+            id = "00000000-0000-4000-8000-000000000022",
+            type = RentalActivityType.SEARCH_WAIT,
+            durationMinutes = 10.0,
+            startedAtEpochMillis = 1_500_000L,
+            endedAtEpochMillis = 2_100_000L,
+            recordedAtEpochMillis = 2_100_000L,
+        )
+        val error = runCatching {
+            DriverOperationsRules.appendRentalActivity(once, period.id, overlap)
+        }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
+    fun intervalDurationMustMatchItsActualWindow() {
+        val started = DriverOperationsRules.startRentalPeriod(
+            DriverOperationsState(), profile(), 1_000L,
+        )
+        val period = started.rentalPeriods.single()
+        val invalid = RentalPeriodActivity(
+            id = UUID.randomUUID().toString(),
+            type = RentalActivityType.REPOSITION,
+            durationMinutes = 20.0,
+            recordedAtEpochMillis = 1_501_000L,
+            startedAtEpochMillis = 1_000L,
+            endedAtEpochMillis = 1_501_000L,
+        )
+        val error = runCatching {
+            DriverOperationsRules.appendRentalActivity(started, period.id, invalid)
+        }.exceptionOrNull()
+        assertTrue(error is IllegalArgumentException)
+    }
+
+    @Test
     fun startingPeriodRequiresExplicitRentalModeAndCoverageMinutes() {
         val missingCoverage = profile().copy(shiftCoverageMinutes = null)
         val error = runCatching {
