@@ -58,10 +58,10 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 .app-frame { min-height: 100vh; }
 
 .sidebar {
-  position: fixed; z-index: 20; inset-block: 0; inset-inline-start: auto; inset-inline-end: 0;
+  position: fixed; z-index: 20; inset-block: 0; inset-inline-start: 0; inset-inline-end: auto;
   display: flex; flex-direction: column; width: 270px; padding: 27px 18px 20px; overflow-y: auto;
   background: linear-gradient(180deg, rgba(13,27,37,.98), rgba(9,22,31,.98));
-  border-inline-start: 1px solid var(--line); box-shadow: -22px 0 52px rgba(0,0,0,.16);
+  border-inline-start: 0; border-inline-end: 1px solid var(--line); box-shadow: -22px 0 52px rgba(0,0,0,.16);
 }
 .brand { display: flex; align-items: center; gap: 13px; padding: 2px 8px 31px; color: inherit; text-decoration: none; }
 .brand-mark {
@@ -108,7 +108,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
   box-shadow: 0 0 0 5px rgba(255,199,119,.10), 0 0 16px rgba(255,199,119,.35);
 }
 .sidebar-footnote { padding: 12px 5px 0; text-align: center; color: #708792; }
-.workspace { display: flex; min-height: 100vh; flex-direction: column; margin-inline-end: 270px; }
+.workspace { display: flex; min-height: 100vh; flex-direction: column; margin-inline-start: 270px; }
 .topbar {
   position: sticky; z-index: 10; top: 0; display: flex; justify-content: space-between; align-items: center; gap: 18px;
   min-height: 82px; padding: 13px 34px; border-bottom: 1px solid rgba(45,70,82,.66);
@@ -316,7 +316,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, textarea:focus-visib
 @media (max-width: 760px) {
   .sidebar { width: min(300px, 86vw); transform: translateX(110%); transition: transform .22s ease; box-shadow: -20px 0 46px rgba(0,0,0,.48); }
   body.menu-open .sidebar { transform: translateX(0); }
-  .workspace { margin-inline-end: 0; }
+  .workspace { margin-inline-start: 0; }
   .menu-toggle { display: inline-grid; place-items: center; }
   .menu-backdrop:not([hidden]) {
     position: fixed; z-index: 15; inset: 0; display: block; width: 100%; height: 100%; border: 0;
