@@ -224,7 +224,10 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
 }
 
 @Composable
-fun RideJournalPanel(store: DriverOperationsStore) {
+fun RideJournalPanel(
+    store: DriverOperationsStore,
+    onRideHistoryChanged: () -> Unit = {},
+) {
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf(DriverOperationsState()) }
     var loaded by remember { mutableStateOf(false) }
@@ -396,6 +399,7 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                             runCatching { withContext(Dispatchers.IO) { store.appendRide(record) } }
                                 .onSuccess {
                                     state = withContext(Dispatchers.IO) { store.load() }
+                                    onRideHistoryChanged()
                                     estimatedFare = ""
                                     estimatedNet = ""
                                     sourceOfferId = ""
@@ -440,6 +444,7 @@ fun RideJournalPanel(store: DriverOperationsStore) {
                             runCatching { withContext(Dispatchers.IO) { store.appendRide(record) } }
                                 .onSuccess {
                                     state = withContext(Dispatchers.IO) { store.load() }
+                                    onRideHistoryChanged()
                                     estimatedFare = ""
                                     estimatedNet = ""
                                     sourceOfferId = ""
@@ -737,13 +742,16 @@ fun RentalPeriodLedgerPanel(store: DriverOperationsStore) {
 }
 
 @Composable
-fun VehicleMaintenanceCalibrationPanel(store: DriverOperationsStore) {
+fun VehicleMaintenanceCalibrationPanel(
+    store: DriverOperationsStore,
+    historyRevision: Int = 0,
+) {
     val scope = rememberCoroutineScope()
     var state by remember { mutableStateOf(DriverOperationsState()) }
     var loaded by remember { mutableStateOf(false) }
     var status by remember { mutableStateOf("تحميل سجلات الصيانة الفعلية…") }
 
-    LaunchedEffect(store) {
+    LaunchedEffect(store, historyRevision) {
         runCatching { withContext(Dispatchers.IO) { store.load() } }
             .onSuccess {
                 state = it
