@@ -752,6 +752,10 @@ fun LiveDrivingPanel(
                         PhaseButton("مع راكب", DrivingPhase.PASSENGER_ONBOARD, telemetry.phase, ::choosePhase)
                         PhaseButton("غير محدد", DrivingPhase.UNKNOWN, telemetry.phase, ::choosePhase)
                     }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                        PhaseButton("رجوع فارغ", DrivingPhase.EMPTY_RETURNING, telemetry.phase, ::choosePhase)
+                        PhaseButton("انتقال منطقة", DrivingPhase.REPOSITIONING, telemetry.phase, ::choosePhase)
+                    }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                     Button(
@@ -1345,6 +1349,8 @@ private fun phaseLabel(phase: DrivingPhase): String = when (phase) {
     DrivingPhase.SEARCHING_EMPTY -> "السيارة فارغة وتبحث عن رحلة"
     DrivingPhase.APPROACHING_PICKUP_UNPAID -> "في الطريق إلى الراكب"
     DrivingPhase.PASSENGER_ONBOARD -> "يوجد راكب والرحلة جارية"
+    DrivingPhase.EMPTY_RETURNING -> "رجوع فارغ بعد إنزال الراكب"
+    DrivingPhase.REPOSITIONING -> "انتقال فارغ إلى منطقة أخرى"
 }
 
 

@@ -3,6 +3,7 @@ package com.mosaabai.fleetcommander.driving
 import com.mosaabai.fleetcommander.shift.InMotionAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -408,6 +409,24 @@ class DrivingTelemetryCoreTest {
         val secondFixAfterGap = accumulator.accept(point(30.0, 31.0002, now + 95_000L))
         assertEquals(cellB, secondFixAfterGap.snapshot.zoneCellId)
         assertEquals(now + 95_000L, secondFixAfterGap.snapshot.zoneEnteredAtEpochMillis)
+    }
+
+    @Test
+    fun phaseStartIsStableUntilTransitionAndGpsGapBaselineIsCaptured() {
+        val accumulator = LocationAccumulator(
+            initialSnapshot = DrivingTelemetrySnapshot(shiftId = "phase-shift"),
+            zoneCellIndexer = ::fakeCellIndexer,
+        )
+        val first = accumulator.setPhase(DrivingPhase.SEARCHING_EMPTY, 10_000L)
+        assertEquals(10_000L, first.phaseStartedAtEpochMillis)
+        assertEquals(0, first.phaseStartGapCountAtStart)
+        val same = accumulator.setPhase(DrivingPhase.SEARCHING_EMPTY, 20_000L)
+        assertEquals(10_000L, same.phaseStartedAtEpochMillis)
+        val returning = accumulator.setPhase(DrivingPhase.EMPTY_RETURNING, 30_000L)
+        assertEquals(30_000L, returning.phaseStartedAtEpochMillis)
+        val unknown = accumulator.setPhase(DrivingPhase.UNKNOWN, 40_000L)
+        assertNull(unknown.phaseStartedAtEpochMillis)
+        assertNull(unknown.phaseStartGapCountAtStart)
     }
 
     @Test

@@ -17,13 +17,19 @@ class RentalPeriodPhaseRecorderTest {
         startedAtEpochMillis = start,
     )
 
-    private fun snapshot(phase: DrivingPhase, start: Long?, fix: Long?) =
-        DrivingTelemetrySnapshot(
-            phase = phase,
-            shiftId = "shift-1",
-            lastFixEpochMillis = fix,
-            phaseStartedAtEpochMillis = start,
-        )
+    private fun snapshot(
+        phase: DrivingPhase,
+        start: Long?,
+        fix: Long?,
+        gapCount: Int = 0,
+    ) = DrivingTelemetrySnapshot(
+        phase = phase,
+        shiftId = "shift-1",
+        lastFixEpochMillis = fix,
+        phaseStartedAtEpochMillis = start,
+        phaseStartGapCountAtStart = if (start == null) null else gapCount,
+        unobservedGapCount = gapCount,
+    )
 
     @Test
     fun everyExplicitActivityPhaseMapsToTheCorrectRentalType() {
@@ -79,7 +85,7 @@ class RentalPeriodPhaseRecorderTest {
             period(),
         ))
         assertNull(RentalPeriodPhaseRecorder.createActivity(
-            snapshot(DrivingPhase.SEARCHING_EMPTY, 1_000_000L, 1_050_000L),
+            snapshot(DrivingPhase.SEARCHING_EMPTY, 1_000_000L, 1_050_000L, gapCount = 1),
             1_100_000L,
             period(),
         ))

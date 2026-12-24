@@ -18,11 +18,11 @@ object DrivingTelemetryEventBus {
         MutableSharedFlow<DrivingTelemetryClearAcknowledgement>(extraBufferCapacity = 8)
     val clearAcknowledgements = mutableClearAcknowledgements.asSharedFlow()
 
-    @Volatile private var phaseChangeListener: ((DrivingPhase) -> Unit)? = null
+    @Volatile private var phaseChangeListener: ((DrivingTelemetrySnapshot, DrivingTelemetrySnapshot) -> Unit)? = null
     @Volatile private var shiftBudgetChangeListener: ((DrivingShiftBudget) -> Unit)? = null
     @Volatile private var zoneResolutionChangeListener: ((Int) -> Unit)? = null
 
-    fun registerPhaseChangeListener(listener: ((DrivingPhase) -> Unit)?) {
+    fun registerPhaseChangeListener(listener: ((DrivingTelemetrySnapshot, DrivingTelemetrySnapshot) -> Unit)?) {
         phaseChangeListener = listener
     }
 
@@ -37,7 +37,7 @@ object DrivingTelemetryEventBus {
     fun publish(snapshot: DrivingTelemetrySnapshot) {
         val previous = mutableSnapshots.value
         mutableSnapshots.value = snapshot
-        if (snapshot.phase != previous.phase) phaseChangeListener?.invoke(snapshot.phase)
+        if (snapshot.phase != previous.phase) phaseChangeListener?.invoke(previous, snapshot)
         if (snapshot.shiftBudget != previous.shiftBudget) {
             shiftBudgetChangeListener?.invoke(snapshot.shiftBudget)
         }
