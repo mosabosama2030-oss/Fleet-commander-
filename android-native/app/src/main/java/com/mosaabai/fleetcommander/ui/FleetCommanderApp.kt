@@ -441,6 +441,8 @@ fun FleetCommanderApp() {
                             CommanderDestination.SHIFT -> {
                                 androidx.compose.runtime.key(localDataResetToken) {
                                     RideJournalPanel(driverOperationsStore)
+                                    RentalPeriodLedgerPanel(driverOperationsStore)
+                                    VehicleMaintenanceCalibrationPanel(driverOperationsStore)
                                     RideHistoryCalibrationPanel(driverOperationsStore)
                                 }
                                 ShiftClockPanel(
