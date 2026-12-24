@@ -165,7 +165,7 @@ class DriverOperationsStoreCodecTest {
 
     @Test
     fun rejectsUnsupportedVersionAndTrailingBytes() {
-        assertTrue(runCatching { decodeDriverOperationsData(fixture(7)) }.exceptionOrNull() is IOException)
-        assertTrue(runCatching { decodeDriverOperationsData(fixture(6, trailingByte = true)) }.exceptionOrNull() is IOException)
+        assertTrue(runCatching { decodeDriverOperationsData(fixture(8)) }.exceptionOrNull() is IOException)
+        assertTrue(runCatching { decodeDriverOperationsData(fixture(7, trailingByte = true)) }.exceptionOrNull() is IOException)
     }
 }
