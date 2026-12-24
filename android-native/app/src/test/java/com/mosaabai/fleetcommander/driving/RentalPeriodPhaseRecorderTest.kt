@@ -4,6 +4,9 @@ import com.mosaabai.fleetcommander.operations.RentalPeriodLedger
 import com.mosaabai.fleetcommander.operations.RentalPeriodStatus
 import com.mosaabai.fleetcommander.operations.RentalActivityType
 import com.mosaabai.fleetcommander.operations.VehicleRentalMode
+import com.mosaabai.fleetcommander.operations.DriverOperationsRules
+import com.mosaabai.fleetcommander.operations.DriverOperationsState
+import com.mosaabai.fleetcommander.operations.VehicleOperatingProfile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -96,6 +99,69 @@ class RentalPeriodPhaseRecorderTest {
             1_100_000L,
             period(),
         ))
+    }
+
+    @Test
+    fun gpsPhasesPlusManualIdleReconcileAFullShiftToExactlyOneRentalCharge() {
+        val shiftStart = 1_700_000_000_000L
+        val profile = VehicleOperatingProfile(
+            updatedAtEpochMillis = shiftStart,
+            blendedFuelCostEgpPerKm = 1.50,
+            rentalPerShiftEgp = 500.0,
+            rentalFullDayEgp = 800.0,
+            rentalMode = VehicleRentalMode.PER_SHIFT,
+            shiftCoverageMinutes = 600.0,
+            fullDayCoverageMinutes = 1_440.0,
+        )
+        var state = DriverOperationsRules.startRentalPeriod(
+            DriverOperationsState(),
+            profile,
+            shiftStart,
+        )
+        val periodId = state.rentalPeriods.single().id
+        val phases = listOf(
+            DrivingPhase.SEARCHING_EMPTY,
+            DrivingPhase.APPROACHING_PICKUP_UNPAID,
+            DrivingPhase.PASSENGER_ONBOARD,
+            DrivingPhase.EMPTY_RETURNING,
+            DrivingPhase.REPOSITIONING,
+        )
+        phases.forEachIndexed { index, phase ->
+            val start = shiftStart + index * 60L * 60_000L
+            val end = start + 60L * 60_000L
+            val gpsSnapshot = snapshot(
+                phase = phase,
+                start = start,
+                fix = end - 30_000L,
+            )
+            val periodBefore = state.rentalPeriods.single()
+            val activity = RentalPeriodPhaseRecorder.createActivity(
+                gpsSnapshot,
+                end,
+                periodBefore,
+            )!!
+            state = DriverOperationsRules.appendRentalActivity(state, periodId, activity)
+        }
+
+        val idleStart = shiftStart + 300L * 60_000L
+        val shiftEnd = shiftStart + 600L * 60_000L
+        val idle = com.mosaabai.fleetcommander.operations.RentalPeriodActivity(
+            id = "00000000-0000-4000-8000-000000000099",
+            type = RentalActivityType.IDLE_OR_UNUSED,
+            durationMinutes = 300.0,
+            recordedAtEpochMillis = shiftEnd,
+            startedAtEpochMillis = idleStart,
+            endedAtEpochMillis = shiftEnd,
+        )
+        state = DriverOperationsRules.appendRentalActivity(state, periodId, idle)
+        state = DriverOperationsRules.closeRentalPeriod(state, periodId, shiftEnd)
+
+        val closed = state.rentalPeriods.single()
+        assertEquals(RentalPeriodStatus.CLOSED, closed.status)
+        assertEquals(6, closed.activities.size)
+        assertEquals(600.0, closed.recordedMinutes, 0.0001)
+        assertEquals(0.0, closed.remainingMinutes, 0.0001)
+        assertEquals(500.0, closed.allocatedCostEgp!!, 0.0001)
     }
 
     @Test
