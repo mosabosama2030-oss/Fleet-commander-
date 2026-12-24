@@ -13,7 +13,7 @@ class DriverOperationsStoreDeviceTest {
     @Test
     fun encryptedV8RentalLedgerRoundTripsThroughAndroidKeystoreAndAtomicFile() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val isolatedId = "ledger-${UUID.randomUUID()}"
+        val isolatedId = "ldg-${UUID.randomUUID()}"
         val store = DriverOperationsStore(context, isolatedId)
         try {
             store.saveVehicleProfile(
