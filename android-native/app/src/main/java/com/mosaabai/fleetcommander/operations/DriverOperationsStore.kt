@@ -68,13 +68,15 @@ class DriverOperationsStore(context: Context) {
     @Synchronized
     fun startRentalPeriod(startedAtEpochMillis: Long): RentalPeriodLedger {
         val state = load()
+        val id = java.util.UUID.randomUUID().toString()
         val updated = DriverOperationsRules.startRentalPeriod(
             state = state,
             profile = state.vehicleProfile,
             startedAtEpochMillis = startedAtEpochMillis,
+            id = id,
         )
         write(updated)
-        return updated.rentalPeriods.last()
+        return updated.rentalPeriods.single { it.id == id }
     }
 
     @Synchronized
