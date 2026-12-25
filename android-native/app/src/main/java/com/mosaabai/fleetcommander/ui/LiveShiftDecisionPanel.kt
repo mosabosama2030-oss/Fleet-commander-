@@ -1,5 +1,6 @@
 package com.mosaabai.fleetcommander.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -62,10 +63,10 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 private const val LIVE_SIGNAL_WINDOW_MILLIS = 90_000L
-private val DecisionPanelBackground = Color(0xFF10212D)
-private val DecisionText = Color(0xFFEAF4F7)
-private val DecisionMuted = Color(0xFF9CB0BC)
-private val DecisionAccent = Color(0xFF42E6D0)
+private val DecisionPanelBackground = FleetDesignTokens.SurfaceSoft
+private val DecisionText = FleetDesignTokens.TextPrimary
+private val DecisionMuted = FleetDesignTokens.TextMuted
+private val DecisionAccent = FleetDesignTokens.Accent
 
 /**
  * Connects the encrypted notification inbox and event bus to the local decision
@@ -311,7 +312,8 @@ fun LiveShiftDecisionPanel(
     val interactionLocked = (telemetry.speedKmh?.let { it >= 5.0 } == true) || speedUnknownWithGps
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = FleetDesignTokens.PanelShape,
+        border = BorderStroke(1.dp, FleetDesignTokens.Border),
         colors = CardDefaults.cardColors(containerColor = DecisionPanelBackground),
     ) {
         Column(
@@ -325,7 +327,7 @@ fun LiveShiftDecisionPanel(
                 Text("قرار الرحلة الحي", color = DecisionText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 Text(
                     if (isLiveSignal) "إشارة حديثة" else "لا يوجد عرض حي",
-                    color = if (isLiveSignal) DecisionAccent else Color(0xFFFFD38A),
+                    color = if (isLiveSignal) DecisionAccent else FleetDesignTokens.Warning,
                     fontSize = 10.sp,
                 )
             }
@@ -337,7 +339,7 @@ fun LiveShiftDecisionPanel(
                     } else {
                         "سرعة المركبة غير مؤكدة؛ أدوات الشاشة مقفولة حتى يصل قياس صالح."
                     },
-                    color = Color(0xFFFFD38A),
+                    color = FleetDesignTokens.Warning,
                     fontSize = 10.sp,
                 )
             }
@@ -381,10 +383,10 @@ fun LiveShiftDecisionPanel(
             if (isLiveSignal && decisionState.decisionCard != null) {
                 val result = decisionState.decisionCard!!
                 val resultColor = when (result.recommendation) {
-                    ShiftRecommendation.ACCEPT -> Color(0xFF8FE6C0)
-                    ShiftRecommendation.WAIT -> Color(0xFFFFD38A)
-                    ShiftRecommendation.SKIP -> Color(0xFFFF8D9B)
-                    ShiftRecommendation.NEEDS_DATA, ShiftRecommendation.INVALID_INPUT -> Color(0xFFFFC27A)
+                    ShiftRecommendation.ACCEPT -> FleetDesignTokens.Success
+                    ShiftRecommendation.WAIT -> FleetDesignTokens.Warning
+                    ShiftRecommendation.SKIP -> FleetDesignTokens.Danger
+                    ShiftRecommendation.NEEDS_DATA, ShiftRecommendation.INVALID_INPUT -> FleetDesignTokens.Warning
                 }
                 Text(
                     result.headlineArabic,
@@ -401,14 +403,14 @@ fun LiveShiftDecisionPanel(
                     Text(
                         "اكتمال المدخلات: ${quality.completenessPercent}% " +
                             "(${quality.completeFieldCount}/${quality.requiredFieldCount})",
-                        color = if (ready) Color(0xFF8FE6C0) else Color(0xFFFFD38A),
+                        color = if (ready) FleetDesignTokens.Success else FleetDesignTokens.Warning,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
                         if (ready) "البيانات مكتملة حسابيًا؛ المراجعة البشرية ما زالت مطلوبة."
                         else "التقييم محجوب حتى استكمال المدخلات وتصحيح القيم.",
-                        color = if (ready) DecisionMuted else Color(0xFFFFD38A),
+                        color = if (ready) DecisionMuted else FleetDesignTokens.Warning,
                         fontSize = 9.sp,
                     )
                     quality.caveats.take(4).forEach { caveat ->
@@ -439,14 +441,14 @@ fun LiveShiftDecisionPanel(
                 if (result.missingFields.isNotEmpty()) {
                     Text(
                         "بيانات مطلوبة: " + result.missingFields.joinToString("، ") { fieldArabicName(it) },
-                        color = Color(0xFFFFD38A),
+                        color = FleetDesignTokens.Warning,
                         fontSize = 10.sp,
                     )
                 }
                 if (result.invalidFields.isNotEmpty()) {
                     Text(
                         "راجع القيم: " + result.invalidFields.joinToString("، ") { fieldArabicName(it) },
-                        color = Color(0xFFFF8D9B),
+                        color = FleetDesignTokens.Danger,
                         fontSize = 10.sp,
                     )
                 }
@@ -458,13 +460,13 @@ fun LiveShiftDecisionPanel(
                 }
                 Text(
                     "التوصية تقديرية فقط. تحقق من بقاء العرض ظاهرًا واتخذ القرار بنفسك داخل تطبيق السائق.",
-                    color = Color(0xFFFFD38A),
+                    color = FleetDesignTokens.Warning,
                     fontSize = 9.sp,
                 )
             } else if (offer != null && !isLiveSignal) {
                 Text(
                     "آخر إشعار محفوظ للرجوع إليه فقط؛ لا نصدر توصية قبول أو رفض من سجل قديم.",
-                    color = Color(0xFFFFD38A),
+                    color = FleetDesignTokens.Warning,
                     fontSize = 10.sp,
                 )
             }
@@ -522,7 +524,7 @@ fun LiveShiftDecisionPanel(
                         }
                         Text(qualityLabel, color = if (
                             offerFlow.evidenceStatus == OfferFlowEvidenceStatus.LOW_QUALITY
-                        ) Color(0xFFFFD38A) else DecisionText, fontSize = 9.sp)
+                        ) FleetDesignTokens.Warning else DecisionText, fontSize = 9.sp)
                     }
                 }
                 Text(
@@ -549,7 +551,7 @@ fun LiveShiftDecisionPanel(
                             panelStatus = "تم إخفاء بطاقة التقييم فقط؛ لم يحدث أي إجراء على الرحلة."
                         },
                     ) {
-                        Text("إخفاء العرض", color = Color(0xFFFFD38A), fontSize = 10.sp)
+                        Text("إخفاء العرض", color = FleetDesignTokens.Warning, fontSize = 10.sp)
                     }
                 }
             }
@@ -557,7 +559,7 @@ fun LiveShiftDecisionPanel(
             if (expanded && interactionLocked) {
                 Text(
                     "تم تعطيل إدخال البيانات والتفاعل مع العرض أثناء الحركة. ستسمع القرار الصوتي عند اكتمال البيانات وحداثتها.",
-                    color = Color(0xFFFFD38A),
+                    color = FleetDesignTokens.Warning,
                     fontSize = 10.sp,
                 )
             }
@@ -568,16 +570,16 @@ fun LiveShiftDecisionPanel(
                         onClick = { fareBasis = ShiftFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (fareBasis == ShiftFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE) DecisionAccent else Color(0xFF253B49),
-                            contentColor = if (fareBasis == ShiftFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE) Color(0xFF07121B) else DecisionText,
+                            containerColor = if (fareBasis == ShiftFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE) DecisionAccent else FleetDesignTokens.Border,
+                            contentColor = if (fareBasis == ShiftFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE) FleetDesignTokens.Canvas else DecisionText,
                         ),
                     ) { Text("صافي السائق بعد العمولة", fontSize = 9.sp) }
                     Button(
                         onClick = { fareBasis = ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (fareBasis == ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE) DecisionAccent else Color(0xFF253B49),
-                            contentColor = if (fareBasis == ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE) Color(0xFF07121B) else DecisionText,
+                            containerColor = if (fareBasis == ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE) DecisionAccent else FleetDesignTokens.Border,
+                            contentColor = if (fareBasis == ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE) FleetDesignTokens.Canvas else DecisionText,
                         ),
                     ) { Text("السعر قبل العمولة", fontSize = 9.sp) }
                 }
