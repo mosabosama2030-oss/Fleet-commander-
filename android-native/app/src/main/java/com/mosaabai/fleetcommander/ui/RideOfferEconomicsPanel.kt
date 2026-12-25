@@ -1,5 +1,6 @@
 package com.mosaabai.fleetcommander.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -13,6 +14,7 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -38,14 +40,16 @@ import com.mosaabai.fleetcommander.notifications.RideOfferEventBus
 import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.operations.VehicleOperatingProfile
+import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationEngine
+import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-private val EconomicsText = Color(0xFFEAF4F7)
-private val EconomicsMuted = Color(0xFF9CB0BC)
-private val EconomicsAccent = Color(0xFF42E6D0)
-private val EconomicsWarning = Color(0xFFFFD38A)
+private val EconomicsText = FleetDesignTokens.TextPrimary
+private val EconomicsMuted = FleetDesignTokens.TextMuted
+private val EconomicsAccent = FleetDesignTokens.Accent
+private val EconomicsWarning = FleetDesignTokens.Warning
 
 @Composable
 fun RideOfferEconomicsPanel(operationsStore: DriverOperationsStore, profileRevision: Int) {
@@ -114,8 +118,9 @@ fun RideOfferEconomicsPanel(operationsStore: DriverOperationsStore, profileRevis
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF10212D)),
+        shape = FleetDesignTokens.PanelShape,
+        border = BorderStroke(1.dp, FleetDesignTokens.Border),
+        colors = CardDefaults.cardColors(containerColor = FleetDesignTokens.SurfaceSoft),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -138,7 +143,7 @@ fun RideOfferEconomicsPanel(operationsStore: DriverOperationsStore, profileRevis
 
             if (expanded) {
                 Text(
-                    "أدخل مسافة الوصول والرحلة والرجوع الفارغ كلًّا على حدة. لا يُفترض أن الرجوع صفر. حدّد أساس الأجرة وأدخل الزمن والتكاليف الأخرى.",
+                    "أدخل مسافة الوصول والرحلة والرجوع الفارغ كلًّا على حدة، وأدخل إجمالي زمن الدورة من الوصول حتى انتهاء الرجوع. لا يُفترض أن الرجوع صفر. حدّد أساس الأجرة وأدخل التكاليف الأخرى.",
                     color = EconomicsWarning,
                     fontSize = 9.sp,
                     lineHeight = 14.sp,
@@ -159,10 +164,14 @@ fun RideOfferEconomicsPanel(operationsStore: DriverOperationsStore, profileRevis
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     EconomicsField("الرجوع الفارغ (كم)", emptyReturnKm, Modifier.weight(1f)) { emptyReturnKm = it; result = null }
-                    EconomicsField("الوقت الكلي (دقيقة)", minutes, Modifier.weight(1f)) { minutes = it; result = null }
+                    EconomicsField("زمن دورة العرض: وصول + رحلة + رجوع (دقيقة)", minutes, Modifier.weight(1f)) { minutes = it; result = null }
                 }
-                EconomicsField("استهلاك السيارة (لتر/100كم)", consumption) { consumption = it; result = null }
-                EconomicsField("سعر اللتر (جنيه)", fuelPrice) { fuelPrice = it; result = null }
+                if (vehicleProfile?.blendedFuelCostEgpPerKm == null) {
+                    EconomicsField("استهلاك السيارة (لتر/100كم)", consumption) { consumption = it; result = null }
+                    EconomicsField("سعر اللتر (جنيه)", fuelPrice) { fuelPrice = it; result = null }
+                } else {
+                    Text("الوقود المجمّع من ملف السيارة: ${vehicleProfile?.blendedFuelCostEgpPerKm?.let { String.format(Locale.US, "%.2f", it) } ?: "غير متاح"} جنيه/كم", color = EconomicsMuted, fontSize = 9.sp)
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     EconomicsField("صيانة/استهلاك لكل كم", maintenancePerKm, Modifier.weight(1f)) { maintenancePerKm = it; result = null }
                     EconomicsField("تكاليف أخرى (رسوم/انتظار)", otherCosts, Modifier.weight(1f)) { otherCosts = it; result = null }
@@ -182,13 +191,15 @@ fun RideOfferEconomicsPanel(operationsStore: DriverOperationsStore, profileRevis
                                 tripDistanceKm = tripKm.toFiniteDouble(),
                                 emptyReturnDistanceKm = emptyReturnKm.toFiniteDouble(),
                                 estimatedMinutes = minutes.toFiniteDouble(),
-                                fuelConsumptionLitersPer100Km = consumption.toFiniteDouble(),
-                                fuelPriceEgpPerLiter = fuelPrice.toFiniteDouble(),
+                                fuelConsumptionLitersPer100Km = if (vehicleProfile?.blendedFuelCostEgpPerKm != null) null else consumption.toFiniteDouble(),
+                                fuelPriceEgpPerLiter = if (vehicleProfile?.blendedFuelCostEgpPerKm != null) null else fuelPrice.toFiniteDouble(),
                                 platformFeePercent = if (fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE) feePercent.toFiniteDouble() else null,
                                 maintenanceCostEgpPerKm = maintenancePerKm.toFiniteDouble(),
                                 otherCostsEgp = otherCosts.toFiniteDouble(),
                                 minimumNetPerHourEgp = minimumPerHour.toFiniteDouble(),
                                 minimumNetPerKmEgp = minimumPerKm.toFiniteDouble(),
+                                blendedFuelCostEgpPerKm = vehicleProfile?.blendedFuelCostEgpPerKm,
+                                allocatedRentalCostEgp = vehicleProfile.rentalAllocationFor(minutes.toFiniteDouble()),
                             ),
                         )
                     },
@@ -229,43 +240,74 @@ private fun EconomicsResultView(result: RideOfferEconomicsResult) {
         RideOfferDecision.SKIP -> "سيب — صافي العائد غير موجب"
     }
     val decisionColor = when (result.decision) {
-        RideOfferDecision.ACCEPT -> EconomicsAccent
-        RideOfferDecision.SKIP, RideOfferDecision.INVALID_INPUT -> Color(0xFFFF8A8A)
-        else -> EconomicsWarning
+        RideOfferDecision.ACCEPT -> FleetDesignTokens.Success
+        RideOfferDecision.SKIP, RideOfferDecision.INVALID_INPUT -> FleetDesignTokens.Danger
+        else -> FleetDesignTokens.Warning
     }
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Text(decisionText, color = decisionColor, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        if (result.missingInputs.isNotEmpty()) {
-            Text("الخانات المطلوبة: ${result.missingInputs.joinToString("، ")}", color = EconomicsWarning, fontSize = 9.sp)
-        }
-        if (result.validationErrors.isNotEmpty()) {
-            result.validationErrors.forEach { Text(it, color = Color(0xFFFF8A8A), fontSize = 9.sp) }
-        }
-        result.netEarningsEgp?.let {
-            Text("صافي السائق قبل المصروفات: ${result.driverPayoutBeforeCostsEgp!!.money()} جنيه · الصافي التقديري: ${it.money()} جنيه", color = EconomicsText, fontSize = 10.sp)
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = FleetDesignTokens.ControlShape,
+        border = BorderStroke(1.dp, FleetDesignTokens.Border),
+        colors = CardDefaults.cardColors(containerColor = FleetDesignTokens.Surface),
+    ) {
+        Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Surface(shape = RoundedCornerShape(50), color = decisionColor.copy(alpha = 0.13f)) {
+                Text(
+                    decisionText,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    color = decisionColor,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                )
+            }
+            if (result.missingInputs.isNotEmpty()) {
+                Text("الخانات المطلوبة: ${result.missingInputs.joinToString("، ")}", color = FleetDesignTokens.Warning, fontSize = 10.sp)
+            }
+            if (result.validationErrors.isNotEmpty()) {
+                result.validationErrors.forEach { Text(it, color = FleetDesignTokens.Danger, fontSize = 10.sp) }
+            }
+            result.netEarningsEgp?.let {
+                Text(
+                    "صافي السائق قبل المصروفات: ${result.driverPayoutBeforeCostsEgp!!.money()} جنيه · الصافي التقديري: ${it.money()} جنيه",
+                    color = EconomicsText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    "صافي الساعة: ${result.netPerHourEgp!!.money()} · صافي كم: ${result.netPerKmEgp!!.money()}",
+                    color = EconomicsText,
+                    fontSize = 11.sp,
+                )
+                Text(
+                    "إجمالي مسافة التشغيل (وصول + رحلة + رجوع): ${result.totalDistanceKm!!.money()} كم",
+                    color = EconomicsText,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                )
+                Text(
+                    "عمولة: ${result.platformFeeEgp!!.money()} · وقود: ${result.fuelCostEgp!!.money()} · إيجار مخصص: ${result.rentalCostEgp!!.money()} · صيانة: ${result.maintenanceCostEgp!!.money()} · تكاليف أخرى: ${result.otherCostsEgp!!.money()} · إجمالي التكلفة: ${result.totalCostEgp!!.money()}",
+                    color = EconomicsMuted,
+                    fontSize = 10.sp,
+                    lineHeight = 16.sp,
+                )
+            }
             Text(
-                "صافي الساعة: ${result.netPerHourEgp!!.money()} · صافي كم: ${result.netPerKmEgp!!.money()}",
-                color = EconomicsText,
-                fontSize = 10.sp,
-            )
-            Text(
-                "إجمالي مسافة التشغيل (وصول + رحلة + رجوع): ${result.totalDistanceKm!!.money()} كم",
-                color = EconomicsText,
-                fontSize = 10.sp,
-                fontWeight = FontWeight.Bold,
-            )
-            Text(
-                "عمولة: ${result.platformFeeEgp!!.money()} · وقود: ${result.fuelCostEgp!!.money()} · صيانة: ${result.maintenanceCostEgp!!.money()} · تكاليف أخرى: ${result.otherCostsEgp!!.money()} · إجمالي التكلفة: ${result.totalCostEgp!!.money()}",
-                color = EconomicsMuted,
+                "تقدير أولي لا يضمن ربحًا فعليًا. راجع الأجرة والعمولة والوقت والمسافات على شاشة العرض قبل اتخاذ القرار.",
+                color = FleetDesignTokens.Warning,
                 fontSize = 9.sp,
+                lineHeight = 14.sp,
             )
         }
-        Text(
-            "تقدير أولي لا يضمن ربحًا فعليًا. راجع الأجرة والعمولة والوقت والمسافات على شاشة العرض قبل اتخاذ القرار.",
-            color = EconomicsWarning,
-            fontSize = 9.sp,
-            lineHeight = 13.sp,
-        )
+    }
+}
+
+private fun VehicleOperatingProfile?.rentalAllocationFor(cycleDurationMinutes: Double?): Double? {
+    val allocation = VehicleRentalAllocationEngine.allocate(this, cycleDurationMinutes)
+    return when (allocation.status) {
+        VehicleRentalAllocationStatus.NOT_CONFIGURED -> 0.0
+        VehicleRentalAllocationStatus.READY -> allocation.allocatedCostEgp
+        VehicleRentalAllocationStatus.NEEDS_DATA,
+        VehicleRentalAllocationStatus.INVALID_INPUT -> null
     }
 }
 

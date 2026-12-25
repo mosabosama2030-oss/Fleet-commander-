@@ -1,5 +1,6 @@
 package com.mosaabai.fleetcommander.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -39,6 +40,8 @@ import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.operations.RideDecisionSnapshot
 import com.mosaabai.fleetcommander.operations.VehicleOperatingProfile
+import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationEngine
+import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationStatus
 import com.mosaabai.fleetcommander.shift.RideOfferShiftFactMapper
 import com.mosaabai.fleetcommander.shift.ShiftDecisionSession
 import com.mosaabai.fleetcommander.shift.ShiftDecisionCoordinator
@@ -60,10 +63,10 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 private const val LIVE_SIGNAL_WINDOW_MILLIS = 90_000L
-private val DecisionPanelBackground = Color(0xFF10212D)
-private val DecisionText = Color(0xFFEAF4F7)
-private val DecisionMuted = Color(0xFF9CB0BC)
-private val DecisionAccent = Color(0xFF42E6D0)
+private val DecisionPanelBackground = FleetDesignTokens.SurfaceSoft
+private val DecisionText = FleetDesignTokens.TextPrimary
+private val DecisionMuted = FleetDesignTokens.TextMuted
+private val DecisionAccent = FleetDesignTokens.Accent
 
 /**
  * Connects the encrypted notification inbox and event bus to the local decision
@@ -99,6 +102,7 @@ fun LiveShiftDecisionPanel(
     var pickupDistance by remember { mutableStateOf("") }
     var tripDistance by remember { mutableStateOf("") }
     var emptyReturnDistance by remember { mutableStateOf("") }
+    var pickupApproachDuration by remember { mutableStateOf("") }
     var emptyReturnDuration by remember { mutableStateOf("") }
     var durationMinutes by remember { mutableStateOf("") }
     var otherCosts by remember { mutableStateOf("") }
@@ -136,6 +140,7 @@ fun LiveShiftDecisionPanel(
                 pickupDistance = ""
                 tripDistance = ""
                 emptyReturnDistance = ""
+                pickupApproachDuration = ""
                 emptyReturnDuration = ""
                 durationMinutes = ""
                 otherCosts = ""
@@ -181,11 +186,11 @@ fun LiveShiftDecisionPanel(
     LaunchedEffect(
         currentOffer, isLiveSignal, vehicleProfile, fareOverride, fareBasis,
         commissionPercent, pickupDistance, tripDistance, emptyReturnDistance,
-        emptyReturnDuration, durationMinutes, otherCosts, telemetry.phase, telemetry.lastFixEpochMillis,
+        pickupApproachDuration, emptyReturnDuration, durationMinutes, otherCosts, telemetry.phase, telemetry.lastFixEpochMillis,
         telemetry.zoneCellId, telemetry.zoneEnteredAtEpochMillis, telemetry.zoneResolution,
     ) {
         val offer = currentOffer ?: return@LaunchedEffect
-        if (telemetry.phase != DrivingPhase.SEARCHING_EMPTY) {
+        if (!telemetry.phase.canEvaluateNewOffer()) {
             decisionState = decisionSession.clear()
             processedOfferId = null
             isLiveSignal = false
@@ -194,10 +199,22 @@ fun LiveShiftDecisionPanel(
                 DrivingPhase.PASSENGER_ONBOARD -> "أنت في رحلة فعلية؛ لا تصدر توصيات قبول رحلات أخرى."
                 DrivingPhase.UNKNOWN -> "حدد حالة التشغيل قبل تقييم عرض جديد."
                 DrivingPhase.SEARCHING_EMPTY -> panelStatus
+                DrivingPhase.EMPTY_RETURNING -> panelStatus
+                DrivingPhase.REPOSITIONING -> panelStatus
             }
             return@LaunchedEffect
         }
         if (!isLiveSignal) return@LaunchedEffect
+
+        val notificationFacts = RideOfferShiftFactMapper.map(offer)
+        val pickupDurationForRent = pickupApproachDuration.toFiniteOrNull()
+        val rideDurationForRent = durationMinutes.toFiniteOrNull()
+            ?: notificationFacts.estimatedDurationMinutes.value
+        val returnDurationForRent = emptyReturnDuration.toFiniteOrNull()
+        val cycleDurationForRent = if (
+            pickupDurationForRent != null && rideDurationForRent != null && returnDurationForRent != null
+        ) pickupDurationForRent + rideDurationForRent + returnDurationForRent else null
+        val rentalAllocation = vehicleProfile.rentalAllocationFor(cycleDurationForRent)
 
         val operations = ShiftOperationalFacts(
             fareManualOverrideEgp = manualNumber(fareOverride),
@@ -212,11 +229,13 @@ fun LiveShiftDecisionPanel(
             fuelConsumptionLitersPer100Km = profileNumber(vehicleProfile?.fuelConsumptionLitersPer100Km),
             fuelPriceEgpPerLiter = profileNumber(vehicleProfile?.fuelPriceEgpPerLiter),
             maintenanceCostEgpPerKm = profileNumber(vehicleProfile?.maintenanceCostEgpPerKm),
+            blendedFuelCostEgpPerKm = profileNumber(vehicleProfile?.blendedFuelCostEgpPerKm),
+            allocatedRentalCostEgp = rentalAllocation,
+            pickupApproachDurationMinutes = manualNumber(pickupApproachDuration),
             otherCostEgp = manualNumber(otherCosts),
             minimumNetPerHourEgp = profileNumber(vehicleProfile?.minimumNetPerHourEgp),
             minimumNetPerKmEgp = profileNumber(vehicleProfile?.minimumNetPerKmEgp),
         )
-        val notificationFacts = RideOfferShiftFactMapper.map(offer)
 
         decisionState = if (processedOfferId != offer.id) {
             processedOfferId = offer.id
@@ -271,7 +290,7 @@ fun LiveShiftDecisionPanel(
 
     LaunchedEffect(decisionState.decisionCard, currentOffer, isLiveSignal, telemetry.phase) {
         val liveOffer = currentOffer?.takeIf {
-            isLiveSignal && telemetry.phase == DrivingPhase.SEARCHING_EMPTY
+            isLiveSignal && telemetry.phase.canEvaluateNewOffer()
         }
         DrivingDecisionEventBus.publish(liveOffer, decisionState.decisionCard)
     }
@@ -293,7 +312,8 @@ fun LiveShiftDecisionPanel(
     val interactionLocked = (telemetry.speedKmh?.let { it >= 5.0 } == true) || speedUnknownWithGps
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = FleetDesignTokens.PanelShape,
+        border = BorderStroke(1.dp, FleetDesignTokens.Border),
         colors = CardDefaults.cardColors(containerColor = DecisionPanelBackground),
     ) {
         Column(
@@ -307,7 +327,7 @@ fun LiveShiftDecisionPanel(
                 Text("قرار الرحلة الحي", color = DecisionText, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                 Text(
                     if (isLiveSignal) "إشارة حديثة" else "لا يوجد عرض حي",
-                    color = if (isLiveSignal) DecisionAccent else Color(0xFFFFD38A),
+                    color = if (isLiveSignal) DecisionAccent else FleetDesignTokens.Warning,
                     fontSize = 10.sp,
                 )
             }
@@ -319,7 +339,7 @@ fun LiveShiftDecisionPanel(
                     } else {
                         "سرعة المركبة غير مؤكدة؛ أدوات الشاشة مقفولة حتى يصل قياس صالح."
                     },
-                    color = Color(0xFFFFD38A),
+                    color = FleetDesignTokens.Warning,
                     fontSize = 10.sp,
                 )
             }
@@ -333,6 +353,8 @@ fun LiveShiftDecisionPanel(
                         DrivingPhase.PASSENGER_ONBOARD -> "وضع الرحلة الفعلية: استمر في الرحلة الحالية؛ لا أقيّم عروضًا جديدة."
                         DrivingPhase.UNKNOWN -> "حدد حالة التشغيل يدويًا قبل إصدار توصيات عروض."
                         DrivingPhase.SEARCHING_EMPTY -> ""
+                        DrivingPhase.EMPTY_RETURNING -> ""
+                        DrivingPhase.REPOSITIONING -> ""
                     },
                     color = DecisionMuted,
                     fontSize = 10.sp,
@@ -361,10 +383,10 @@ fun LiveShiftDecisionPanel(
             if (isLiveSignal && decisionState.decisionCard != null) {
                 val result = decisionState.decisionCard!!
                 val resultColor = when (result.recommendation) {
-                    ShiftRecommendation.ACCEPT -> Color(0xFF8FE6C0)
-                    ShiftRecommendation.WAIT -> Color(0xFFFFD38A)
-                    ShiftRecommendation.SKIP -> Color(0xFFFF8D9B)
-                    ShiftRecommendation.NEEDS_DATA, ShiftRecommendation.INVALID_INPUT -> Color(0xFFFFC27A)
+                    ShiftRecommendation.ACCEPT -> FleetDesignTokens.Success
+                    ShiftRecommendation.WAIT -> FleetDesignTokens.Warning
+                    ShiftRecommendation.SKIP -> FleetDesignTokens.Danger
+                    ShiftRecommendation.NEEDS_DATA, ShiftRecommendation.INVALID_INPUT -> FleetDesignTokens.Warning
                 }
                 Text(
                     result.headlineArabic,
@@ -381,14 +403,14 @@ fun LiveShiftDecisionPanel(
                     Text(
                         "اكتمال المدخلات: ${quality.completenessPercent}% " +
                             "(${quality.completeFieldCount}/${quality.requiredFieldCount})",
-                        color = if (ready) Color(0xFF8FE6C0) else Color(0xFFFFD38A),
+                        color = if (ready) FleetDesignTokens.Success else FleetDesignTokens.Warning,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
                     )
                     Text(
                         if (ready) "البيانات مكتملة حسابيًا؛ المراجعة البشرية ما زالت مطلوبة."
                         else "التقييم محجوب حتى استكمال المدخلات وتصحيح القيم.",
-                        color = if (ready) DecisionMuted else Color(0xFFFFD38A),
+                        color = if (ready) DecisionMuted else FleetDesignTokens.Warning,
                         fontSize = 9.sp,
                     )
                     quality.caveats.take(4).forEach { caveat ->
@@ -410,18 +432,23 @@ fun LiveShiftDecisionPanel(
                         color = DecisionMuted,
                         fontSize = 10.sp,
                     )
+                    Text(
+                        "تكلفة الوقود: ${money(result.fuelCostEgp)} ج.م · حصة الإيجار المخصصة للعرض: ${money(result.rentalCostEgp)} ج.م",
+                        color = DecisionMuted,
+                        fontSize = 9.sp,
+                    )
                 }
                 if (result.missingFields.isNotEmpty()) {
                     Text(
                         "بيانات مطلوبة: " + result.missingFields.joinToString("، ") { fieldArabicName(it) },
-                        color = Color(0xFFFFD38A),
+                        color = FleetDesignTokens.Warning,
                         fontSize = 10.sp,
                     )
                 }
                 if (result.invalidFields.isNotEmpty()) {
                     Text(
                         "راجع القيم: " + result.invalidFields.joinToString("، ") { fieldArabicName(it) },
-                        color = Color(0xFFFF8D9B),
+                        color = FleetDesignTokens.Danger,
                         fontSize = 10.sp,
                     )
                 }
@@ -433,13 +460,13 @@ fun LiveShiftDecisionPanel(
                 }
                 Text(
                     "التوصية تقديرية فقط. تحقق من بقاء العرض ظاهرًا واتخذ القرار بنفسك داخل تطبيق السائق.",
-                    color = Color(0xFFFFD38A),
+                    color = FleetDesignTokens.Warning,
                     fontSize = 9.sp,
                 )
             } else if (offer != null && !isLiveSignal) {
                 Text(
                     "آخر إشعار محفوظ للرجوع إليه فقط؛ لا نصدر توصية قبول أو رفض من سجل قديم.",
-                    color = Color(0xFFFFD38A),
+                    color = FleetDesignTokens.Warning,
                     fontSize = 10.sp,
                 )
             }
@@ -497,7 +524,7 @@ fun LiveShiftDecisionPanel(
                         }
                         Text(qualityLabel, color = if (
                             offerFlow.evidenceStatus == OfferFlowEvidenceStatus.LOW_QUALITY
-                        ) Color(0xFFFFD38A) else DecisionText, fontSize = 9.sp)
+                        ) FleetDesignTokens.Warning else DecisionText, fontSize = 9.sp)
                     }
                 }
                 Text(
@@ -516,7 +543,7 @@ fun LiveShiftDecisionPanel(
                 TextButton(onClick = { expanded = !expanded }, enabled = !interactionLocked) {
                     Text(if (expanded) "إخفاء مدخلات التقييم" else "إعداد بيانات التقييم", color = DecisionAccent, fontSize = 10.sp)
                 }
-                if (isLiveSignal && offer != null && !interactionLocked && telemetry.phase == DrivingPhase.SEARCHING_EMPTY) {
+                if (isLiveSignal && offer != null && !interactionLocked && telemetry.phase.canEvaluateNewOffer()) {
                     TextButton(
                         onClick = {
                             decisionState = decisionSession.dismissCurrentOffer(offer.id)
@@ -524,7 +551,7 @@ fun LiveShiftDecisionPanel(
                             panelStatus = "تم إخفاء بطاقة التقييم فقط؛ لم يحدث أي إجراء على الرحلة."
                         },
                     ) {
-                        Text("إخفاء العرض", color = Color(0xFFFFD38A), fontSize = 10.sp)
+                        Text("إخفاء العرض", color = FleetDesignTokens.Warning, fontSize = 10.sp)
                     }
                 }
             }
@@ -532,32 +559,32 @@ fun LiveShiftDecisionPanel(
             if (expanded && interactionLocked) {
                 Text(
                     "تم تعطيل إدخال البيانات والتفاعل مع العرض أثناء الحركة. ستسمع القرار الصوتي عند اكتمال البيانات وحداثتها.",
-                    color = Color(0xFFFFD38A),
+                    color = FleetDesignTokens.Warning,
                     fontSize = 10.sp,
                 )
             }
-            if (expanded && !interactionLocked && telemetry.phase == DrivingPhase.SEARCHING_EMPTY) {
+            if (expanded && !interactionLocked && telemetry.phase.canEvaluateNewOffer()) {
                 Text("أساس السعر", color = DecisionText, fontWeight = FontWeight.Bold, fontSize = 10.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     Button(
                         onClick = { fareBasis = ShiftFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (fareBasis == ShiftFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE) DecisionAccent else Color(0xFF253B49),
-                            contentColor = if (fareBasis == ShiftFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE) Color(0xFF07121B) else DecisionText,
+                            containerColor = if (fareBasis == ShiftFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE) DecisionAccent else FleetDesignTokens.Border,
+                            contentColor = if (fareBasis == ShiftFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE) FleetDesignTokens.Canvas else DecisionText,
                         ),
                     ) { Text("صافي السائق بعد العمولة", fontSize = 9.sp) }
                     Button(
                         onClick = { fareBasis = ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE },
                         modifier = Modifier.weight(1f),
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = if (fareBasis == ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE) DecisionAccent else Color(0xFF253B49),
-                            contentColor = if (fareBasis == ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE) Color(0xFF07121B) else DecisionText,
+                            containerColor = if (fareBasis == ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE) DecisionAccent else FleetDesignTokens.Border,
+                            contentColor = if (fareBasis == ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE) FleetDesignTokens.Canvas else DecisionText,
                         ),
                     ) { Text("السعر قبل العمولة", fontSize = 9.sp) }
                 }
                 Text(
-                    "أدخل زمن الرحلة وزمن الرجوع الفارغ كلًا على حدة. لا تترك زمن الرجوع مجهولًا ولا تكتب 0 إلا إذا كنت متأكدًا أنه لا يوجد رجوع فارغ.",
+                    "أدخل زمن الوصول للاستلام وزمن الرحلة وزمن الرجوع الفارغ كلًا على حدة. لا تترك أي زمن مجهولًا ولا تكتب 0 إلا إذا لم توجد هذه المرحلة.",
                     color = DecisionMuted,
                     fontSize = 9.sp,
                 )
@@ -573,10 +600,24 @@ fun LiveShiftDecisionPanel(
                     DecisionNumberField("الرجوع الفارغ كم", emptyReturnDistance, { emptyReturnDistance = it }, Modifier.weight(1f))
                     DecisionNumberField("زمن الرجوع دقيقة", emptyReturnDuration, { emptyReturnDuration = it }, Modifier.weight(1f))
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    DecisionNumberField(
+                        "زمن الوصول دقيقة",
+                        pickupApproachDuration,
+                        { pickupApproachDuration = it },
+                        Modifier.weight(1f),
+                    )
+                    DecisionNumberField(
+                        "زمن الرحلة دقيقة",
+                        durationMinutes,
+                        { durationMinutes = it },
+                        Modifier.weight(1f),
+                    )
+                }
                 DecisionNumberField(
-                    "زمن الرحلة بالراكب دقيقة",
-                    durationMinutes,
-                    { durationMinutes = it },
+                    "زمن الرجوع الفارغ دقيقة",
+                    emptyReturnDuration,
+                    { emptyReturnDuration = it },
                     Modifier.fillMaxWidth(),
                 )
                 DecisionNumberField(
@@ -623,6 +664,24 @@ private fun manualNumber(text: String): SourcedValue<Double> {
     return SourcedValue(parsed, ShiftInputSource.MANUAL_ENTRY)
 }
 
+
+private fun VehicleOperatingProfile?.rentalAllocationFor(cycleDurationMinutes: Double?): SourcedValue<Double> {
+    val allocation = VehicleRentalAllocationEngine.allocate(this, cycleDurationMinutes)
+    return when (allocation.status) {
+        VehicleRentalAllocationStatus.NOT_CONFIGURED ->
+            SourcedValue(0.0, ShiftInputSource.DERIVED)
+        VehicleRentalAllocationStatus.READY ->
+            SourcedValue(allocation.allocatedCostEgp, ShiftInputSource.VEHICLE_PROFILE)
+        VehicleRentalAllocationStatus.NEEDS_DATA ->
+            SourcedValue(null, null)
+        VehicleRentalAllocationStatus.INVALID_INPUT ->
+            SourcedValue(Double.NaN, ShiftInputSource.VEHICLE_PROFILE)
+    }
+}
+
+private fun String.toFiniteOrNull(): Double? =
+    LocalizedDecimalInput.parse(this)?.takeIf { it.isFinite() }
+
 private fun profileNumber(value: Double?): SourcedValue<Double> =
     if (value == null) SourcedValue(null, null)
     else SourcedValue(value, ShiftInputSource.VEHICLE_PROFILE)
@@ -642,11 +701,14 @@ private fun fieldArabicName(field: String): String = when (field) {
     "pickupDistanceKm" -> "مسافة الوصول"
     "tripDistanceKm" -> "مسافة الرحلة"
     "emptyReturnDistanceKm" -> "مسافة الرجوع الفارغ"
+    "pickupApproachDurationMinutes" -> "زمن الوصول للاستلام"
     "emptyReturnDurationMinutes" -> "زمن الرجوع الفارغ"
     "rideDurationMinutes" -> "زمن الرحلة بالراكب"
     "totalDurationMinutes" -> "زمن دورة التشغيل"
     "fuelConsumptionLitersPer100Km" -> "استهلاك الوقود"
     "fuelPriceEgpPerLiter" -> "سعر الوقود"
+    "blendedFuelCostEgpPerKm" -> "تكلفة الوقود المجمعة لكل كم"
+    "allocatedRentalCostEgp" -> "حصة إيجار الوردية/اليوم"
     "maintenanceCostEgpPerKm" -> "الصيانة لكل كم"
     "otherCostEgp" -> "تكاليف أخرى"
     "minimumNetPerHourEgp" -> "هدف الساعة"
@@ -662,4 +724,14 @@ private fun sourceArabicName(source: ShiftInputSource): String = when (source) {
     ShiftInputSource.VEHICLE_PROFILE -> "ملف السيارة"
     ShiftInputSource.LOCAL_HISTORY -> "السجل المحلي"
     ShiftInputSource.DERIVED -> "محسوب"
+}
+
+
+private fun DrivingPhase.canEvaluateNewOffer(): Boolean = when (this) {
+    DrivingPhase.SEARCHING_EMPTY,
+    DrivingPhase.EMPTY_RETURNING,
+    DrivingPhase.REPOSITIONING -> true
+    DrivingPhase.UNKNOWN,
+    DrivingPhase.APPROACHING_PICKUP_UNPAID,
+    DrivingPhase.PASSENGER_ONBOARD -> false
 }

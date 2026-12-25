@@ -43,7 +43,10 @@ data class ShiftOperationalFacts(
     val maintenanceCostEgpPerKm: SourcedValue<Double>,
     val otherCostEgp: SourcedValue<Double>,
     val minimumNetPerHourEgp: SourcedValue<Double>,
-    val minimumNetPerKmEgp: SourcedValue<Double>
+    val minimumNetPerKmEgp: SourcedValue<Double>,
+    val blendedFuelCostEgpPerKm: SourcedValue<Double> = SourcedValue(null, null),
+    val allocatedRentalCostEgp: SourcedValue<Double> = SourcedValue(0.0, ShiftInputSource.DERIVED),
+    val pickupApproachDurationMinutes: SourcedValue<Double> = SourcedValue(null, null),
 )
 
 /**
@@ -59,6 +62,8 @@ data class ShiftDecisionCard(
     val netPerHourEgp: Double?,
     val netPerKmEgp: Double?,
     val totalDistanceKm: Double?,
+    val fuelCostEgp: Double? = null,
+    val rentalCostEgp: Double? = null,
     val missingFields: List<String>,
     val invalidFields: List<String>,
     val provenance: Map<String, ShiftInputSource>,
@@ -119,14 +124,21 @@ class ShiftDecisionCoordinator(
             notification.estimatedDurationMinutes
         )
         val returnDuration = operations.emptyReturnDurationMinutes
+        val pickupDuration = operations.pickupApproachDurationMinutes
 
         val missingDurationFields = buildList {
+            if (pickupDuration.value == null || pickupDuration.source == null) {
+                add("pickupApproachDurationMinutes")
+            }
             if (rideDuration.value == null || rideDuration.source == null) add("rideDurationMinutes")
             if (returnDuration.value == null || returnDuration.source == null) {
                 add("emptyReturnDurationMinutes")
             }
         }
         val invalidDurationFields = buildList {
+            pickupDuration.value?.let {
+                if (!it.isFinite() || it < 0.0) add("pickupApproachDurationMinutes")
+            }
             rideDuration.value?.let {
                 if (!it.isFinite() || it <= 0.0) add("rideDurationMinutes")
             }
@@ -144,6 +156,7 @@ class ShiftDecisionCoordinator(
         }
         val invalid = baseInvalid + invalidDurationFields
         val durationProvenance = buildMap<String, ShiftInputSource> {
+            pickupDuration.source?.let { put("pickupApproachDurationMinutes", it) }
             rideDuration.source?.let { put("rideDurationMinutes", it) }
             returnDuration.source?.let { put("emptyReturnDurationMinutes", it) }
         }
@@ -195,12 +208,14 @@ class ShiftDecisionCoordinator(
             notification.estimatedDurationMinutes
         )
         val returnDuration = operations.emptyReturnDurationMinutes
+        val pickupDuration = operations.pickupApproachDurationMinutes
         val totalDuration: SourcedValue<Double> = if (
+            pickupDuration.value != null && pickupDuration.source != null &&
             duration.value != null && duration.source != null &&
             returnDuration.value != null && returnDuration.source != null
         ) {
             SourcedValue(
-                duration.value + returnDuration.value,
+                pickupDuration.value + duration.value + returnDuration.value,
                 ShiftInputSource.DERIVED,
             )
         } else {
@@ -220,6 +235,8 @@ class ShiftDecisionCoordinator(
             otherCostEgp = operations.otherCostEgp,
             minimumNetPerHourEgp = operations.minimumNetPerHourEgp,
             minimumNetPerKmEgp = operations.minimumNetPerKmEgp,
+            blendedFuelCostEgpPerKm = operations.blendedFuelCostEgpPerKm,
+            allocatedRentalCostEgp = operations.allocatedRentalCostEgp,
         )
     }
 
@@ -283,6 +300,8 @@ class ShiftDecisionCoordinator(
             netPerHourEgp = netPerHourEgp,
             netPerKmEgp = netPerKmEgp,
             totalDistanceKm = totalDistanceKm,
+            fuelCostEgp = fuelCostEgp,
+            rentalCostEgp = rentalCostEgp,
             missingFields = missingFields,
             invalidFields = invalidFields,
             provenance = provenance

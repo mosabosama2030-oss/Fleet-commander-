@@ -80,7 +80,9 @@ object UnifiedDrivingDecisionLoop {
                 "حدد هل تبحث عن رحلة، أم تتجه إلى الراكب، أم يوجد راكب معك.",
                 "لا يمكن دمج قرارات العرض والحركة دون مرحلة تشغيل صريحة.",
             )
-            DrivingPhase.SEARCHING_EMPTY -> Unit
+            DrivingPhase.SEARCHING_EMPTY,
+            DrivingPhase.EMPTY_RETURNING,
+            DrivingPhase.REPOSITIONING -> Unit
         }
 
         val freshness = RideOfferFreshnessPolicy.evaluate(frame.latestOffer, frame.nowEpochMillis)
