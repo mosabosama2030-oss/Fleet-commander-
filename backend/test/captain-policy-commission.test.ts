@@ -55,6 +55,18 @@ describe('FC-ASST-01 captain policy evidence', () => {
       },
     };
     assert.ok(policyIssues(invalid).includes('CONFIRMED_NETSHIFTTARGET_INVALID'));
+
+    const mismatchedDerived = {
+      ...CAPTAIN_POLICY,
+      derived: {
+        ...CAPTAIN_POLICY.derived,
+        preCommissionRevenuePerKm: {
+          ...CAPTAIN_POLICY.derived.preCommissionRevenuePerKm,
+          amountMinor: 876,
+        },
+      },
+    };
+    assert.ok(policyIssues(mismatchedDerived).includes('DERIVED_PRECOMMISSION_KILOMETRE_REVENUE_MISMATCH'));
     assert.ok(policyIssues(null).includes('POLICY_NOT_OBJECT'));
   });
 });
