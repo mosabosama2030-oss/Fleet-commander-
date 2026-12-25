@@ -304,7 +304,7 @@ private fun EconomicsResultView(result: RideOfferEconomicsResult) {
 private fun VehicleOperatingProfile?.rentalAllocationFor(cycleDurationMinutes: Double?): Double? {
     val allocation = VehicleRentalAllocationEngine.allocate(this, cycleDurationMinutes)
     return when (allocation.status) {
-        VehicleRentalAllocationStatus.NOT_CONFIGURED -> 0.0
+        VehicleRentalAllocationStatus.NO_RENT_CONFIRMED -> 0.0
         VehicleRentalAllocationStatus.READY -> allocation.allocatedCostEgp
         VehicleRentalAllocationStatus.NEEDS_DATA,
         VehicleRentalAllocationStatus.INVALID_INPUT -> null
