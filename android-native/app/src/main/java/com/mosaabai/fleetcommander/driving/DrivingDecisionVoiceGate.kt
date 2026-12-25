@@ -39,7 +39,12 @@ class DrivingDecisionVoiceGate(
 
     @Synchronized
     fun nextMessage(input: DrivingOfferVoiceInput): String? {
-        if (!input.voiceEnabled || input.phase != DrivingPhase.SEARCHING_EMPTY) return null
+        if (!input.voiceEnabled || input.phase !in setOf(
+                DrivingPhase.SEARCHING_EMPTY,
+                DrivingPhase.EMPTY_RETURNING,
+                DrivingPhase.REPOSITIONING,
+            )
+        ) return null
 
         val speed = input.speedKmh ?: return null
         if (!speed.isFinite() || speed < movingThresholdKmh) return null

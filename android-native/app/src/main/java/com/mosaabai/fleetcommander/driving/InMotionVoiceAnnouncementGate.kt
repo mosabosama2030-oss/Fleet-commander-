@@ -174,5 +174,6 @@ class InMotionVoiceAnnouncementGate(
         DrivingPhase.SEARCHING_EMPTY -> InMotionPhase.SEARCHING_EMPTY
         DrivingPhase.APPROACHING_PICKUP_UNPAID -> InMotionPhase.APPROACHING_PICKUP_UNPAID
         DrivingPhase.PASSENGER_ONBOARD -> InMotionPhase.PASSENGER_ONBOARD
+        DrivingPhase.EMPTY_RETURNING, DrivingPhase.REPOSITIONING -> InMotionPhase.SEARCHING_EMPTY
     }
 }
