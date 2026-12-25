@@ -107,10 +107,10 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 
-private val DrivingPanelBackground = Color(0xFF10212D)
-private val DrivingPanelText = Color(0xFFEAF4F7)
-private val DrivingPanelMuted = Color(0xFF9CB0BC)
-private val DrivingPanelAccent = Color(0xFF42E6D0)
+private val DrivingPanelBackground = FleetDesignTokens.Surface
+private val DrivingPanelText = FleetDesignTokens.TextPrimary
+private val DrivingPanelMuted = FleetDesignTokens.TextMuted
+private val DrivingPanelAccent = FleetDesignTokens.Accent
 
 /**
  * Live GPS and in-motion advice. Phase is always selected explicitly by the driver;
@@ -766,7 +766,7 @@ fun LiveDrivingPanel(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = FleetDesignTokens.CardShape,
         colors = CardDefaults.cardColors(containerColor = DrivingPanelBackground),
     ) {
         Column(
