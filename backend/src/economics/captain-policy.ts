@@ -188,5 +188,82 @@ export function policyIssues(candidate: unknown = CAPTAIN_POLICY): readonly stri
     }
   }
 
+  const derived = policy['derived'];
+  if (derived === null || typeof derived !== 'object') {
+    issues.push('POLICY_DERIVED_INPUTS_MISSING');
+  } else {
+    const values = derived as Record<string, unknown>;
+    const derivedFields = [
+      'preCommissionShiftRevenue',
+      'preCommissionRevenuePerHour',
+      'preCommissionRevenuePerKm',
+    ] as const;
+    for (const field of derivedFields) {
+      const value = values[field];
+      if (value === null || typeof value !== 'object') {
+        issues.push(`DERIVED_${field.toUpperCase()}_MISSING`);
+        continue;
+      }
+      const record = value as Record<string, unknown>;
+      if (typeof record['amountMinor'] !== 'number' || !Number.isSafeInteger(record['amountMinor']) ||
+          record['amountMinor'] <= 0 || record['evidence'] !== 'DERIVED' ||
+          record['unit'] !== 'EGP_MINOR' ||
+          typeof record['derivation'] !== 'string' || record['derivation'].trim() === '') {
+        issues.push(`DERIVED_${field.toUpperCase()}_INVALID`);
+      }
+    }
+
+    // Verify stored derived figures against the verified source inputs; never trust a copied ratio.
+    const confirmedValues = confirmed !== null && typeof confirmed === 'object'
+      ? confirmed as Record<string, unknown>
+      : null;
+    const amount = (field: string): number | null => {
+      const item = confirmedValues?.[field];
+      if (item === null || typeof item !== 'object') return null;
+      const value = (item as Record<string, unknown>)['amountMinor'];
+      return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
+    };
+    const count = (field: string): number | null => {
+      const item = confirmedValues?.[field];
+      if (item === null || typeof item !== 'object') return null;
+      const value = (item as Record<string, unknown>)['value'];
+      return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
+    };
+    const stored = (field: string): number | null => {
+      const item = values[field];
+      if (item === null || typeof item !== 'object') return null;
+      const value = (item as Record<string, unknown>)['amountMinor'];
+      return typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null;
+    };
+
+    const target = amount('netShiftTarget');
+    const rent = amount('rentalPerShift');
+    const fuel = amount('fuelAllowancePerShift');
+    const minutes = count('shiftDuration');
+    const distance = count('maximumShiftDistance');
+    const shiftRevenue = stored('preCommissionShiftRevenue');
+    const hourlyRevenue = stored('preCommissionRevenuePerHour');
+    const kilometreRevenue = stored('preCommissionRevenuePerKm');
+
+    if (target !== null && rent !== null && fuel !== null && shiftRevenue !== null &&
+        BigInt(shiftRevenue) !== BigInt(target) + BigInt(rent) + BigInt(fuel)) {
+      issues.push('DERIVED_PRECOMMISSION_SHIFT_REVENUE_MISMATCH');
+    }
+    if (shiftRevenue !== null && minutes !== null && hourlyRevenue !== null) {
+      const numerator = BigInt(shiftRevenue) * 60n;
+      if (numerator % BigInt(minutes) !== 0n ||
+          numerator / BigInt(minutes) !== BigInt(hourlyRevenue)) {
+        issues.push('DERIVED_PRECOMMISSION_HOURLY_REVENUE_MISMATCH');
+      }
+    }
+    if (shiftRevenue !== null && distance !== null && kilometreRevenue !== null) {
+      const numerator = BigInt(shiftRevenue);
+      if (numerator % BigInt(distance) !== 0n ||
+          numerator / BigInt(distance) !== BigInt(kilometreRevenue)) {
+        issues.push('DERIVED_PRECOMMISSION_KILOMETRE_REVENUE_MISMATCH');
+      }
+    }
+  }
+
   return Object.freeze(issues);
 }
