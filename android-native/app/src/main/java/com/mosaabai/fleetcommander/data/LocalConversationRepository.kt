@@ -34,7 +34,7 @@ class LocalConversationRepository(context: Context) {
     private val backingFile = File(appContext.filesDir, FILE_NAME)
     private val atomicFile = AtomicFile(backingFile)
 
-    private inline fun <T> locked(block: () -> T): T =
+    private fun <T> locked(block: () -> T): T =
         AtomicFileLockRegistry.withLock(backingFile, block)
 
     fun load(): List<ChatMessage> = loadState().messages
