@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -95,11 +96,11 @@ private enum class CommanderDestination(val label: String, val glyph: String) {
     INTELLIGENCE("الذكاء", "✧"),
 }
 
-private val Night = Color(0xFF07121B)
-private val Panel = Color(0xFF10212D)
-private val Teal = Color(0xFF42E6D0)
-private val Violet = Color(0xFF8C7CFF)
-private val Muted = Color(0xFF9CB0BC)
+private val Night = FleetDesignTokens.Canvas
+private val Panel = FleetDesignTokens.Surface
+private val Teal = FleetDesignTokens.Accent
+private val Violet = FleetDesignTokens.Intelligence
+private val Muted = FleetDesignTokens.TextMuted
 
 
 @Composable
@@ -301,13 +302,14 @@ fun FleetCommanderApp() {
 
     MaterialTheme(
         colorScheme = darkColorScheme(
-            primary = Teal,
-            secondary = Violet,
-            background = Night,
-            surface = Panel,
-            onPrimary = Night,
-            onBackground = Color(0xFFEAF4F7),
-            onSurface = Color(0xFFEAF4F7),
+            primary = FleetDesignTokens.Accent,
+            secondary = FleetDesignTokens.Intelligence,
+            background = FleetDesignTokens.Canvas,
+            surface = FleetDesignTokens.Surface,
+            onPrimary = FleetDesignTokens.Canvas,
+            onBackground = FleetDesignTokens.TextPrimary,
+            onSurface = FleetDesignTokens.TextPrimary,
+            error = FleetDesignTokens.Danger,
         ),
     ) {
         androidx.compose.runtime.CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -334,18 +336,13 @@ fun FleetCommanderApp() {
                         modifier = Modifier
                             .weight(1f)
                             .fillMaxWidth()
-                            .background(Brush.verticalGradient(listOf(Color(0xFF0B1B27), Night)))
+                            .background(Brush.verticalGradient(listOf(FleetDesignTokens.CanvasRaised, Night)))
                             .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                            .padding(horizontal = FleetDesignTokens.PageGutter, vertical = 14.dp),
+                        verticalArrangement = Arrangement.spacedBy(FleetDesignTokens.SectionGap),
                     ) {
                         Header(onSettingsClick = { settingsVisible = true })
-                        Text(
-                            selectedDestination.label,
-                            color = Teal,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold,
-                        )
+                        DestinationHeading(selectedDestination)
                         when (selectedDestination) {
                             CommanderDestination.COMMANDER -> {
                                 CommanderHero(
@@ -552,7 +549,7 @@ fun FleetCommanderApp() {
                         }
                         Text(
                             text = storageStatus,
-                            color = if (storageReady) Muted else Color(0xFFFFD38A),
+                            color = if (storageReady) Muted else FleetDesignTokens.Warning,
                             fontSize = 10.sp,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
@@ -560,8 +557,9 @@ fun FleetCommanderApp() {
                     }
 
                     NavigationBar(
-                        containerColor = Color(0xFF081722),
-                        contentColor = Teal,
+                        containerColor = FleetDesignTokens.CanvasRaised,
+                        contentColor = FleetDesignTokens.Accent,
+                        tonalElevation = 8.dp,
                     ) {
                         CommanderDestination.entries.forEach { destination ->
                             NavigationBarItem(
@@ -570,11 +568,11 @@ fun FleetCommanderApp() {
                                 icon = { Text(destination.glyph, fontSize = 17.sp) },
                                 label = { Text(destination.label, fontSize = 9.sp, maxLines = 1) },
                                 colors = NavigationBarItemDefaults.colors(
-                                    selectedIconColor = Teal,
-                                    selectedTextColor = Teal,
-                                    indicatorColor = Color(0xFF183847),
-                                    unselectedIconColor = Muted,
-                                    unselectedTextColor = Muted,
+                                    selectedIconColor = FleetDesignTokens.Accent,
+                                    selectedTextColor = FleetDesignTokens.Accent,
+                                    indicatorColor = FleetDesignTokens.AccentSoft,
+                                    unselectedIconColor = FleetDesignTokens.TextMuted,
+                                    unselectedTextColor = FleetDesignTokens.TextMuted,
                                 ),
                             )
                         }
@@ -585,14 +583,62 @@ fun FleetCommanderApp() {
     }
 }
 @Composable
-private fun Header(onSettingsClick: () -> Unit) {
-    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text("FLEET COMMANDER", color = Teal, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-            Text("القائد الذكي", color = Color(0xFFF1F7F9), fontSize = 23.sp, fontWeight = FontWeight.Bold)
+private fun DestinationHeading(destination: CommanderDestination) {
+    val subtitle = when (destination) {
+        CommanderDestination.COMMANDER -> "مركز القرار والمحادثة"
+        CommanderDestination.OFFERS -> "تقييم العرض قبل القبول"
+        CommanderDestination.DRIVING -> "متابعة الحركة وحالة التشغيل"
+        CommanderDestination.SHIFT -> "أداء الوردية وتكاليف السيارة"
+        CommanderDestination.INTELLIGENCE -> "موصلات النماذج وإعدادات الذكاء"
+    }
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(destination.label, color = FleetDesignTokens.TextPrimary, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = FleetDesignTokens.TextMuted, fontSize = 11.sp)
         }
-        TextButton(onClick = onSettingsClick) {
-            Text("الإعدادات", color = Teal, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Surface(shape = RoundedCornerShape(50), color = FleetDesignTokens.AccentSoft) {
+            Text(
+                "تشغيل محلي",
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                color = FleetDesignTokens.Accent,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.SemiBold,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Header(onSettingsClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = FleetDesignTokens.CardShape,
+        border = BorderStroke(1.dp, FleetDesignTokens.Border),
+        colors = CardDefaults.cardColors(containerColor = FleetDesignTokens.Surface),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = FleetDesignTokens.CardPadding, vertical = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("FLEET COMMANDER", color = FleetDesignTokens.Accent, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                Text("القائد الذكي", color = FleetDesignTokens.TextPrimary, fontSize = 23.sp, fontWeight = FontWeight.Bold)
+                Text("مركز قيادة السائق", color = FleetDesignTokens.TextMuted, fontSize = 10.sp)
+            }
+            Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Surface(shape = RoundedCornerShape(50), color = FleetDesignTokens.SurfaceRaised) {
+                    Text(
+                        "نسخة محلية",
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        color = FleetDesignTokens.TextSecondary,
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Medium,
+                    )
+                }
+                TextButton(onClick = onSettingsClick) {
+                    Text("الإعدادات", color = FleetDesignTokens.Accent, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
         }
     }
 }
@@ -606,37 +652,45 @@ private fun CommanderHero(
     val orbMode = assistantOrbModeFor(voiceState, assistantResponding)
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(26.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF132A38)),
+        shape = FleetDesignTokens.CardShape,
+        border = BorderStroke(1.dp, FleetDesignTokens.BorderStrong),
+        colors = CardDefaults.cardColors(containerColor = FleetDesignTokens.SurfaceRaised),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(2.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Text("مساعدك أثناء الشيفت", color = Muted, fontSize = 11.sp)
-            AssistantNeuralOrb(mode = orbMode, orbSize = 64.dp)
+            Text("مساعدك أثناء الشيفت", color = FleetDesignTokens.TextMuted, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            AssistantNeuralOrb(mode = orbMode, orbSize = 84.dp)
             Text(
                 assistantOrbTitle(orbMode, liveModelEnabled),
-                color = Color.White,
+                color = FleetDesignTokens.TextPrimary,
                 fontWeight = FontWeight.Bold,
-                fontSize = 16.sp,
+                fontSize = 18.sp,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
             )
             Text(
                 assistantOrbHint(orbMode, liveModelEnabled),
-                color = Color(0xFFD1E0E6),
-                fontSize = 10.sp,
+                color = FleetDesignTokens.TextSecondary,
+                fontSize = 11.sp,
                 textAlign = TextAlign.Center,
-                maxLines = 1,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                if (liveModelEnabled) "نموذج Groq / Gemini مختار بعد الاختبار"
-                else "ردود محلية ثابتة · لم يتم تفعيل نموذج حي",
-                color = Teal,
-                fontSize = 9.sp,
-            )
+            Surface(
+                shape = RoundedCornerShape(50),
+                color = if (liveModelEnabled) FleetDesignTokens.AccentSoft else FleetDesignTokens.Surface,
+            ) {
+                Text(
+                    if (liveModelEnabled) "نموذج Groq / Gemini اجتاز اختبار التهيئة"
+                    else "ردود محلية · النموذج الحي غير مفعّل",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                    color = if (liveModelEnabled) FleetDesignTokens.Accent else FleetDesignTokens.Warning,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
         }
     }
 }
@@ -645,14 +699,15 @@ private fun CommanderHero(
 private fun StatusNotice() {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF251F28)),
+        shape = FleetDesignTokens.PanelShape,
+        border = BorderStroke(1.dp, FleetDesignTokens.Border),
+        colors = CardDefaults.cardColors(containerColor = FleetDesignTokens.SurfaceSoft),
     ) {
-        Column(modifier = Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text("حدود النسخة الحالية", color = Color(0xFFFFD38A), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("حدود الاتصال والبيانات", color = FleetDesignTokens.Warning, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text(
                 "المحادثة تستخدم القواعد المحلية حاليًا. محولات Groq/Gemini موجودة لكن الاتصال الخارجي مغلق حتى إثبات المعالجة داخل مصر وضمان التكلفة الصفرية وموافقة Human Director. لا يوجد اتصال مباشر بـ Uber أو DiDi ولا ينفذ التطبيق قبول الرحلات أو النقر أو الأوامر.",
-                color = Color(0xFFE2D9CC),
+                color = FleetDesignTokens.TextSecondary,
                 fontSize = 11.sp,
                 lineHeight = 17.sp,
             )
@@ -668,20 +723,21 @@ private fun MessageBubble(message: ChatMessage) {
     ) {
         Card(
             modifier = Modifier.fillMaxWidth(0.88f),
-            shape = RoundedCornerShape(19.dp),
+            shape = FleetDesignTokens.PanelShape,
+            border = BorderStroke(1.dp, FleetDesignTokens.Border),
             colors = CardDefaults.cardColors(
-                containerColor = if (message.fromCaptain) Color(0xFF183847) else Color(0xFF13212B),
+                containerColor = if (message.fromCaptain) FleetDesignTokens.SurfaceRaised else FleetDesignTokens.AccentSoft,
             ),
         ) {
-            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
+            Column(modifier = Modifier.padding(horizontal = 15.dp, vertical = 13.dp)) {
                 Text(
                     text = if (message.fromCaptain) "أنت" else "القائد",
-                    color = if (message.fromCaptain) Color(0xFFB9C9D1) else Teal,
+                    color = if (message.fromCaptain) FleetDesignTokens.TextMuted else FleetDesignTokens.Accent,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.Bold,
                 )
-                Spacer(Modifier.height(4.dp))
-                Text(message.text, color = Color(0xFFE8F0F3), fontSize = 13.sp, lineHeight = 20.sp)
+                Spacer(Modifier.height(5.dp))
+                Text(message.text, color = FleetDesignTokens.TextPrimary, fontSize = 13.sp, lineHeight = 21.sp)
             }
         }
     }
@@ -703,15 +759,15 @@ private fun Composer(
         value = draft,
         onValueChange = onDraftChange,
         modifier = Modifier.fillMaxWidth(),
-        placeholder = { Text("اكتب سؤالك للقائد…", color = Muted) },
+        placeholder = { Text("اكتب سؤالك للقائد…", color = FleetDesignTokens.TextMuted) },
         minLines = 1,
         maxLines = 3,
-        shape = RoundedCornerShape(18.dp),
+        shape = FleetDesignTokens.ControlShape,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
         keyboardActions = KeyboardActions(onSend = { onSend() }),
         enabled = enabled,
     )
-    Spacer(Modifier.height(8.dp))
+    Spacer(Modifier.height(9.dp))
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -720,26 +776,31 @@ private fun Composer(
         Button(
             onClick = onSend,
             enabled = enabled && draft.isNotBlank(),
-            modifier = Modifier.weight(1f).height(48.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Teal, contentColor = Night),
+            modifier = Modifier.weight(1f).height(FleetDesignTokens.MinimumTouchTarget),
+            shape = FleetDesignTokens.ControlShape,
+            colors = ButtonDefaults.buttonColors(containerColor = FleetDesignTokens.Accent, contentColor = FleetDesignTokens.Canvas),
         ) {
             Text("إرسال", fontWeight = FontWeight.Bold)
         }
         Button(
             onClick = onMic,
             enabled = enabled && voiceInputEnabled,
-            modifier = Modifier.weight(1f).height(48.dp),
-            shape = RoundedCornerShape(16.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF26384C)),
+            modifier = Modifier.weight(1f).height(FleetDesignTokens.MinimumTouchTarget),
+            shape = FleetDesignTokens.ControlShape,
+            colors = ButtonDefaults.buttonColors(containerColor = FleetDesignTokens.SurfaceRaised, contentColor = FleetDesignTokens.TextPrimary),
         ) {
             Text(if (listening) "إيقاف" else "🎙 صوت", fontWeight = FontWeight.Bold)
         }
-        TextButton(onClick = onReadReply, enabled = enabled && voiceOutputEnabled, modifier = Modifier.height(48.dp)) {
-            Text("اقرأ الرد", color = Violet, fontWeight = FontWeight.Bold)
+        TextButton(
+            onClick = onReadReply,
+            enabled = enabled && voiceOutputEnabled,
+            modifier = Modifier.height(FleetDesignTokens.MinimumTouchTarget),
+        ) {
+            Text("اقرأ الرد", color = FleetDesignTokens.Intelligence, fontWeight = FontWeight.Bold)
         }
     }
 }
+
 private fun voiceStateLabel(state: VoiceState): String = when (state) {
     VoiceState.IDLE -> "جاهز"
     VoiceState.LISTENING -> "بيسمعك الآن — قل كلامك ثم انتظر النتيجة"
