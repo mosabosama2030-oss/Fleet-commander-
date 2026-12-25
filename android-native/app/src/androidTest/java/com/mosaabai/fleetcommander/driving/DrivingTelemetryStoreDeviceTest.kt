@@ -17,7 +17,7 @@ class DrivingTelemetryStoreDeviceTest {
     @Test
     fun encryptedPhaseStartAndReturnPhasesRoundTripThroughKeystore() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val isolatedId = "phase-" + UUID.randomUUID()
+        val isolatedId = "phase-" + UUID.randomUUID().toString().replace("-", "").take(20)
         val store = DrivingTelemetryStore(context, isolatedId)
         try {
             val saved = DrivingTelemetrySnapshot(
