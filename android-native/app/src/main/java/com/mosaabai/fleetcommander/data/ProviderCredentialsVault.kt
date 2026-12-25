@@ -47,8 +47,24 @@ data class ProviderVaultSnapshot(
  * The vault file is AES-GCM encrypted with a non-exportable Android Keystore key.
  * API keys are never included in the user's portable conversation backup.
  */
-class ProviderCredentialsVault(context: Context) {
-    private val atomicFile = AtomicFile(File(context.applicationContext.filesDir, FILE_NAME))
+class ProviderCredentialsVault private constructor(
+    private val atomicFile: AtomicFile,
+    private val keyAlias: String,
+) {
+    constructor(context: Context) : this(
+        AtomicFile(File(context.applicationContext.filesDir, FILE_NAME)),
+        KEY_ALIAS,
+    )
+
+    /** Isolated file and Android Keystore alias for instrumentation tests only. */
+    internal constructor(context: Context, isolatedId: String) : this(
+        AtomicFile(File(context.applicationContext.filesDir, "$FILE_NAME.$isolatedId")),
+        "$KEY_ALIAS.$isolatedId",
+    ) {
+        require(isolatedId.matches(Regex("[A-Za-z0-9_-]{1,40}"))) {
+            "Instrumentation storage ID must be short and filesystem-safe"
+        }
+    }
 
     private fun <T> locked(block: () -> T): T =
         AtomicFileLockRegistry.withLock(atomicFile.baseFile, block)
@@ -140,7 +156,7 @@ class ProviderCredentialsVault(context: Context) {
     fun clear() = locked {
         atomicFile.delete()
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS)
+        if (keyStore.containsAlias(keyAlias)) keyStore.deleteEntry(keyAlias)
     }
 
     private fun write(snapshot: ProviderVaultSnapshot) {
@@ -241,13 +257,13 @@ class ProviderCredentialsVault(context: Context) {
 
     private fun getOrCreateKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
+        val existing = keyStore.getKey(keyAlias, null) as? SecretKey
         if (existing != null) return existing
 
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         generator.init(
             KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
+                keyAlias,
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
             )
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
