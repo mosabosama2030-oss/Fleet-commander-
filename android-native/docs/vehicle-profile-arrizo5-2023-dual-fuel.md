@@ -74,7 +74,7 @@ The following implementation has been added to this PR branch; it is not yet in 
 Safety boundaries:
 - The existing legacy liquid-fuel fields remain intact for other vehicles and old encrypted records.
 - Do not enter EGP 1.50/km into a litres/100 km or fuel-price field.
-- The app does not assume the shift lasts 10 hours or the full day lasts 24 hours. The driver must enter the actual coverage minutes. Missing coverage produces NEEDS_DATA for rental-adjusted advice.
+- The captain's standard shift coverage is 480 minutes. Any different paid interval must be entered explicitly; missing coverage produces NEEDS_DATA for rental-adjusted advice. No full-day coverage is configured.
 - The rental-period ledger stores timed, non-overlapping intervals. Manual entries now require start/end offsets from rental-period start; GPS foreground-service phase changes automatically append pickup, passenger, empty-return, reposition, and search/wait intervals with deterministic IDs, so retries are idempotent. The driver still records idle/unused periods manually to complete the coverage. Timed intervals cannot overlap, cannot exceed the paid coverage, and duration must match start/end. Legacy duration-only entries are preserved, but cannot be mixed with timed entries in one period until corrected/re-entered. Period close still requires exact minute and EGP reconciliation to one selected rental amount.
 - The EGP 2.26/km maintenance reserve remains a proposed profile input; this PR does not establish it as a measured cost.
 - DEC-03 now records the driver-approved personal vehicle inputs only. Global profitability thresholds, platform fare rules, commission assumptions and universal financial policies remain BLOCKED pending separate Human Director approval.
@@ -120,5 +120,5 @@ nd in-motion cost output on a physical Android device.
 
 tance floors. Those figures are not approved inputs for this converted dual-fuel vehicle and must not be combined with this profile or treated as active.
 - Keep PR #182 and PR #183 unmerged until their overlapping documentation is reconciled by the Human Director. This document does not authorize merging either PR.
-- The EGP 2.26/km maintenance/wear reserve remains PROPOSED. The EGP 2,000 shift target is provisionally interpreted as driver payout after platform fees; the fare basis must still be confirmed in the offer/shift record.
+- The EGP 2.26/km maintenance/wear reserve, EGP 1.50/km blended fuel rate and EGP 800/full-day rent remain PROPOSED. The captain's EGP 1,000 shift target is confirmed NET; each offer still requires an explicit gross-versus-driver-payout fare basis before commission is applied.
 - Runtime implementation has been added to this unmerged PR branch and remains NOT VALIDATED on a physical phone. The current implementation includes V8 ledger persistence and emulator smoke tests, but this does not mean it is present on main or in a released APK.
