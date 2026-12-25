@@ -668,8 +668,8 @@ private fun manualNumber(text: String): SourcedValue<Double> {
 private fun VehicleOperatingProfile?.rentalAllocationFor(cycleDurationMinutes: Double?): SourcedValue<Double> {
     val allocation = VehicleRentalAllocationEngine.allocate(this, cycleDurationMinutes)
     return when (allocation.status) {
-        VehicleRentalAllocationStatus.NOT_CONFIGURED ->
-            SourcedValue(0.0, ShiftInputSource.DERIVED)
+        VehicleRentalAllocationStatus.NO_RENT_CONFIRMED ->
+            SourcedValue(0.0, ShiftInputSource.VEHICLE_PROFILE)
         VehicleRentalAllocationStatus.READY ->
             SourcedValue(allocation.allocatedCostEgp, ShiftInputSource.VEHICLE_PROFILE)
         VehicleRentalAllocationStatus.NEEDS_DATA ->

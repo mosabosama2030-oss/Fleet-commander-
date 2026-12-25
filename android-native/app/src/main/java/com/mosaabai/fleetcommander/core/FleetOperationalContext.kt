@@ -76,9 +76,12 @@ object FleetOperationalContext {
                     val modeText = if (rentalRate.rentalMode == VehicleRentalMode.PER_SHIFT) "لكل وردية" else "لليوم الكامل"
                     configured += "إيجار السيارة ${String.format(Locale.US, "%.2f", rentalRate.periodAmountEgp)} جنيه $modeText"
                 }
-                VehicleRentalAllocationStatus.NEEDS_DATA -> configured += "الإيجار: مدة التغطية أو النمط يحتاج إلى استكمال"
-                VehicleRentalAllocationStatus.INVALID_INPUT -> configured += "الإيجار: مدخلات غير صالحة"
-                VehicleRentalAllocationStatus.NOT_CONFIGURED -> Unit
+                VehicleRentalAllocationStatus.NO_RENT_CONFIRMED ->
+                    configured += "الإيجار: السائق أكد صراحةً عدم وجود إيجار"
+                VehicleRentalAllocationStatus.NEEDS_DATA ->
+                    configured += "الإيجار: وضع الإيجار أو مدة التغطية يحتاج إلى استكمال"
+                VehicleRentalAllocationStatus.INVALID_INPUT ->
+                    configured += "الإيجار: مدخلات غير صالحة"
             }
             profile.maintenanceCostEgpPerKm
                 ?.takeIf { it.isFinite() && it >= 0.0 }
