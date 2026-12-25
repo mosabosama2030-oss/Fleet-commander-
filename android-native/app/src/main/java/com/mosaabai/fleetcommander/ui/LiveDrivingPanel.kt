@@ -39,6 +39,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mosaabai.fleetcommander.core.LocalizedDecimalInput
+import com.mosaabai.fleetcommander.intelligence.CaptainDecisionEvidenceAdapter
+import com.mosaabai.fleetcommander.intelligence.CaptainDecisionEvidenceInput
+import com.mosaabai.fleetcommander.intelligence.CaptainIntelligenceInput
+import com.mosaabai.fleetcommander.intelligence.CaptainIntelligenceOrchestrator
+import com.mosaabai.fleetcommander.intelligence.CaptainIntelligenceReport
 import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.core.ShiftSessionPolicy
 import com.mosaabai.fleetcommander.driving.DrivingPhase
@@ -102,10 +107,10 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 
-private val DrivingPanelBackground = Color(0xFF10212D)
-private val DrivingPanelText = Color(0xFFEAF4F7)
-private val DrivingPanelMuted = Color(0xFF9CB0BC)
-private val DrivingPanelAccent = Color(0xFF42E6D0)
+private val DrivingPanelBackground = FleetDesignTokens.Surface
+private val DrivingPanelText = FleetDesignTokens.TextPrimary
+private val DrivingPanelMuted = FleetDesignTokens.TextMuted
+private val DrivingPanelAccent = FleetDesignTokens.Accent
 
 /**
  * Live GPS and in-motion advice. Phase is always selected explicitly by the driver;
@@ -178,6 +183,7 @@ fun LiveDrivingPanel(
     val drivingDecisionStabilityGate = remember { DrivingDecisionStabilityGate() }
     val drivingDecisionAnnouncementGate = remember { DrivingDecisionAnnouncementGate() }
     var unifiedDrivingDecision by remember { mutableStateOf<UnifiedDrivingDecision?>(null) }
+    var captainIntelligenceReport by remember { mutableStateOf<CaptainIntelligenceReport?>(null) }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -458,6 +464,61 @@ fun LiveDrivingPanel(
             nowEpochMillis = nowEpochMillis,
         )
     }
+    // Read-only evidence synthesis; it informs the decision but does not perform movement.
+    val evidenceRouteInputs = remember(
+        confirmedDestinationRoutes,
+        manualRouteUsable,
+        alternativeZoneIdText,
+        manualAlternativeTravelKm,
+        manualAlternativeTravelMinutes,
+        alternativeRouteConfirmedAtEpochMillis,
+    ) {
+        buildList {
+            addAll(confirmedDestinationRoutes)
+            if (manualRouteUsable) {
+                add(
+                    ZoneRepositionRouteInput(
+                        zoneId = alternativeZoneIdText.trim(),
+                        travelDistanceKm = manualAlternativeTravelKm,
+                        travelDurationMinutes = manualAlternativeTravelMinutes,
+                        observedAtEpochMillis = alternativeRouteConfirmedAtEpochMillis,
+                    ),
+                )
+            }
+        }
+    }
+    val decisionEvidenceReport = remember(
+        nowEpochMillis,
+        telemetry,
+        activeShiftSession,
+        targetNet,
+        actualNetEgp,
+        remainingMinutes,
+        remainingKilometers,
+        profile,
+        timeValue,
+        currentZoneEstimate,
+        latestRideOffer,
+        evidenceRouteInputs,
+    ) {
+        CaptainDecisionEvidenceAdapter.evaluate(
+            CaptainDecisionEvidenceInput(
+                nowEpochMillis = nowEpochMillis,
+                telemetry = telemetry,
+                activeShift = activeShiftSession,
+                targetNetEgp = targetNet,
+                actualNetEgp = actualNetEgp,
+                remainingMinutes = remainingMinutes,
+                remainingKilometers = remainingKilometers,
+                vehicleProfile = profile,
+                timeValueEgpPerHour = timeValue,
+                currentZone = currentZoneEstimate,
+                latestOffer = latestRideOffer,
+                confirmedRoutes = evidenceRouteInputs,
+            ),
+        )
+    }
+
     val rawMovementCandidateZoneId = when {
         confirmedDestinationRoutes.isNotEmpty() -> zoneRepositionReport?.recommendedZoneId
         manualRouteUsable -> alternativeZoneEstimate?.zoneId
@@ -542,6 +603,13 @@ fun LiveDrivingPanel(
         telemetry.speedKmh,
         gpsFreshness.status,
         stableMovementZoneId,
+        decisionEvidenceReport,
+        shiftGoalForecast,
+        currentZoneOfferFlowBriefing,
+        zoneRepositionReport,
+        evidenceRouteInputs,
+        manualRouteUsable,
+        alternativeZoneIdText,
         nowEpochMillis / 5_000L,
     ) {
         val rawUnifiedDecision = UnifiedDrivingDecisionLoop.evaluate(
@@ -557,7 +625,25 @@ fun LiveDrivingPanel(
                 nowEpochMillis = nowEpochMillis,
             ),
         )
-        unifiedDrivingDecision = drivingDecisionStabilityGate.apply(rawUnifiedDecision, nowEpochMillis)
+        val stableDecision = drivingDecisionStabilityGate.apply(rawUnifiedDecision, nowEpochMillis)
+        val synthesis = CaptainIntelligenceOrchestrator.reconcile(
+            CaptainIntelligenceInput(
+                nowEpochMillis = nowEpochMillis,
+                phase = telemetry.phase,
+                decision = stableDecision,
+                evidence = decisionEvidenceReport,
+                shiftForecast = shiftGoalForecast,
+                zoneOfferFlow = currentZoneOfferFlowBriefing,
+                zoneReposition = zoneRepositionReport,
+                stableMovementZoneId = stableMovementZoneId,
+                confirmedRouteZoneIds = evidenceRouteInputs.mapTo(linkedSetOf()) { it.zoneId },
+                manualConfirmedRouteZoneId = alternativeZoneIdText.trim()
+                    .takeIf { manualRouteUsable },
+                latestOfferId = latestRideOffer?.id,
+            ),
+        )
+        captainIntelligenceReport = synthesis
+        unifiedDrivingDecision = synthesis.finalDecision
     }
 
     LaunchedEffect(unifiedDrivingDecision, voiceOutputEnabled, nowEpochMillis / 5_000L) {
@@ -680,7 +766,7 @@ fun LiveDrivingPanel(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = FleetDesignTokens.CardShape,
         colors = CardDefaults.cardColors(containerColor = DrivingPanelBackground),
     ) {
         Column(
@@ -1031,6 +1117,7 @@ fun LiveDrivingPanel(
                         },
                         color = DrivingPanelAccent, fontSize = 9.sp
                     )
+                    DecisionEvidenceFusionPanel(report = decisionEvidenceReport)
                     Text(
                         "ترتيب عدة وجهات — سطر لكل منطقة: zoneId|المسافة_كم|الوقت_دقيقة",
                         color = DrivingPanelText, fontWeight = FontWeight.Bold, fontSize = 11.sp
@@ -1231,6 +1318,7 @@ fun LiveDrivingPanel(
                     Text(unified.headlineArabic, color = actionColor, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     Text(unified.spokenMessageArabic, color = DrivingPanelText, fontSize = 11.sp)
                     Text(unified.reasonArabic, color = DrivingPanelMuted, fontSize = 10.sp)
+                    CaptainIntelligenceSynthesisPanel(report = captainIntelligenceReport)
                     if (unified.status == UnifiedDrivingDecisionStatus.PENDING_STABILITY) {
                         Text(
                             "لم يتم تثبيت أمر التحرك بعد؛ لا تبدأ إعادة التموضع الآن.",

@@ -32,10 +32,11 @@ on:
       - agent/CHATGPT-1/FC-INMOTION-VOICE-STABILITY-01
       - agent/CHATGPT-1/FC-INBOX-CROSS-INSTANCE-LOCK-01
       - agent/CHATGPT-1/FC-GPS-QUALITY-GATES-01
+      - agent/CHATGPT-1/FC-DECISION-EVIDENCE-FUSION-01
+      - agent/CHATGPT-1/FC-UI-REFRESH-02
       - agent/CHATGPT-1/FC-OFFER-INTAKE-QUALITY-02
       - feat/arrizo5-2023-dual-fuel-economics-profile
       - agent/CHATGPT-1/FC-LLM-AUTO-DISCOVERY-01
-      - agent/CHATGPT-1/FC-UI-REFRESH-02
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"
@@ -63,9 +64,10 @@ on:
       - agent/CHATGPT-1/FC-SEARCH-AREA-BRIEFING-01
       - agent/CHATGPT-1/FC-INMOTION-VOICE-STABILITY-01
       - agent/CHATGPT-1/FC-UNPAID-PICKUP-OVERFLOW-GUARD-01
+      - agent/CHATGPT-1/FC-DECISION-EVIDENCE-FUSION-01
+      - agent/CHATGPT-1/FC-UI-REFRESH-02
       - agent/CHATGPT-1/FC-OFFER-INTAKE-QUALITY-02
       - agent/CHATGPT-1/FC-LLM-AUTO-DISCOVERY-01
-      - agent/CHATGPT-1/FC-UI-REFRESH-02
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"
