@@ -34,6 +34,7 @@ on:
       - agent/CHATGPT-1/FC-GPS-QUALITY-GATES-01
       - agent/CHATGPT-1/FC-DECISION-EVIDENCE-FUSION-01
       - agent/CHATGPT-1/FC-UI-REFRESH-02
+      - agent/CHATGPT-1/FC-UI-REFRESH-01
       - agent/CHATGPT-1/FC-OFFER-INTAKE-QUALITY-02
       - feat/arrizo5-2023-dual-fuel-economics-profile
       - agent/CHATGPT-1/FC-LLM-AUTO-DISCOVERY-01
@@ -66,6 +67,7 @@ on:
       - agent/CHATGPT-1/FC-UNPAID-PICKUP-OVERFLOW-GUARD-01
       - agent/CHATGPT-1/FC-DECISION-EVIDENCE-FUSION-01
       - agent/CHATGPT-1/FC-UI-REFRESH-02
+      - agent/CHATGPT-1/FC-UI-REFRESH-01
       - agent/CHATGPT-1/FC-OFFER-INTAKE-QUALITY-02
       - agent/CHATGPT-1/FC-LLM-AUTO-DISCOVERY-01
     paths:
@@ -125,16 +127,59 @@ jobs:
           "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -f -n fc_ci_api35 -k "system-images;android-35;google_apis;x86_64" --device "pixel_2" <<< "no"
 
       - name: Boot Android emulator
+        shell: bash
         run: |
-          "$ANDROID_HOME/emulator/emulator" -avd fc_ci_api35 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel off > /tmp/fc-emulator.log 2>&1 &
-          adb wait-for-device
-          for attempt in $(seq 1 120); do
-            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+          set -euo pipefail
+          emulator_bin="$ANDROID_HOME/emulator/emulator"
+          emulator_log="/tmp/fc-emulator.log"
+
+          # Prefer hardware acceleration when the GitHub runner exposes KVM;
+          # Android Emulator's auto mode falls back safely when it does not.
+          "$emulator_bin" -accel-check
+
+          "$emulator_bin" -avd fc_ci_api35 \
+            -no-window \
+            -no-audio \
+            -no-boot-anim \
+            -no-snapshot \
+            -no-snapshot-save \
+            -gpu swiftshader_indirect \
+            -accel auto \
+            -memory 2048 \
+            -cores 2 > "$emulator_log" 2>&1 &
+          emulator_pid=$!
+
+          if ! timeout 180 adb wait-for-device; then
+            echo "Android emulator did not become available to ADB within 180 seconds."
+            tail -n 200 "$emulator_log" || true
+            exit 1
+          fi
+
+          boot_completed=""
+          for attempt in $(seq 1 60); do
+            boot_completed="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [ "$boot_completed" = "1" ]; then
               break
             fi
-            sleep 5
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "Android emulator process exited before boot completed."
+              tail -n 200 "$emulator_log" || true
+              exit 1
+            fi
+            sleep 3
           done
-          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+
+          if [ "$boot_completed" != "1" ]; then
+            echo "Android emulator did not finish booting within 180 seconds."
+            adb shell getprop sys.boot_completed 2>/dev/null || true
+            tail -n 200 "$emulator_log" || true
+            exit 1
+          fi
+
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell input keyevent 82 || true
 
       - name: Run Android instrumentation smoke tests
         run: gradle --no-daemon :app:connectedDebugAndroidTest
