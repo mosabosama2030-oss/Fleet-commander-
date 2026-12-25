@@ -1,7 +1,7 @@
 package com.mosaabai.fleetcommander.operations
 
 enum class VehicleRentalAllocationStatus {
-    NOT_CONFIGURED,
+    NO_RENT_CONFIRMED,
     READY,
     NEEDS_DATA,
     INVALID_INPUT,
@@ -38,23 +38,32 @@ object VehicleRentalAllocationEngine {
     fun rate(profile: VehicleOperatingProfile?): VehicleRentalRateAssessment {
         if (profile == null) {
             return VehicleRentalRateAssessment(
-                status = VehicleRentalAllocationStatus.NOT_CONFIGURED,
-                periodAmountEgp = 0.0,
-                rateEgpPerMinute = 0.0,
+                status = VehicleRentalAllocationStatus.NEEDS_DATA,
+                reason = "Load or configure the vehicle profile and explicitly select its rental mode.",
             )
         }
 
         val mode = profile.rentalMode
-        if (mode == null) {
-            val hasRentalAmount = profile.rentalPerShiftEgp != null || profile.rentalFullDayEgp != null
-            return if (hasRentalAmount) {
+            ?: return VehicleRentalRateAssessment(
+                status = VehicleRentalAllocationStatus.NEEDS_DATA,
+                reason = "Select NO_RENT, PER_SHIFT or FULL_DAY before allocating vehicle rental.",
+            )
+
+        if (mode == VehicleRentalMode.NO_RENT) {
+            val hasRentalTerms = profile.rentalPerShiftEgp != null ||
+                profile.rentalFullDayEgp != null ||
+                profile.shiftCoverageMinutes != null ||
+                profile.fullDayCoverageMinutes != null
+            return if (hasRentalTerms) {
                 VehicleRentalRateAssessment(
-                    status = VehicleRentalAllocationStatus.NEEDS_DATA,
-                    reason = "Select PER_SHIFT or FULL_DAY before allocating rental.",
+                    status = VehicleRentalAllocationStatus.INVALID_INPUT,
+                    rentalMode = mode,
+                    reason = "A confirmed no-rent profile cannot also contain rental amounts or coverage.",
                 )
             } else {
                 VehicleRentalRateAssessment(
-                    status = VehicleRentalAllocationStatus.NOT_CONFIGURED,
+                    status = VehicleRentalAllocationStatus.NO_RENT_CONFIRMED,
+                    rentalMode = mode,
                     periodAmountEgp = 0.0,
                     rateEgpPerMinute = 0.0,
                 )
@@ -112,12 +121,13 @@ object VehicleRentalAllocationEngine {
         cycleDurationMinutes: Double?,
     ): VehicleRentalAllocationAssessment {
         val rate = rate(profile)
-        if (rate.status == VehicleRentalAllocationStatus.NOT_CONFIGURED) {
+        if (rate.status == VehicleRentalAllocationStatus.NO_RENT_CONFIRMED) {
             return VehicleRentalAllocationAssessment(
-                status = VehicleRentalAllocationStatus.NOT_CONFIGURED,
+                status = VehicleRentalAllocationStatus.NO_RENT_CONFIRMED,
                 allocatedCostEgp = 0.0,
                 rateEgpPerMinute = 0.0,
                 periodAmountEgp = 0.0,
+                cycleDurationMinutes = cycleDurationMinutes,
             )
         }
         if (rate.status != VehicleRentalAllocationStatus.READY) {

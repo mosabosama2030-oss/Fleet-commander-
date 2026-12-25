@@ -84,6 +84,54 @@ class DriverOperationsRulesTest {
     }
 
     @Test
+    fun confirmedNoRentProfileIsValidButAnUnsetRentalModeRemainsUnconfigured() {
+        val noRent = VehicleOperatingProfile(
+            updatedAtEpochMillis = 1L,
+            blendedFuelCostEgpPerKm = 1.50,
+            maintenanceCostEgpPerKm = 0.8,
+            rentalMode = VehicleRentalMode.NO_RENT,
+        )
+        DriverOperationsRules.validateProfile(noRent)
+
+        val missingMode = noRent.copy(rentalMode = null)
+        DriverOperationsRules.validateProfile(missingMode)
+        assertEquals(
+            VehicleRentalAllocationStatus.NEEDS_DATA,
+            VehicleRentalAllocationEngine.rate(missingMode).status,
+        )
+    }
+
+    @Test
+    fun noRentProfileCannotStartOrPersistAPaidRentalLedger() {
+        val noRent = VehicleOperatingProfile(
+            updatedAtEpochMillis = 1L,
+            blendedFuelCostEgpPerKm = 1.50,
+            maintenanceCostEgpPerKm = 0.8,
+            rentalMode = VehicleRentalMode.NO_RENT,
+        )
+        val start = runCatching {
+            DriverOperationsRules.startRentalPeriod(
+                state = DriverOperationsState(),
+                profile = noRent,
+                startedAtEpochMillis = 2L,
+            )
+        }.exceptionOrNull()
+        assertTrue(start is IllegalArgumentException)
+
+        val invalidPeriod = RentalPeriodLedger(
+            id = "11111111-1111-4111-8111-111111111111",
+            mode = VehicleRentalMode.NO_RENT,
+            amountEgp = 0.0,
+            coverageMinutes = 60.0,
+            startedAtEpochMillis = 2L,
+        )
+        val validation = runCatching {
+            DriverOperationsRules.validateRentalPeriod(invalidPeriod)
+        }.exceptionOrNull()
+        assertTrue(validation is IllegalArgumentException)
+    }
+
+    @Test
     fun validVehicleProfileIsAcceptedAndMissingValuesStayNull() {
         val candidate = profile().copy(fuelPriceEgpPerLiter = null)
         DriverOperationsRules.validateProfile(candidate)
