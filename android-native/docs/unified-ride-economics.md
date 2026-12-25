@@ -44,7 +44,7 @@ Otherwise, use the legacy liquid-fuel pair:
 
 `operatingCosts = fuelCost + rentalCost + maintenanceCost + otherCosts`
 
-The blended-fuel path never synthesizes liquid-fuel quantities. The rental allocation is the selected shift/full-day amount multiplied by the operating-cycle minutes divided by the explicitly configured coverage minutes. Missing mode, coverage or cycle duration returns NEEDS_DATA; it does not assume a 10-hour shift or 24-hour day.
+The blended-fuel path never synthesizes liquid-fuel quantities. For the captain's standard shift, coverage is 480 minutes; a different period requires explicitly sourced coverage. Full-day rental is currently PROPOSED and must not be activated or prefilled. Missing mode, coverage or cycle duration returns NEEDS_DATA.
 
 `net = driverPayout - operatingCosts`
 
