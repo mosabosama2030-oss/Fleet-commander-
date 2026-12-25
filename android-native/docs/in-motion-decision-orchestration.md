@@ -12,7 +12,7 @@ Route the existing deterministic live-offer recommendation to the driver's Egypt
 4. `DrivingDecisionVoiceGate` checks the selected operational phase, live GPS freshness, offer freshness, matching offer ID, completed recommendation, driver-confirmation boundary, and duplicate/cooldown state.
 5. The existing `OnDeviceVoiceController` speaks the recommendation when voice output is enabled.
 
-The voice gate does not recalculate fare, commission, vehicle cost, or shift economics. The existing decision session remains the calculation authority for the live offer and passes the full operating cycle (pickup approach + passenger ride + empty return) to the shared deterministic economics kernel. The canonical kernel can use either legacy liquid fuel inputs or a direct blended EGP/km profile, and includes the allocated share of the selected EGP 500/shift or EGP 800/full-day rental. Missing rent coverage or any required cycle duration returns NEEDS_DATA.
+The voice gate does not recalculate fare, commission, vehicle cost, or shift economics. The existing decision session remains the calculation authority for the live offer and passes the full operating cycle (pickup approach + passenger ride + empty return) to the shared deterministic economics kernel. The captain-confirmed shift inputs are EGP 500 rent, EGP 250 fuel allowance, 480 minutes, a 200 km cap and an EGP 10 net/operating-km offer floor. Whether the fuel allowance covers both CNG and petrol is UNKNOWN. A direct blended fuel input of EGP 1.50/km and EGP 800/full-day rent remain PROPOSED, not defaults or approved charges. The DiDi 8–16 EGP fixed-charge selection rule is also UNKNOWN/PROPOSED. Missing required cost/commission evidence or cycle duration returns NEEDS_DATA.
 
 ## Speech eligibility
 
