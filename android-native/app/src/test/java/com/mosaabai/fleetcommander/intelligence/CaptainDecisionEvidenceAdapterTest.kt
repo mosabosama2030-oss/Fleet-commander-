@@ -45,6 +45,7 @@ class CaptainDecisionEvidenceAdapterTest {
             fuelConsumptionLitersPer100Km = 8.0,
             fuelPriceEgpPerLiter = 17.0,
             maintenanceCostEgpPerKm = 0.8,
+            rentalMode = com.mosaabai.fleetcommander.operations.VehicleRentalMode.NO_RENT,
             updatedAtEpochMillis = now - 30_000L,
         ),
         timeValueEgpPerHour = 40.0,
@@ -131,6 +132,7 @@ class CaptainDecisionEvidenceAdapterTest {
         val dualFuelProfile = VehicleOperatingProfile(
             blendedFuelCostEgpPerKm = 1.50,
             maintenanceCostEgpPerKm = 0.8,
+            rentalMode = com.mosaabai.fleetcommander.operations.VehicleRentalMode.NO_RENT,
             updatedAtEpochMillis = now - 30_000L,
         )
         val report = CaptainDecisionEvidenceAdapter.evaluate(
@@ -153,10 +155,29 @@ class CaptainDecisionEvidenceAdapterTest {
         val invalidDualFuelProfile = VehicleOperatingProfile(
             blendedFuelCostEgpPerKm = Double.NaN,
             maintenanceCostEgpPerKm = 0.8,
+            rentalMode = com.mosaabai.fleetcommander.operations.VehicleRentalMode.NO_RENT,
             updatedAtEpochMillis = now - 30_000L,
         )
         val report = CaptainDecisionEvidenceAdapter.evaluate(
             fullInput().copy(vehicleProfile = invalidDualFuelProfile),
+        )
+
+        assertEquals(DecisionEvidenceReadiness.BLOCKED_REQUIRED_EVIDENCE, report.readiness)
+        assertEquals(
+            DecisionEvidenceDimensionStatus.MISSING,
+            dimension(report, DecisionEvidenceDimension.VEHICLE_PROFILE).status,
+        )
+    }
+
+    @Test
+    fun completeFuelAndMaintenanceWithoutExplicitRentalModeIsNotCompleteVehicleEvidence() {
+        val profileWithoutRentalSelection = VehicleOperatingProfile(
+            blendedFuelCostEgpPerKm = 1.50,
+            maintenanceCostEgpPerKm = 0.8,
+            updatedAtEpochMillis = now - 30_000L,
+        )
+        val report = CaptainDecisionEvidenceAdapter.evaluate(
+            fullInput().copy(vehicleProfile = profileWithoutRentalSelection),
         )
 
         assertEquals(DecisionEvidenceReadiness.BLOCKED_REQUIRED_EVIDENCE, report.readiness)
