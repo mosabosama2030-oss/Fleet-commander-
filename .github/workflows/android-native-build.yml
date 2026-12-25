@@ -33,6 +33,7 @@ on:
       - agent/CHATGPT-1/FC-INBOX-CROSS-INSTANCE-LOCK-01
       - agent/CHATGPT-1/FC-GPS-QUALITY-GATES-01
       - agent/CHATGPT-1/FC-OFFER-INTAKE-QUALITY-02
+      - feat/arrizo5-2023-dual-fuel-economics-profile
     paths:
       - "android-native/**"
       - ".github/workflows/android-native-build.yml"
