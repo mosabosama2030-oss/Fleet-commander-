@@ -142,15 +142,27 @@ object CaptainDecisionEvidenceAdapter {
 
     private fun addVehicleEvidence(input: CaptainDecisionEvidenceInput): DecisionEvidenceObservation? {
         val profile = input.vehicleProfile ?: return null
+        val blendedFuelCost = profile.blendedFuelCostEgpPerKm
         val fuelConsumption = profile.fuelConsumptionLitersPer100Km
         val fuelPrice = profile.fuelPriceEgpPerLiter
         val maintenance = profile.maintenanceCostEgpPerKm
         val timeValue = input.timeValueEgpPerHour
+
+        // A measured/planned blended EGP-per-km value is a complete fuel basis
+        // for dual-fuel vehicles; do not require a fictitious litres/100-km pair.
+        // When no blended value exists, both legacy liquid-fuel fields are required.
+        val fuelEvidenceValid = if (blendedFuelCost != null) {
+            blendedFuelCost.isFinite() && blendedFuelCost in 0.0..10_000.0
+        } else {
+            fuelConsumption?.let { it.isFinite() && it in 1.0..50.0 } == true &&
+                fuelPrice?.let { it.isFinite() && it in 0.01..10_000.0 } == true
+        }
+        val maintenanceEvidenceValid = maintenance?.let { it.isFinite() && it in 0.0..1_000.0 } == true
+        val timeValueEvidenceValid = timeValue?.let { it.isFinite() && it in 0.0..100_000.0 } == true
         if (profile.updatedAtEpochMillis <= 0L ||
-            fuelConsumption?.let { !it.isFinite() || it !in 1.0..50.0 } != false ||
-            fuelPrice?.let { !it.isFinite() || it <= 0.0 } != false ||
-            maintenance?.let { !it.isFinite() || it < 0.0 } != false ||
-            timeValue?.let { !it.isFinite() || it < 0.0 } != false
+            !fuelEvidenceValid ||
+            !maintenanceEvidenceValid ||
+            !timeValueEvidenceValid
         ) return null
 
         return DecisionEvidenceObservation(
