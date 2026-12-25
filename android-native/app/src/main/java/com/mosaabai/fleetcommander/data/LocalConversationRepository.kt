@@ -34,21 +34,24 @@ class LocalConversationRepository(context: Context) {
     private val backingFile = File(appContext.filesDir, FILE_NAME)
     private val atomicFile = AtomicFile(backingFile)
 
+    private inline fun <T> locked(block: () -> T): T =
+        AtomicFileLockRegistry.withLock(backingFile, block)
+
     fun load(): List<ChatMessage> = loadState().messages
 
     /**
      * Decodes both the current app-state archive and legacy conversation-only FCMS files.
      */
-    fun loadState(): FleetAppState {
+    fun loadState(): FleetAppState = locked {
         if (!backingFile.exists() && !File(backingFile.path + ".bak").exists()) {
-            return FleetAppState()
+            return@locked FleetAppState()
         }
 
         val envelope = atomicFile.openRead().use {
             readBounded(it, LOCAL_ENVELOPE_MAX_BYTES)
         }
         val plainText = decryptLocal(envelope)
-        return try {
+        try {
             FleetAppArchiveCodec.decode(plainText)
         } finally {
             plainText.fill(0)
@@ -57,11 +60,11 @@ class LocalConversationRepository(context: Context) {
     }
 
     /** Compatibility helper; preserves any existing shift history. */
-    fun save(messages: List<ChatMessage>) {
+    fun save(messages: List<ChatMessage>) = locked {
         saveState(loadState().copy(messages = messages))
     }
 
-    fun saveState(state: FleetAppState) {
+    fun saveState(state: FleetAppState) = locked {
         val plainText = FleetAppArchiveCodec.encode(state)
         val envelope = try {
             encryptLocal(plainText)
@@ -86,7 +89,7 @@ class LocalConversationRepository(context: Context) {
      * Deletes the encrypted local app state and its device-bound key.
      * Portable backup files created by the user are outside app storage and are not deleted.
      */
-    fun clear() {
+    fun clear() = locked {
         atomicFile.delete()
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         if (keyStore.containsAlias(KEY_ALIAS)) {
@@ -110,7 +113,7 @@ class LocalConversationRepository(context: Context) {
      * Validates and decrypts the complete app backup before touching local state.
      * Legacy FCMS backups are accepted as a conversation with no shift history.
      */
-    fun restoreAppBackup(backup: ByteArray, passphrase: CharArray): FleetAppState {
+    fun restoreAppBackup(backup: ByteArray, passphrase: CharArray): FleetAppState = locked {
         val plainText = ConversationBackupCrypto.decrypt(backup, passphrase)
         val imported = try {
             FleetAppArchiveCodec.decode(plainText)
@@ -120,7 +123,7 @@ class LocalConversationRepository(context: Context) {
         }
         val merged = FleetAppStateMergePolicy.merge(loadState(), imported)
         saveState(merged)
-        return merged
+        merged
     }
 
     /** Compatibility helper for callers that only need the conversation. */
