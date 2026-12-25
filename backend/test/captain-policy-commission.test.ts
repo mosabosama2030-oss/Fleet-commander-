@@ -81,7 +81,9 @@ describe('FC-ASST-01 platform commission', () => {
     assert.equal(ninth.status, 'calculated');
     assert.equal(tenth.status, 'calculated');
     assert.equal(twentieth.status, 'calculated');
-    if (ninth.status !== 'calculated' || tenth.status !== 'calculated' || twentieth.status !== 'calculated') {
+    if (ninth.status !== 'calculated' || ninth.platform !== 'uber' ||
+        tenth.status !== 'calculated' || tenth.platform !== 'uber' ||
+        twentieth.status !== 'calculated' || twentieth.platform !== 'uber') {
       throw new Error('Expected calculated Uber results');
     }
     assert.equal(ninth.commissionMinor, 0);
