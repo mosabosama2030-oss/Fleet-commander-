@@ -39,6 +39,9 @@ class ShiftDataQualityAnalyzerTest {
         other: Double? = 0.0,
         targetHour: Double? = 150.0,
         targetKm: Double? = 15.0,
+        blendedFuel: Double? = null,
+        allocatedRental: Double? = 0.0,
+        pickupDuration: Double? = 5.0,
     ) = ShiftOperationalFacts(
         fareManualOverrideEgp = value(fareOverride),
         fareBasis = value(fareBasis),
@@ -69,6 +72,15 @@ class ShiftDataQualityAnalyzerTest {
             targetKm,
             if (targetKm == null) null else ShiftInputSource.VEHICLE_PROFILE,
         ),
+        blendedFuelCostEgpPerKm = value(
+            blendedFuel,
+            if (blendedFuel == null) null else ShiftInputSource.VEHICLE_PROFILE,
+        ),
+        allocatedRentalCostEgp = value(
+            allocatedRental,
+            if (allocatedRental == null) null else ShiftInputSource.VEHICLE_PROFILE,
+        ),
+        pickupApproachDurationMinutes = value(pickupDuration),
     )
 
     private fun card(
@@ -94,8 +106,8 @@ class ShiftDataQualityAnalyzerTest {
         val report = ShiftDataQualityAnalyzer.analyze(notification(), operations(), card())
 
         assertEquals(100, report.completenessPercent)
-        assertEquals(13, report.requiredFieldCount)
-        assertEquals(13, report.completeFieldCount)
+        assertEquals(15, report.requiredFieldCount)
+        assertEquals(15, report.completeFieldCount)
         assertEquals(ShiftDataReadiness.READY_FOR_DRIVER_REVIEW, report.readiness)
     }
 
@@ -113,7 +125,7 @@ class ShiftDataQualityAnalyzerTest {
             ),
         )
 
-        assertEquals(14, report.requiredFieldCount)
+        assertEquals(16, report.requiredFieldCount)
         assertEquals(ShiftDataReadiness.BLOCKED, report.readiness)
         assertTrue(report.missingFields.contains("commissionPercent"))
     }
@@ -130,7 +142,7 @@ class ShiftDataQualityAnalyzerTest {
             ),
         )
 
-        assertEquals(84, report.completenessPercent)
+        assertEquals(86, report.completenessPercent)
         assertEquals(1, report.missingFields.size)
         assertEquals(1, report.invalidFields.size)
         assertEquals(ShiftDataReadiness.BLOCKED, report.readiness)
@@ -147,8 +159,40 @@ class ShiftDataQualityAnalyzerTest {
             ),
         )
 
-        assertEquals(92, report.completenessPercent)
+        assertEquals(93, report.completenessPercent)
         assertTrue(report.missingFields.contains("emptyReturnDurationMinutes"))
+        assertEquals(ShiftDataReadiness.BLOCKED, report.readiness)
+    }
+
+    @Test
+    fun blendedFuelReplacesLegacyFuelPairInCompletenessRequirements() {
+        val report = ShiftDataQualityAnalyzer.analyze(
+            notification(),
+            operations(blendedFuel = 1.50, fuelConsumption = null, fuelPrice = null),
+            card(
+                recommendation = ShiftRecommendation.ACCEPT,
+                missing = listOf("fuelConsumptionLitersPer100Km", "fuelPriceEgpPerLiter"),
+            ),
+        )
+        assertEquals(14, report.requiredFieldCount)
+        assertEquals(14, report.completeFieldCount)
+        assertEquals(100, report.completenessPercent)
+        assertTrue(report.missingFields.isEmpty())
+        assertEquals(ShiftDataReadiness.READY_FOR_DRIVER_REVIEW, report.readiness)
+    }
+
+    @Test
+    fun missingPickupApproachDurationBlocksCompleteness() {
+        val report = ShiftDataQualityAnalyzer.analyze(
+            notification(),
+            operations(pickupDuration = null),
+            card(
+                recommendation = ShiftRecommendation.NEEDS_DATA,
+                missing = listOf("pickupApproachDurationMinutes"),
+            ),
+        )
+        assertEquals(93, report.completenessPercent)
+        assertTrue(report.missingFields.contains("pickupApproachDurationMinutes"))
         assertEquals(ShiftDataReadiness.BLOCKED, report.readiness)
     }
 

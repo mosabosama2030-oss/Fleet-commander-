@@ -74,6 +74,8 @@ import com.mosaabai.fleetcommander.driving.LocationTrackingPermissionBlockReason
 import com.mosaabai.fleetcommander.driving.LocationTrackingPermissionPolicy
 import com.mosaabai.fleetcommander.operations.DriverOperationsState
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
+import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationEngine
+import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationStatus
 import com.mosaabai.fleetcommander.operations.RideLogStatus
 import com.mosaabai.fleetcommander.operations.ZoneOperatingSample
 import com.mosaabai.fleetcommander.operations.ZoneOperatingSampleRules
@@ -338,19 +340,31 @@ fun LiveDrivingPanel(
         fuelConsumptionLitersPer100Km = profile?.fuelConsumptionLitersPer100Km,
         fuelPriceEgpPerLiter = profile?.fuelPriceEgpPerLiter,
         maintenanceCostEgpPerKm = profile?.maintenanceCostEgpPerKm,
+        blendedFuelCostEgpPerKm = profile?.blendedFuelCostEgpPerKm,
         unobservedGapCount = telemetry.unobservedGapCount,
     )
+    val vehicleProfileForCosts = profile?.takeIf { saved ->
+        (saved.blendedFuelCostEgpPerKm != null ||
+            (saved.fuelConsumptionLitersPer100Km != null && saved.fuelPriceEgpPerLiter != null)) &&
+            saved.maintenanceCostEgpPerKm != null
+    }
+    val rentalRate = VehicleRentalAllocationEngine.rate(vehicleProfileForCosts)
+    val rentalCostPerMinute = when (rentalRate.status) {
+        VehicleRentalAllocationStatus.NOT_CONFIGURED -> 0.0
+        VehicleRentalAllocationStatus.READY -> rentalRate.rateEgpPerMinute
+        VehicleRentalAllocationStatus.NEEDS_DATA,
+        VehicleRentalAllocationStatus.INVALID_INPUT -> null
+    }
     val vehicleCosts = if (
-        profile?.fuelConsumptionLitersPer100Km != null &&
-        profile.fuelPriceEgpPerLiter != null &&
-        profile.maintenanceCostEgpPerKm != null &&
-        timeValue != null
+        vehicleProfileForCosts != null && timeValue != null && rentalCostPerMinute != null
     ) {
         InMotionVehicleCosts(
-            fuelConsumptionLitersPer100Km = profile.fuelConsumptionLitersPer100Km,
-            fuelPriceEgpPerLiter = profile.fuelPriceEgpPerLiter,
-            maintenanceCostEgpPerKm = profile.maintenanceCostEgpPerKm,
+            fuelConsumptionLitersPer100Km = vehicleProfileForCosts.fuelConsumptionLitersPer100Km,
+            fuelPriceEgpPerLiter = vehicleProfileForCosts.fuelPriceEgpPerLiter,
+            maintenanceCostEgpPerKm = vehicleProfileForCosts.maintenanceCostEgpPerKm!!,
             timeValueEgpPerHour = timeValue,
+            blendedFuelCostEgpPerKm = vehicleProfileForCosts.blendedFuelCostEgpPerKm,
+            rentalCostEgpPerMinute = rentalCostPerMinute,
         )
     } else null
 
@@ -450,7 +464,7 @@ fun LiveDrivingPanel(
             nowEpochMillis = nowEpochMillis,
         )
     }
-    // A read-only cross-feature evidence summary. It never authorizes or performs movement.
+    // Read-only evidence synthesis; it informs the decision but does not perform movement.
     val evidenceRouteInputs = remember(
         confirmedDestinationRoutes,
         manualRouteUsable,
@@ -823,6 +837,10 @@ fun LiveDrivingPanel(
                         PhaseButton("إلى الراكب", DrivingPhase.APPROACHING_PICKUP_UNPAID, telemetry.phase, ::choosePhase)
                         PhaseButton("مع راكب", DrivingPhase.PASSENGER_ONBOARD, telemetry.phase, ::choosePhase)
                         PhaseButton("غير محدد", DrivingPhase.UNKNOWN, telemetry.phase, ::choosePhase)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                        PhaseButton("رجوع فارغ", DrivingPhase.EMPTY_RETURNING, telemetry.phase, ::choosePhase)
+                        PhaseButton("انتقال منطقة", DrivingPhase.REPOSITIONING, telemetry.phase, ::choosePhase)
                     }
 
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1419,6 +1437,8 @@ private fun phaseLabel(phase: DrivingPhase): String = when (phase) {
     DrivingPhase.SEARCHING_EMPTY -> "السيارة فارغة وتبحث عن رحلة"
     DrivingPhase.APPROACHING_PICKUP_UNPAID -> "في الطريق إلى الراكب"
     DrivingPhase.PASSENGER_ONBOARD -> "يوجد راكب والرحلة جارية"
+    DrivingPhase.EMPTY_RETURNING -> "رجوع فارغ بعد إنزال الراكب"
+    DrivingPhase.REPOSITIONING -> "انتقال فارغ إلى منطقة أخرى"
 }
 
 

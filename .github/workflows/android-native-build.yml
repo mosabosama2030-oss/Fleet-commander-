@@ -34,6 +34,7 @@ on:
       - agent/CHATGPT-1/FC-GPS-QUALITY-GATES-01
       - agent/CHATGPT-1/FC-DECISION-EVIDENCE-FUSION-01
       - agent/CHATGPT-1/FC-OFFER-INTAKE-QUALITY-02
+      - feat/arrizo5-2023-dual-fuel-economics-profile
       - agent/CHATGPT-1/FC-LLM-AUTO-DISCOVERY-01
     paths:
       - "android-native/**"
@@ -110,6 +111,31 @@ jobs:
 
       - name: Assemble debug APK
         run: gradle --no-daemon :app:assembleDebug
+
+      - name: Install emulator image
+        run: |
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          set +o pipefail
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          set -o pipefail
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "emulator" "system-images;android-35;google_apis;x86_64"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -f -n fc_ci_api35 -k "system-images;android-35;google_apis;x86_64" --device "pixel_2" <<< "no"
+
+      - name: Boot Android emulator
+        run: |
+          "$ANDROID_HOME/emulator/emulator" -avd fc_ci_api35 -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -accel off > /tmp/fc-emulator.log 2>&1 &
+          adb wait-for-device
+          for attempt in $(seq 1 120); do
+            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
+              break
+            fi
+            sleep 5
+          done
+          test "$(adb shell getprop sys.boot_completed | tr -d '\r')" = "1"
+
+      - name: Run Android instrumentation smoke tests
+        run: gradle --no-daemon :app:connectedDebugAndroidTest
 
       - name: Verify debug APK
         run: test -s app/build/outputs/apk/debug/app-debug.apk

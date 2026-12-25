@@ -40,6 +40,50 @@ class DriverOperationsRulesTest {
     )
 
     @Test
+    fun acceptsDualFuelProfileWithAlternativeShiftAndFullDayRentals() {
+        val candidate = profile().copy(
+            blendedFuelCostEgpPerKm = 1.50,
+            rentalPerShiftEgp = 500.0,
+            rentalFullDayEgp = 800.0,
+            rentalMode = VehicleRentalMode.PER_SHIFT,
+            shiftCoverageMinutes = 600.0,
+            fullDayCoverageMinutes = 1_440.0,
+        )
+        DriverOperationsRules.validateProfile(candidate)
+        assertEquals(1.50, candidate.blendedFuelCostEgpPerKm!!, 0.0001)
+        assertEquals(500.0, candidate.selectedRentalAmountEgp()!!, 0.0001)
+        assertEquals(600.0, candidate.selectedRentalCoverageMinutes()!!, 0.0001)
+
+        val fullDay = candidate.copy(rentalMode = VehicleRentalMode.FULL_DAY)
+        DriverOperationsRules.validateProfile(fullDay)
+        assertEquals(800.0, fullDay.selectedRentalAmountEgp()!!, 0.0001)
+        assertEquals(1_440.0, fullDay.selectedRentalCoverageMinutes()!!, 0.0001)
+    }
+
+    @Test
+    fun rejectsSelectedRentalModeWithoutItsMatchingAmountOrCoverage() {
+        val missingAmount = runCatching {
+            DriverOperationsRules.validateProfile(
+                profile().copy(
+                    rentalMode = VehicleRentalMode.FULL_DAY,
+                    rentalFullDayEgp = null,
+                )
+            )
+        }.exceptionOrNull()
+        val invalidCoverage = runCatching {
+            DriverOperationsRules.validateProfile(
+                profile().copy(
+                    rentalMode = VehicleRentalMode.PER_SHIFT,
+                    rentalPerShiftEgp = 500.0,
+                    shiftCoverageMinutes = 0.0,
+                )
+            )
+        }.exceptionOrNull()
+        assertTrue(missingAmount is IllegalArgumentException)
+        assertTrue(invalidCoverage is IllegalArgumentException)
+    }
+
+    @Test
     fun validVehicleProfileIsAcceptedAndMissingValuesStayNull() {
         val candidate = profile().copy(fuelPriceEgpPerLiter = null)
         DriverOperationsRules.validateProfile(candidate)

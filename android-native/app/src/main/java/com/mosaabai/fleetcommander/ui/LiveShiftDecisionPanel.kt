@@ -39,6 +39,8 @@ import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.operations.RideDecisionSnapshot
 import com.mosaabai.fleetcommander.operations.VehicleOperatingProfile
+import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationEngine
+import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationStatus
 import com.mosaabai.fleetcommander.shift.RideOfferShiftFactMapper
 import com.mosaabai.fleetcommander.shift.ShiftDecisionSession
 import com.mosaabai.fleetcommander.shift.ShiftDecisionCoordinator
@@ -99,6 +101,7 @@ fun LiveShiftDecisionPanel(
     var pickupDistance by remember { mutableStateOf("") }
     var tripDistance by remember { mutableStateOf("") }
     var emptyReturnDistance by remember { mutableStateOf("") }
+    var pickupApproachDuration by remember { mutableStateOf("") }
     var emptyReturnDuration by remember { mutableStateOf("") }
     var durationMinutes by remember { mutableStateOf("") }
     var otherCosts by remember { mutableStateOf("") }
@@ -136,6 +139,7 @@ fun LiveShiftDecisionPanel(
                 pickupDistance = ""
                 tripDistance = ""
                 emptyReturnDistance = ""
+                pickupApproachDuration = ""
                 emptyReturnDuration = ""
                 durationMinutes = ""
                 otherCosts = ""
@@ -181,11 +185,11 @@ fun LiveShiftDecisionPanel(
     LaunchedEffect(
         currentOffer, isLiveSignal, vehicleProfile, fareOverride, fareBasis,
         commissionPercent, pickupDistance, tripDistance, emptyReturnDistance,
-        emptyReturnDuration, durationMinutes, otherCosts, telemetry.phase, telemetry.lastFixEpochMillis,
+        pickupApproachDuration, emptyReturnDuration, durationMinutes, otherCosts, telemetry.phase, telemetry.lastFixEpochMillis,
         telemetry.zoneCellId, telemetry.zoneEnteredAtEpochMillis, telemetry.zoneResolution,
     ) {
         val offer = currentOffer ?: return@LaunchedEffect
-        if (telemetry.phase != DrivingPhase.SEARCHING_EMPTY) {
+        if (!telemetry.phase.canEvaluateNewOffer()) {
             decisionState = decisionSession.clear()
             processedOfferId = null
             isLiveSignal = false
@@ -194,10 +198,22 @@ fun LiveShiftDecisionPanel(
                 DrivingPhase.PASSENGER_ONBOARD -> "أنت في رحلة فعلية؛ لا تصدر توصيات قبول رحلات أخرى."
                 DrivingPhase.UNKNOWN -> "حدد حالة التشغيل قبل تقييم عرض جديد."
                 DrivingPhase.SEARCHING_EMPTY -> panelStatus
+                DrivingPhase.EMPTY_RETURNING -> panelStatus
+                DrivingPhase.REPOSITIONING -> panelStatus
             }
             return@LaunchedEffect
         }
         if (!isLiveSignal) return@LaunchedEffect
+
+        val notificationFacts = RideOfferShiftFactMapper.map(offer)
+        val pickupDurationForRent = pickupApproachDuration.toFiniteOrNull()
+        val rideDurationForRent = durationMinutes.toFiniteOrNull()
+            ?: notificationFacts.estimatedDurationMinutes.value
+        val returnDurationForRent = emptyReturnDuration.toFiniteOrNull()
+        val cycleDurationForRent = if (
+            pickupDurationForRent != null && rideDurationForRent != null && returnDurationForRent != null
+        ) pickupDurationForRent + rideDurationForRent + returnDurationForRent else null
+        val rentalAllocation = vehicleProfile.rentalAllocationFor(cycleDurationForRent)
 
         val operations = ShiftOperationalFacts(
             fareManualOverrideEgp = manualNumber(fareOverride),
@@ -212,11 +228,13 @@ fun LiveShiftDecisionPanel(
             fuelConsumptionLitersPer100Km = profileNumber(vehicleProfile?.fuelConsumptionLitersPer100Km),
             fuelPriceEgpPerLiter = profileNumber(vehicleProfile?.fuelPriceEgpPerLiter),
             maintenanceCostEgpPerKm = profileNumber(vehicleProfile?.maintenanceCostEgpPerKm),
+            blendedFuelCostEgpPerKm = profileNumber(vehicleProfile?.blendedFuelCostEgpPerKm),
+            allocatedRentalCostEgp = rentalAllocation,
+            pickupApproachDurationMinutes = manualNumber(pickupApproachDuration),
             otherCostEgp = manualNumber(otherCosts),
             minimumNetPerHourEgp = profileNumber(vehicleProfile?.minimumNetPerHourEgp),
             minimumNetPerKmEgp = profileNumber(vehicleProfile?.minimumNetPerKmEgp),
         )
-        val notificationFacts = RideOfferShiftFactMapper.map(offer)
 
         decisionState = if (processedOfferId != offer.id) {
             processedOfferId = offer.id
@@ -271,7 +289,7 @@ fun LiveShiftDecisionPanel(
 
     LaunchedEffect(decisionState.decisionCard, currentOffer, isLiveSignal, telemetry.phase) {
         val liveOffer = currentOffer?.takeIf {
-            isLiveSignal && telemetry.phase == DrivingPhase.SEARCHING_EMPTY
+            isLiveSignal && telemetry.phase.canEvaluateNewOffer()
         }
         DrivingDecisionEventBus.publish(liveOffer, decisionState.decisionCard)
     }
@@ -333,6 +351,8 @@ fun LiveShiftDecisionPanel(
                         DrivingPhase.PASSENGER_ONBOARD -> "وضع الرحلة الفعلية: استمر في الرحلة الحالية؛ لا أقيّم عروضًا جديدة."
                         DrivingPhase.UNKNOWN -> "حدد حالة التشغيل يدويًا قبل إصدار توصيات عروض."
                         DrivingPhase.SEARCHING_EMPTY -> ""
+                        DrivingPhase.EMPTY_RETURNING -> ""
+                        DrivingPhase.REPOSITIONING -> ""
                     },
                     color = DecisionMuted,
                     fontSize = 10.sp,
@@ -409,6 +429,11 @@ fun LiveShiftDecisionPanel(
                             (result.totalDistanceKm?.let { String.format(Locale.US, "%.1f كم", it) } ?: "غير محددة"),
                         color = DecisionMuted,
                         fontSize = 10.sp,
+                    )
+                    Text(
+                        "تكلفة الوقود: ${money(result.fuelCostEgp)} ج.م · حصة الإيجار المخصصة للعرض: ${money(result.rentalCostEgp)} ج.م",
+                        color = DecisionMuted,
+                        fontSize = 9.sp,
                     )
                 }
                 if (result.missingFields.isNotEmpty()) {
@@ -516,7 +541,7 @@ fun LiveShiftDecisionPanel(
                 TextButton(onClick = { expanded = !expanded }, enabled = !interactionLocked) {
                     Text(if (expanded) "إخفاء مدخلات التقييم" else "إعداد بيانات التقييم", color = DecisionAccent, fontSize = 10.sp)
                 }
-                if (isLiveSignal && offer != null && !interactionLocked && telemetry.phase == DrivingPhase.SEARCHING_EMPTY) {
+                if (isLiveSignal && offer != null && !interactionLocked && telemetry.phase.canEvaluateNewOffer()) {
                     TextButton(
                         onClick = {
                             decisionState = decisionSession.dismissCurrentOffer(offer.id)
@@ -536,7 +561,7 @@ fun LiveShiftDecisionPanel(
                     fontSize = 10.sp,
                 )
             }
-            if (expanded && !interactionLocked && telemetry.phase == DrivingPhase.SEARCHING_EMPTY) {
+            if (expanded && !interactionLocked && telemetry.phase.canEvaluateNewOffer()) {
                 Text("أساس السعر", color = DecisionText, fontWeight = FontWeight.Bold, fontSize = 10.sp)
                 Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                     Button(
@@ -557,7 +582,7 @@ fun LiveShiftDecisionPanel(
                     ) { Text("السعر قبل العمولة", fontSize = 9.sp) }
                 }
                 Text(
-                    "أدخل زمن الرحلة وزمن الرجوع الفارغ كلًا على حدة. لا تترك زمن الرجوع مجهولًا ولا تكتب 0 إلا إذا كنت متأكدًا أنه لا يوجد رجوع فارغ.",
+                    "أدخل زمن الوصول للاستلام وزمن الرحلة وزمن الرجوع الفارغ كلًا على حدة. لا تترك أي زمن مجهولًا ولا تكتب 0 إلا إذا لم توجد هذه المرحلة.",
                     color = DecisionMuted,
                     fontSize = 9.sp,
                 )
@@ -573,10 +598,24 @@ fun LiveShiftDecisionPanel(
                     DecisionNumberField("الرجوع الفارغ كم", emptyReturnDistance, { emptyReturnDistance = it }, Modifier.weight(1f))
                     DecisionNumberField("زمن الرجوع دقيقة", emptyReturnDuration, { emptyReturnDuration = it }, Modifier.weight(1f))
                 }
+                Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                    DecisionNumberField(
+                        "زمن الوصول دقيقة",
+                        pickupApproachDuration,
+                        { pickupApproachDuration = it },
+                        Modifier.weight(1f),
+                    )
+                    DecisionNumberField(
+                        "زمن الرحلة دقيقة",
+                        durationMinutes,
+                        { durationMinutes = it },
+                        Modifier.weight(1f),
+                    )
+                }
                 DecisionNumberField(
-                    "زمن الرحلة بالراكب دقيقة",
-                    durationMinutes,
-                    { durationMinutes = it },
+                    "زمن الرجوع الفارغ دقيقة",
+                    emptyReturnDuration,
+                    { emptyReturnDuration = it },
                     Modifier.fillMaxWidth(),
                 )
                 DecisionNumberField(
@@ -623,6 +662,24 @@ private fun manualNumber(text: String): SourcedValue<Double> {
     return SourcedValue(parsed, ShiftInputSource.MANUAL_ENTRY)
 }
 
+
+private fun VehicleOperatingProfile?.rentalAllocationFor(cycleDurationMinutes: Double?): SourcedValue<Double> {
+    val allocation = VehicleRentalAllocationEngine.allocate(this, cycleDurationMinutes)
+    return when (allocation.status) {
+        VehicleRentalAllocationStatus.NOT_CONFIGURED ->
+            SourcedValue(0.0, ShiftInputSource.DERIVED)
+        VehicleRentalAllocationStatus.READY ->
+            SourcedValue(allocation.allocatedCostEgp, ShiftInputSource.VEHICLE_PROFILE)
+        VehicleRentalAllocationStatus.NEEDS_DATA ->
+            SourcedValue(null, null)
+        VehicleRentalAllocationStatus.INVALID_INPUT ->
+            SourcedValue(Double.NaN, ShiftInputSource.VEHICLE_PROFILE)
+    }
+}
+
+private fun String.toFiniteOrNull(): Double? =
+    LocalizedDecimalInput.parse(this)?.takeIf { it.isFinite() }
+
 private fun profileNumber(value: Double?): SourcedValue<Double> =
     if (value == null) SourcedValue(null, null)
     else SourcedValue(value, ShiftInputSource.VEHICLE_PROFILE)
@@ -642,11 +699,14 @@ private fun fieldArabicName(field: String): String = when (field) {
     "pickupDistanceKm" -> "مسافة الوصول"
     "tripDistanceKm" -> "مسافة الرحلة"
     "emptyReturnDistanceKm" -> "مسافة الرجوع الفارغ"
+    "pickupApproachDurationMinutes" -> "زمن الوصول للاستلام"
     "emptyReturnDurationMinutes" -> "زمن الرجوع الفارغ"
     "rideDurationMinutes" -> "زمن الرحلة بالراكب"
     "totalDurationMinutes" -> "زمن دورة التشغيل"
     "fuelConsumptionLitersPer100Km" -> "استهلاك الوقود"
     "fuelPriceEgpPerLiter" -> "سعر الوقود"
+    "blendedFuelCostEgpPerKm" -> "تكلفة الوقود المجمعة لكل كم"
+    "allocatedRentalCostEgp" -> "حصة إيجار الوردية/اليوم"
     "maintenanceCostEgpPerKm" -> "الصيانة لكل كم"
     "otherCostEgp" -> "تكاليف أخرى"
     "minimumNetPerHourEgp" -> "هدف الساعة"
@@ -662,4 +722,14 @@ private fun sourceArabicName(source: ShiftInputSource): String = when (source) {
     ShiftInputSource.VEHICLE_PROFILE -> "ملف السيارة"
     ShiftInputSource.LOCAL_HISTORY -> "السجل المحلي"
     ShiftInputSource.DERIVED -> "محسوب"
+}
+
+
+private fun DrivingPhase.canEvaluateNewOffer(): Boolean = when (this) {
+    DrivingPhase.SEARCHING_EMPTY,
+    DrivingPhase.EMPTY_RETURNING,
+    DrivingPhase.REPOSITIONING -> true
+    DrivingPhase.UNKNOWN,
+    DrivingPhase.APPROACHING_PICKUP_UNPAID,
+    DrivingPhase.PASSENGER_ONBOARD -> false
 }

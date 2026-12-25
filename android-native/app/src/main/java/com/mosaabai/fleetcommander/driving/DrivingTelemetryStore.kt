@@ -24,8 +24,23 @@ import javax.crypto.spec.GCMParameterSpec
  * Persists aggregate distance, speed, phase, timestamps and a coarse H3 cell token.
  * Raw latitude/longitude fixes are never written to disk.
  */
-class DrivingTelemetryStore(context: Context) {
-    private val atomicFile = AtomicFile(File(context.applicationContext.filesDir, FILE_NAME))
+class DrivingTelemetryStore private constructor(
+    private val atomicFile: AtomicFile,
+    private val keyAlias: String,
+) {
+    constructor(context: Context) : this(
+        AtomicFile(File(context.applicationContext.filesDir, FILE_NAME)),
+        KEY_ALIAS,
+    )
+
+    internal constructor(context: Context, isolatedId: String) : this(
+        AtomicFile(File(context.applicationContext.filesDir, "$FILE_NAME.$isolatedId")),
+        "$KEY_ALIAS.$isolatedId",
+    ) {
+        require(isolatedId.matches(Regex("[A-Za-z0-9_-]{1,40}"))) {
+            "Instrumentation storage ID must be short and filesystem-safe"
+        }
+    }
 
     @Synchronized
     fun load(): DrivingTelemetrySnapshot {
@@ -79,6 +94,12 @@ class DrivingTelemetryStore(context: Context) {
     @Synchronized
     fun updatePhase(phase: DrivingPhase): DrivingTelemetrySnapshot {
         val current = load()
+        if (
+            current.phase == phase &&
+            (phase == DrivingPhase.UNKNOWN ||
+                (current.phaseStartedAtEpochMillis != null &&
+                    current.phaseStartGapCountAtStart == current.unobservedGapCount))
+        ) return current
         val now = System.currentTimeMillis()
         val enteredAt = when {
             phase != DrivingPhase.SEARCHING_EMPTY -> null
@@ -87,6 +108,8 @@ class DrivingTelemetryStore(context: Context) {
         }
         val updated = current.copy(
             phase = phase,
+            phaseStartedAtEpochMillis = if (phase == DrivingPhase.UNKNOWN) null else now,
+            phaseStartGapCountAtStart = if (phase == DrivingPhase.UNKNOWN) null else current.unobservedGapCount,
             zoneEnteredAtEpochMillis = enteredAt,
             updatedAtEpochMillis = now
         )
@@ -126,7 +149,7 @@ class DrivingTelemetryStore(context: Context) {
     fun clear() {
         atomicFile.delete()
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS)
+        if (keyStore.containsAlias(keyAlias)) keyStore.deleteEntry(keyAlias)
     }
 
     private fun validate(snapshot: DrivingTelemetrySnapshot) {
@@ -151,6 +174,16 @@ class DrivingTelemetryStore(context: Context) {
         }
         require(snapshot.rejectedFixCount >= 0) { "Rejected fix count is invalid" }
         require(snapshot.updatedAtEpochMillis >= 0L) { "Update timestamp is invalid" }
+        snapshot.phaseStartedAtEpochMillis?.let {
+            require(it >= 0L && it <= snapshot.updatedAtEpochMillis && snapshot.phase != DrivingPhase.UNKNOWN) {
+                "Phase start timestamp is invalid"
+            }
+        }
+        snapshot.phaseStartGapCountAtStart?.let {
+            require(it >= 0 && snapshot.phaseStartedAtEpochMillis != null) {
+                "Phase start GPS-gap baseline is invalid"
+            }
+        }
         require(snapshot.zoneResolution in H3ZoneCellAdapter.MIN_RESOLUTION..H3ZoneCellAdapter.MAX_RESOLUTION) {
             "H3 zone resolution must be 7, 8, or 9"
         }
@@ -199,6 +232,10 @@ class DrivingTelemetryStore(context: Context) {
                 data.writeDouble(snapshot.unpaidPickupDistanceMeters)
                 data.writeDouble(snapshot.passengerTripDistanceMeters)
                 data.writeInt(snapshot.unobservedGapCount)
+                data.writeBoolean(snapshot.phaseStartedAtEpochMillis != null)
+                snapshot.phaseStartedAtEpochMillis?.let(data::writeLong)
+                data.writeBoolean(snapshot.phaseStartGapCountAtStart != null)
+                snapshot.phaseStartGapCountAtStart?.let(data::writeInt)
             }
             bytes.toByteArray()
         }
@@ -238,6 +275,8 @@ class DrivingTelemetryStore(context: Context) {
             val unpaidPickupDistance = if (dataVersion >= 6) data.readDouble() else 0.0
             val passengerTripDistance = if (dataVersion >= 6) data.readDouble() else 0.0
             val unobservedGapCount = if (dataVersion >= 6) data.readInt() else 0
+            val phaseStartedAt = if (dataVersion >= 7 && data.readBoolean()) data.readLong() else null
+            val phaseStartGapCount = if (dataVersion >= 7 && data.readBoolean()) data.readInt() else null
             if (data.available() != 0) throw IOException("Driving telemetry has trailing bytes")
             val snapshot = DrivingTelemetrySnapshot(
                 phase = phase,
@@ -254,7 +293,9 @@ class DrivingTelemetryStore(context: Context) {
                 emptySearchDistanceMeters = emptySearchDistance,
                 unpaidPickupDistanceMeters = unpaidPickupDistance,
                 passengerTripDistanceMeters = passengerTripDistance,
-                unobservedGapCount = unobservedGapCount
+                unobservedGapCount = unobservedGapCount,
+                phaseStartedAtEpochMillis = phaseStartedAt,
+                phaseStartGapCountAtStart = phaseStartGapCount
             )
             try {
                 validate(snapshot)
@@ -308,11 +349,11 @@ class DrivingTelemetryStore(context: Context) {
 
     private fun getOrCreateKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
-        (keyStore.getKey(KEY_ALIAS, null) as? SecretKey)?.let { return it }
+        (keyStore.getKey(keyAlias, null) as? SecretKey)?.let { return it }
         val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
         generator.init(
             KeyGenParameterSpec.Builder(
-                KEY_ALIAS,
+                keyAlias,
                 KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
             )
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -352,7 +393,7 @@ class DrivingTelemetryStore(context: Context) {
         private const val NONCE_BYTES = 12
         private const val TAG_BITS = 128
         private const val MAX_FILE_BYTES = 4 * 1024
-        private const val FORMAT_VERSION = 6
+        private const val FORMAT_VERSION = 7
         private val HEADER = byteArrayOf(0x46, 0x43, 0x44, 0x54, 0x01) // FCDT v1
     }
 }

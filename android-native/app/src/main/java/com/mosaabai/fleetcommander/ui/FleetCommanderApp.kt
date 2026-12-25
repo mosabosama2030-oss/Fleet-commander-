@@ -122,6 +122,7 @@ fun FleetCommanderApp() {
     var voiceOutputEnabled by remember { mutableStateOf(true) }
     var assistantResponding by remember { mutableStateOf(false) }
     var vehicleProfileRevision by remember { mutableStateOf(0) }
+    var rideHistoryRevision by remember { mutableStateOf(0) }
     var localDataResetToken by remember { mutableStateOf(0) }
     var selectedDestination by rememberSaveable { mutableStateOf(CommanderDestination.COMMANDER) }
 
@@ -423,7 +424,15 @@ fun FleetCommanderApp() {
 
                             CommanderDestination.SHIFT -> {
                                 androidx.compose.runtime.key(localDataResetToken) {
-                                    RideJournalPanel(driverOperationsStore)
+                                    RideJournalPanel(
+                                        driverOperationsStore,
+                                        onRideHistoryChanged = { rideHistoryRevision++ },
+                                    )
+                                    RentalPeriodLedgerPanel(driverOperationsStore)
+                                    VehicleMaintenanceCalibrationPanel(
+                                        driverOperationsStore,
+                                        historyRevision = rideHistoryRevision,
+                                    )
                                     RideHistoryCalibrationPanel(driverOperationsStore)
                                 }
                                 ShiftClockPanel(
