@@ -64,11 +64,15 @@ import com.mosaabai.fleetcommander.ai.ExternalProviderAccessPolicy
 import com.mosaabai.fleetcommander.ai.ProviderApiClient
 import com.mosaabai.fleetcommander.ai.ProviderApiException
 import com.mosaabai.fleetcommander.core.assistantOrbModeFor
+import com.mosaabai.fleetcommander.core.AssistantDataSharing
+import com.mosaabai.fleetcommander.core.AssistantNumberGuard
 import com.mosaabai.fleetcommander.core.AssistantPolicy
+import com.mosaabai.fleetcommander.core.AssistantRoute
 import com.mosaabai.fleetcommander.core.ChatMessage
 import com.mosaabai.fleetcommander.core.FleetAppState
 import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.core.VoiceState
+import com.mosaabai.fleetcommander.data.AssistantConsentStore
 import com.mosaabai.fleetcommander.data.LocalConversationRepository
 import com.mosaabai.fleetcommander.data.ProviderCredentialsVault
 import com.mosaabai.fleetcommander.driving.DrivingTelemetryEventBus
@@ -105,6 +109,8 @@ fun FleetCommanderApp() {
     val context = LocalContext.current
     val repository = remember(context) { LocalConversationRepository(context.applicationContext) }
     val driverOperationsStore = remember(context) { DriverOperationsStore(context.applicationContext) }
+    val assistantConsentStore = remember(context) { AssistantConsentStore(context.applicationContext) }
+    var shareRideHistory by remember { mutableStateOf(assistantConsentStore.isRideHistorySharingEnabled()) }
     val scope = rememberCoroutineScope()
     var voiceState by remember { mutableStateOf(VoiceState.IDLE) }
     var draft by remember { mutableStateOf("") }
@@ -191,7 +197,14 @@ fun FleetCommanderApp() {
         val clean = draft.trim()
         if (clean.isNotEmpty() && storageReady && llmConfigurationReady && !storageBusy && !assistantResponding) {
             val previous = messages.toList()
-            val selectedLlm = effectiveActiveLlmConfiguration(activeLlmConfiguration, ExternalProviderAccessPolicy.isApproved)
+            val configuredLlm = effectiveActiveLlmConfiguration(activeLlmConfiguration, ExternalProviderAccessPolicy.isApproved)
+            val routing = AssistantDataSharing.decide(
+                prompt = clean,
+                liveModelConfigured = configuredLlm != null,
+                rideHistorySharingEnabled = assistantConsentStore.isRideHistorySharingEnabled(),
+            )
+            // A question answered on the device never goes to the provider, whatever is configured.
+            val selectedLlm = configuredLlm.takeIf { routing.route == AssistantRoute.LIVE_MODEL }
             val now = System.currentTimeMillis()
             val userMessage = ChatMessage(UUID.randomUUID().toString(), clean, true, now)
             val userOnly = previous + userMessage
@@ -227,16 +240,34 @@ fun FleetCommanderApp() {
                 try {
                     response = withContext(Dispatchers.IO) {
                         if (selectedLlm == null) {
-                            AssistantPolicy.reply(clean)
+                            val localHistory = runCatching {
+                                driverOperationsStore.load().rideHistory
+                            }.getOrNull()
+                            val localReply = AssistantPolicy.reply(clean, localHistory, System.currentTimeMillis())
+                            if (routing.appendSharingHint) "$localReply\n\n${AssistantDataSharing.SHARING_HINT}" else localReply
                         } else {
-                            ProviderApiClient.generateReply(
+                            // PR #172 boundary: only the current prompt leaves the device; the single
+                            // exception is the opt-in ride-history totals (see AssistantDataSharing).
+                            val history = if (routing.attachRideHistory) {
+                                runCatching { driverOperationsStore.load().rideHistory }.getOrNull().orEmpty()
+                            } else {
+                                emptyList()
+                            }
+                            val payload = AssistantDataSharing.externalPayload(
+                                prompt = clean,
+                                routing = routing,
+                                rideHistory = history,
+                                nowEpochMillis = System.currentTimeMillis(),
+                            )
+                            val providerReply = ProviderApiClient.generateReply(
                                 provider = selectedLlm.provider,
                                 apiKey = selectedLlm.apiKey,
                                 modelId = selectedLlm.modelId,
                                 history = emptyList(),
-                                userText = clean,
+                                userText = payload.userText,
                                 freeTierOnlyAttested = selectedLlm.freeTierOnlyAttested,
                             )
+                            AssistantNumberGuard.annotate(providerReply, payload.attachedFacts, clean)
                         }
                     }.take(20_000)
                 } catch (error: ProviderApiException) {
@@ -299,6 +330,8 @@ fun FleetCommanderApp() {
                         visible = settingsVisible,
                         voiceInputEnabled = voiceInputEnabled,
                         voiceOutputEnabled = voiceOutputEnabled,
+                        shareRideHistoryEnabled = shareRideHistory,
+                        liveModelApproved = ExternalProviderAccessPolicy.isApproved,
                         onVoiceInputEnabledChange = { enabled ->
                             voiceInputEnabled = enabled
                             if (!enabled && (voiceState == VoiceState.LISTENING || voiceState == VoiceState.PROCESSING)) {
@@ -308,6 +341,10 @@ fun FleetCommanderApp() {
                         onVoiceOutputEnabledChange = { enabled ->
                             voiceOutputEnabled = enabled
                             if (!enabled) voiceController.stopSpeaking()
+                        },
+                        onShareRideHistoryChange = { enabled ->
+                            assistantConsentStore.setRideHistorySharingEnabled(enabled)
+                            shareRideHistory = assistantConsentStore.isRideHistorySharingEnabled()
                         },
                         onDismiss = { settingsVisible = false },
                     )
@@ -375,7 +412,7 @@ fun FleetCommanderApp() {
                                     },
                                 )
                                 Text(
-                                    "المحادثة محفوظة محليًا. عند استخدام نموذج خارجي يُرسل السؤال الحالي فقط؛ لا يُرسل سجل المحادثة السابق أو بيانات العروض أو الشيفت أو السيارة. لا تكتب أسماء أو أرقامًا أو عناوين أو معلومات شخصية/سرية في السؤال.",
+                                    "المحادثة محفوظة محليًا. عند استخدام نموذج خارجي يُرسل السؤال الحالي فقط؛ لا يُرسل سجل المحادثة السابق أو بيانات العروض أو الشيفت أو السيارة. الاستثناء الوحيد: إذا فعّلت مفتاح \"إرسال إجماليات رحلاتي للنموذج الحي\" في إعدادات المساعد، تُرسل مع أسئلة الدخل والأداء إجماليات رحلاتك المسجلة (أعداد ومجاميع فقط). لا تكتب أسماء أو أرقامًا أو عناوين أو معلومات شخصية/سرية في السؤال.",
                                     color = Muted,
                                     fontSize = 9.sp,
                                     lineHeight = 14.sp,
@@ -486,7 +523,11 @@ fun FleetCommanderApp() {
                                                     driverOperationsStore.clear()
                                                     ProviderCredentialsVault(context.applicationContext).clear()
                                                     repository.clear()
+                                                    if (!assistantConsentStore.clear()) {
+                                                        throw IllegalStateException("Assistant consent could not be cleared")
+                                                    }
                                                 }
+                                                shareRideHistory = false
                                                 activeLlmConfiguration = null
                                                 llmConfigurationReady = true
                                                 localDataResetToken++

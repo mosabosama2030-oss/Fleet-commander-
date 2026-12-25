@@ -38,7 +38,11 @@ The external LLM route deliberately sends **only the current prompt**:
 - no vehicle profile or financial assumptions;
 - no pickup/destination strings, raw GPS coordinates, notification text, or credentials.
 
-This keeps private local Fleet Commander records on the device. The user still must not type personal, identifying, sensitive, or confidential information into an external prompt.
+**Single explicit exception (Human Director decision, 2026-12-24: keep the switch).** Only when the captain has switched on "إرسال إجماليات رحلاتي للنموذج الحي" in the assistant settings (off by default, stored on the device, reset by "delete all local data") **and** his question is about his own earnings or performance (decided locally by `AssistantIntent` and `AssistantDataSharing`), the prompt is accompanied by aggregates of his manually logged completed rides over rolling windows (last 24 hours, last 7 days, all saved history): ride counts, actual net total, net per hour, and distance. No ride ID, offer ID, zone, provider, or timestamp is included, a ride with missing costs is never counted as zero cost, and nothing else from the list above is added. These figures are the captain's own financial data and are sent to a free-tier provider whose terms may allow retention, product-improvement use, or human review (see below); the switch exists so that this happens only after an explicit choice.
+
+After an external reply arrives, `AssistantNumberGuard` appends a short warning when the reply states a money, distance, fuel, or time figure that appears neither in the attached totals nor in the captain's own question. The reply itself is never rewritten. When no external model is configured, or the switch is off, an earnings question is answered on the device from the same ledger and nothing is sent anywhere. With the switch off, ride-history figures never leave the device, regardless of the question.
+
+Apart from the opt-in totals above, this keeps private local Fleet Commander records on the device. The user still must not type personal, identifying, sensitive, or confidential information into an external prompt.
 
 `ExternalPromptPrivacyPolicy` blocks common patterns for email addresses, Egyptian mobile numbers, 14-digit national IDs, payment-card-like numbers, API secrets, and precise coordinate pairs. It is not a general-purpose classifier; it cannot reliably detect names, prose addresses, or every form of sensitive information.
 

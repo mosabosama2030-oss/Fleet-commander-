@@ -2,12 +2,17 @@ package com.mosaabai.fleetcommander.core
 
 import com.mosaabai.fleetcommander.notifications.RideDistanceMeaning
 import com.mosaabai.fleetcommander.notifications.RideOfferEvent
+import com.mosaabai.fleetcommander.operations.RideHistoryFacts
+import com.mosaabai.fleetcommander.operations.RideHistoryRecord
 import com.mosaabai.fleetcommander.operations.VehicleOperatingProfile
 import java.util.Locale
 
 /**
  * Builds a short, privacy-limited operational summary for an explicitly approved LLM request.
  * No route addresses, raw coordinates, notification bodies, credentials, or chat history.
+ * Ride-history figures are aggregates only (counts, totals, averages over rolling windows: no IDs,
+ * zones or timestamps) and are included only when [includeRideHistory] is true, i.e. when the
+ * captain's question is about his own earnings or performance.
  * Missing values remain unknown rather than zero.
  */
 object FleetOperationalContext {
@@ -18,6 +23,8 @@ object FleetOperationalContext {
         activeShift: ShiftSession?,
         latestOffer: RideOfferEvent?,
         vehicleProfile: VehicleOperatingProfile?,
+        rideHistory: List<RideHistoryRecord> = emptyList(),
+        includeRideHistory: Boolean = false,
     ): String {
         require(nowEpochMillis >= 0L) { "Current time cannot be negative" }
         val lines = mutableListOf<String>()
@@ -55,6 +62,14 @@ object FleetOperationalContext {
                 details += "عمر الإشارة $ageSeconds ثانية"
                 lines += "آخر إشارة عرض حديثة: ${details.joinToString("؛ ")}. الحقول غير الظاهرة غير متاحة."
             }
+
+        if (includeRideHistory) {
+            val historyLines = RideHistoryFacts.describe(RideHistoryFacts.windows(rideHistory, nowEpochMillis))
+            if (historyLines.isNotEmpty()) {
+                lines += "رحلات السائق المسجلة يدويًا (للمكتملة فقط؛ الأجرة لا تعني الصافي):"
+                lines += historyLines.map { "- $it" }
+            }
+        }
 
         vehicleProfile?.let { profile ->
             val configured = mutableListOf<String>()
