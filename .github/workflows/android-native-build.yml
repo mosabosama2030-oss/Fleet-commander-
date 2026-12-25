@@ -117,7 +117,7 @@ jobs:
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Install emulator image
-        if: ${{ github.event_name == 'workflow_dispatch' }}
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 185 }}
         shell: bash
         run: |
           set -euo pipefail
@@ -147,7 +147,7 @@ jobs:
           "$emulator_bin" -list-avds | grep -Fx "fc_ci_api35"
 
       - name: Boot Android emulator
-        if: ${{ github.event_name == 'workflow_dispatch' }}
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 185 }}
         shell: bash
         run: |
           set -euo pipefail
@@ -223,7 +223,7 @@ jobs:
           adb shell input keyevent 82 || true
 
       - name: Run Android instrumentation smoke tests
-        if: ${{ github.event_name == 'workflow_dispatch' }}
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 185 }}
         run: gradle --no-daemon :app:connectedDebugAndroidTest
 
       - name: Verify debug APK
