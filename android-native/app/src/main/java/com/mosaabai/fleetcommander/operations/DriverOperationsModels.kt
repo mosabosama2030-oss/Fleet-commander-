@@ -357,6 +357,9 @@ object DriverOperationsRules {
             require(parsed.toString() == value) { "$name must be a canonical UUID" }
         }
         requireUuid(period.id, "Rental period ID")
+        require(period.mode != VehicleRentalMode.NO_RENT) {
+            "A no-rent vehicle cannot create a paid rental ledger period"
+        }
         require(period.startedAtEpochMillis >= 0L) { "Rental period start cannot be negative" }
         require(period.amountEgp.isFinite() && period.amountEgp in 0.0..1_000_000.0) {
             "Rental amount is outside the supported range"
