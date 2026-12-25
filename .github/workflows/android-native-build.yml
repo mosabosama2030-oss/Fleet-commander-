@@ -135,9 +135,14 @@ jobs:
           emulator_bin="$ANDROID_HOME/emulator/emulator"
           emulator_log="/tmp/fc-emulator.log"
 
-          # Prefer hardware acceleration when the GitHub runner exposes KVM;
-          # Android Emulator's auto mode falls back safely when it does not.
-          "$emulator_bin" -accel-check
+          # KVM is optional on hosted runners. Do not make accel-check a
+          # hard gate: -accel auto uses hardware acceleration when available
+          # and falls back to software translation when the hypervisor is absent.
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "KVM device is accessible; Android Emulator can use hardware acceleration."
+          else
+            echo "KVM is not accessible; Android Emulator will select its supported fallback mode."
+          fi
 
           "$emulator_bin" -avd fc_ci_api35 \
             -no-window \
