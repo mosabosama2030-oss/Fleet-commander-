@@ -12,8 +12,9 @@ export const PLATFORM_COMMISSION_POLICY = Object.freeze({
   uber: Object.freeze({
     completedRidesPerCharge: 10,
     chargeMinor: 10_000,
+    settlementScope: 'UNKNOWN' as const,
     evidence: 'VERIFIED' as const,
-    meaning: 'EGP 100 is charged for each block of 10 completed rides; not a per-ride charge.',
+    meaning: 'EGP 100 is charged for each block of 10 completed rides; not a per-ride charge. Account-versus-vehicle scope is not confirmed.',
   }),
   didi: Object.freeze({
     percentageBasisPoints: 800,
@@ -30,6 +31,7 @@ export type PlatformCommissionResult =
       readonly platform: 'uber';
       readonly commissionMinor: number;
       readonly event: 'TENTH_COMPLETED_RIDE' | 'NO_CHARGE_EVENT';
+      readonly settlementScope: 'driver_account' | 'vehicle';
       readonly evidence: 'VERIFIED';
     }
   | {
@@ -38,8 +40,9 @@ export type PlatformCommissionResult =
       readonly commissionMinor: number;
       readonly percentageMinor: number;
       readonly fixedFeeMinor: number;
+      readonly fixedFeeEvidenceRef: string;
       readonly evidence: 'VERIFIED';
-      readonly fixedFeeSelection: 'EXPLICIT_INPUT';
+      readonly fixedFeeSelection: 'EXPLICIT_INPUT_WITH_EVIDENCE';
     }
   | {
       readonly status: 'needs_input';
@@ -47,8 +50,10 @@ export type PlatformCommissionResult =
       readonly reason:
         | 'INVALID_INPUT'
         | 'INVALID_COMPLETED_RIDE_COUNT'
+        | 'UBER_SETTLEMENT_SCOPE_UNKNOWN'
         | 'INVALID_GROSS_FARE'
         | 'DIDI_FIXED_FEE_REQUIRED'
+        | 'DIDI_FIXED_FEE_EVIDENCE_REQUIRED'
         | 'DIDI_FIXED_FEE_OUT_OF_RANGE'
         | 'CALCULATION_OVERFLOW'
         | 'PLATFORM_POLICY_UNAVAILABLE';
@@ -81,10 +86,12 @@ function percentageChargeMinor(grossFareMinor: number, basisPoints: number): num
 /**
  * Computes a commission estimate only from explicit evidence.
  *
- * Uber input: { platform: 'uber', completedRidesInSettlementCycle }.
- * DiDi input: { platform: 'didi', grossFareMinor, fixedFeeMinor } where the
- * fixed fee is observed on the specific offer/settlement; the model does not
- * choose between the unconfirmed 8 EGP and 16 EGP conditions.
+ * Uber input: { platform: 'uber', settlementScope, completedRidesInSettlementCycle }.
+ * settlementScope must be explicitly established as driver_account or vehicle;
+ * this module does not infer the UNKNOWN settlement scope.
+ * DiDi input: { platform: 'didi', grossFareMinor, fixedFeeMinor, fixedFeeEvidenceRef }
+ * where the fixed fee and its reference come from the specific offer/settlement;
+ * the module does not choose between the unconfirmed 8 EGP and 16 EGP conditions.
  */
 export function calculatePlatformCommission(input: unknown): PlatformCommissionResult {
   if (!isRecord(input) || typeof input['platform'] !== 'string') {
@@ -94,6 +101,10 @@ export function calculatePlatformCommission(input: unknown): PlatformCommissionR
   const platform = input['platform'];
 
   if (platform === 'uber') {
+    const scope = input['settlementScope'];
+    if (scope !== 'driver_account' && scope !== 'vehicle') {
+      return needsInput('uber', 'UBER_SETTLEMENT_SCOPE_UNKNOWN');
+    }
     const completedRides = input['completedRidesInSettlementCycle'];
     if (typeof completedRides !== 'number' || !Number.isSafeInteger(completedRides) || completedRides < 0) {
       return needsInput('uber', 'INVALID_COMPLETED_RIDE_COUNT');
@@ -106,6 +117,7 @@ export function calculatePlatformCommission(input: unknown): PlatformCommissionR
       platform: 'uber',
       commissionMinor: due ? PLATFORM_COMMISSION_POLICY.uber.chargeMinor : 0,
       event: due ? 'TENTH_COMPLETED_RIDE' : 'NO_CHARGE_EVENT',
+      settlementScope: scope,
       evidence: 'VERIFIED',
     });
   }
@@ -119,6 +131,12 @@ export function calculatePlatformCommission(input: unknown): PlatformCommissionR
     const fixedFeeMinor = input['fixedFeeMinor'];
     if (fixedFeeMinor === undefined || fixedFeeMinor === null) {
       return needsInput('didi', 'DIDI_FIXED_FEE_REQUIRED');
+    }
+
+    const fixedFeeEvidenceRef = input['fixedFeeEvidenceRef'];
+    if (typeof fixedFeeEvidenceRef !== 'string' || fixedFeeEvidenceRef.trim() === '' ||
+        fixedFeeEvidenceRef.length > 128) {
+      return needsInput('didi', 'DIDI_FIXED_FEE_EVIDENCE_REQUIRED');
     }
 
     const range = PLATFORM_COMMISSION_POLICY.didi.fixedFeeRangeMinor;
@@ -142,8 +160,9 @@ export function calculatePlatformCommission(input: unknown): PlatformCommissionR
       commissionMinor: percentageMinor + fixedFeeMinor,
       percentageMinor,
       fixedFeeMinor,
+      fixedFeeEvidenceRef: fixedFeeEvidenceRef.trim(),
       evidence: 'VERIFIED',
-      fixedFeeSelection: 'EXPLICIT_INPUT',
+      fixedFeeSelection: 'EXPLICIT_INPUT_WITH_EVIDENCE',
     });
   }
 
