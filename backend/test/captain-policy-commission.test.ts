@@ -75,6 +75,7 @@ describe('FC-ASST-01 platform commission', () => {
   it('does not charge Uber before a tenth completed ride', () => {
     const result = calculatePlatformCommission({
       platform: 'uber',
+      settlementScope: 'driver_account',
       completedRidesInSettlementCycle: 9,
     });
     assert.deepEqual(result, {
@@ -82,14 +83,15 @@ describe('FC-ASST-01 platform commission', () => {
       platform: 'uber',
       commissionMinor: 0,
       event: 'NO_CHARGE_EVENT',
+      settlementScope: 'driver_account',
       evidence: 'VERIFIED',
     });
   });
 
   it('charges Uber EGP 100 at each tenth completed ride, not EGP 10 on every ride', () => {
-    const ninth = calculatePlatformCommission({ platform: 'uber', completedRidesInSettlementCycle: 9 });
-    const tenth = calculatePlatformCommission({ platform: 'uber', completedRidesInSettlementCycle: 10 });
-    const twentieth = calculatePlatformCommission({ platform: 'uber', completedRidesInSettlementCycle: 20 });
+    const ninth = calculatePlatformCommission({ platform: 'uber', settlementScope: 'vehicle', completedRidesInSettlementCycle: 9 });
+    const tenth = calculatePlatformCommission({ platform: 'uber', settlementScope: 'vehicle', completedRidesInSettlementCycle: 10 });
+    const twentieth = calculatePlatformCommission({ platform: 'uber', settlementScope: 'vehicle', completedRidesInSettlementCycle: 20 });
     assert.equal(ninth.status, 'calculated');
     assert.equal(tenth.status, 'calculated');
     assert.equal(twentieth.status, 'calculated');
@@ -101,6 +103,7 @@ describe('FC-ASST-01 platform commission', () => {
     assert.equal(ninth.commissionMinor, 0);
     assert.equal(tenth.commissionMinor, 10_000);
     assert.equal(tenth.event, 'TENTH_COMPLETED_RIDE');
+    assert.equal(tenth.settlementScope, 'vehicle');
     assert.equal(twentieth.commissionMinor, 10_000);
   });
 
@@ -109,6 +112,7 @@ describe('FC-ASST-01 platform commission', () => {
       platform: 'didi',
       grossFareMinor: 10_007,
       fixedFeeMinor: 800,
+      fixedFeeEvidenceRef: 'receipt-uber-didi-2026-12-01',
     });
     assert.deepEqual(result, {
       status: 'calculated',
@@ -116,8 +120,9 @@ describe('FC-ASST-01 platform commission', () => {
       commissionMinor: 1_601,
       percentageMinor: 801,
       fixedFeeMinor: 800,
+      fixedFeeEvidenceRef: 'receipt-uber-didi-2026-12-01',
       evidence: 'VERIFIED',
-      fixedFeeSelection: 'EXPLICIT_INPUT',
+      fixedFeeSelection: 'EXPLICIT_INPUT_WITH_EVIDENCE',
     });
   });
 
@@ -127,15 +132,30 @@ describe('FC-ASST-01 platform commission', () => {
       platform: 'didi',
       grossFareMinor: 10_000,
       fixedFeeMinor: 700,
+      fixedFeeEvidenceRef: 'settlement-row-700',
+    });
+    const noEvidence = calculatePlatformCommission({
+      platform: 'didi',
+      grossFareMinor: 10_000,
+      fixedFeeMinor: 800,
+    });
+    const noScope = calculatePlatformCommission({
+      platform: 'uber',
+      completedRidesInSettlementCycle: 10,
     });
     assert.equal(missing.status, 'needs_input');
     assert.equal(outside.status, 'needs_input');
-    if (missing.status !== 'needs_input' || outside.status !== 'needs_input') {
-      throw new Error('Expected DiDi to fail closed');
+    assert.equal(noEvidence.status, 'needs_input');
+    assert.equal(noScope.status, 'needs_input');
+    if (missing.status !== 'needs_input' || outside.status !== 'needs_input' ||
+        noEvidence.status !== 'needs_input' || noScope.status !== 'needs_input') {
+      throw new Error('Expected commission calculator to fail closed');
     }
     assert.equal(missing.reason, 'DIDI_FIXED_FEE_REQUIRED');
     assert.equal(outside.reason, 'DIDI_FIXED_FEE_OUT_OF_RANGE');
     assert.equal(outside.evidence, 'PROPOSED');
+    assert.equal(noEvidence.reason, 'DIDI_FIXED_FEE_EVIDENCE_REQUIRED');
+    assert.equal(noScope.reason, 'UBER_SETTLEMENT_SCOPE_UNKNOWN');
   });
 
   it('refuses unsupported platform schedules instead of applying a generic percentage', () => {
