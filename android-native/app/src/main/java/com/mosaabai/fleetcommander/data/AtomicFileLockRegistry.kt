@@ -13,7 +13,7 @@ internal object AtomicFileLockRegistry {
     private val locks = HashMap<String, Any>()
 
     fun <T> withLock(file: File, operation: () -> T): T {
-        val key = file.absoluteFile.normalize().path
+        val key = file.absolutePath
         val lock = synchronized(locks) {
             locks.getOrPut(key) { Any() }
         }
