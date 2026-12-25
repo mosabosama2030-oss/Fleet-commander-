@@ -65,15 +65,15 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
     var expanded by remember { mutableStateOf(false) }
     var consumption by remember { mutableStateOf("") }
     var fuelPrice by remember { mutableStateOf("") }
-    var blendedFuelCost by remember { mutableStateOf("1.50") }
+    var blendedFuelCost by remember { mutableStateOf("") }
     var rentalPerShift by remember { mutableStateOf("500") }
-    var rentalFullDay by remember { mutableStateOf("800") }
+    var rentalFullDay by remember { mutableStateOf("") }
     var rentalMode by remember { mutableStateOf<VehicleRentalMode?>(null) }
-    var shiftCoverageMinutes by remember { mutableStateOf("") }
+    var shiftCoverageMinutes by remember { mutableStateOf("480") }
     var fullDayCoverageMinutes by remember { mutableStateOf("") }
     var maintenancePerKm by remember { mutableStateOf("") }
     var minimumPerHour by remember { mutableStateOf("") }
-    var minimumPerKm by remember { mutableStateOf("") }
+    var minimumPerKm by remember { mutableStateOf("10") }
 
     // User text may be incomplete while editing; preview must never throw during recomposition.
     val configuredRentalAmount = runCatching {
@@ -102,20 +102,21 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
             .onSuccess { saved ->
                 consumption = saved?.fuelConsumptionLitersPer100Km?.plain() ?: ""
                 fuelPrice = saved?.fuelPriceEgpPerLiter?.plain() ?: ""
-                // Only a brand-new profile gets the current driver's approved Arrizo defaults.
-                // Legacy profiles keep nulls so another vehicle is never silently reclassified.
-                blendedFuelCost = saved?.blendedFuelCostEgpPerKm?.plain()
-                    ?: if (saved == null) "1.50" else ""
+                // Only verified captain inputs may be prefilled for a new profile.
+                // Unconfirmed blended fuel and full-day rent stay blank; legacy vehicles are not reclassified.
+                blendedFuelCost = saved?.blendedFuelCostEgpPerKm?.plain() ?: ""
                 rentalPerShift = saved?.rentalPerShiftEgp?.plain()
                     ?: if (saved == null) "500" else ""
-                rentalFullDay = saved?.rentalFullDayEgp?.plain()
-                    ?: if (saved == null) "800" else ""
-                rentalMode = saved?.rentalMode
-                shiftCoverageMinutes = saved?.shiftCoverageMinutes?.plain() ?: ""
+                rentalFullDay = saved?.rentalFullDayEgp?.plain() ?: ""
+                rentalMode = saved?.rentalMode?.takeUnless { it == VehicleRentalMode.FULL_DAY }
+                    ?: if (saved == null) VehicleRentalMode.PER_SHIFT else null
+                shiftCoverageMinutes = saved?.shiftCoverageMinutes?.plain()
+                    ?: if (saved == null) "480" else ""
                 fullDayCoverageMinutes = saved?.fullDayCoverageMinutes?.plain() ?: ""
                 maintenancePerKm = saved?.maintenanceCostEgpPerKm?.plain() ?: ""
                 minimumPerHour = saved?.minimumNetPerHourEgp?.plain() ?: ""
-                minimumPerKm = saved?.minimumNetPerKmEgp?.plain() ?: ""
+                minimumPerKm = saved?.minimumNetPerKmEgp?.plain()
+                    ?: if (saved == null) "10" else ""
                 status = if (saved == null) "لم يتم إعداد تكاليف السيارة بعد." else "تم تحميل إعدادات السيارة المحفوظة."
                 loaded = true
             }
@@ -142,11 +143,11 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
             }
             if (expanded) {
             Text(
-                "الوقود المجمع والبدلات المبدئية مُدخلة حسب بيانات سيارتك. حدد مدة تغطية الإيجار الفعلية؛ من دونها لن تُحسب حصة الإيجار لكل عرض.",
+                "المؤكد: إيجار 500 جنيه للوردية وتغطيتها القياسية 480 دقيقة، ومخصص وقود 250 جنيهًا للوردية (شمول CNG غير معلوم). الوقود المجمع 1.50 جنيه/كم وإيجار اليوم 800 جنيه قيمتان PROPOSED ولا تُملآن تلقائيًا.",
                 color = OperationsMuted,
                 fontSize = 9.sp,
             )
-            OperationsField("تكلفة الوقود المجمعة (غاز + بنزين، جنيه/كم)", blendedFuelCost) { blendedFuelCost = it }
+            OperationsField("وقود مجمع (PROPOSED غير معتمد، غاز + بنزين، جنيه/كم)", blendedFuelCost) { blendedFuelCost = it }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OperationsField("استهلاك بنزين (اختياري)", consumption, Modifier.weight(1f)) { consumption = it }
                 OperationsField("سعر لتر البنزين (اختياري)", fuelPrice, Modifier.weight(1f)) { fuelPrice = it }
@@ -168,19 +169,19 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
                 }) {
                     Text(if (rentalMode == VehicleRentalMode.PER_SHIFT) "✓ وردية 500" else "وردية 500", color = OperationsAccent, fontSize = 8.sp)
                 }
-                TextButton(onClick = {
-                    rentalMode = VehicleRentalMode.FULL_DAY
-                    if (rentalFullDay.isBlank()) rentalFullDay = "800"
-                }) {
-                    Text(if (rentalMode == VehicleRentalMode.FULL_DAY) "✓ يوم كامل 800" else "يوم كامل 800", color = OperationsAccent, fontSize = 8.sp)
+                TextButton(
+                    onClick = { /* Disabled until the captain confirms this proposed mode. */ },
+                    enabled = false,
+                ) {
+                    Text("اليوم الكامل (PROPOSED — غير متاح)", color = OperationsMuted, fontSize = 8.sp)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OperationsField("إيجار الوردية (جنيه)", rentalPerShift, Modifier.weight(1f)) { rentalPerShift = it }
-                OperationsField("إيجار اليوم الكامل (جنيه)", rentalFullDay, Modifier.weight(1f)) { rentalFullDay = it }
+                OperationsField("إيجار اليوم الكامل (PROPOSED، جنيه)", rentalFullDay, Modifier.weight(1f)) { rentalFullDay = it }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OperationsField("تغطية الوردية الفعلية (دقيقة)", shiftCoverageMinutes, Modifier.weight(1f)) { shiftCoverageMinutes = it }
+                OperationsField("تغطية الوردية (دقيقة، الافتراضي 480)", shiftCoverageMinutes, Modifier.weight(1f)) { shiftCoverageMinutes = it }
                 OperationsField("تغطية اليوم الفعلية (دقيقة)", fullDayCoverageMinutes, Modifier.weight(1f)) { fullDayCoverageMinutes = it }
             }
             Text(
@@ -190,7 +191,7 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
                     VehicleRentalMode.FULL_DAY -> rentalRatePreview?.let {
                         "معدل الإيجار للنمط المختار: ${String.format(Locale.US, "%.4f", it)} جنيه/دقيقة · مدة التغطية ${String.format(Locale.US, "%.2f", requireNotNull(configuredRentalCoverage) / 60.0)} ساعة"
                     } ?: "أدخل مدة التغطية الفعلية حتى يمكن بدء دفتر تسوية الإيجار. لا توجد مدة افتراضية."
-                    null -> "اختر صراحةً: بدون إيجار، أو إيجار وردية، أو إيجار يوم كامل. لن نفترض أن الإيجار يساوي صفرًا."
+                    null -> "اختر بدون إيجار أو إيجار الوردية المؤكد. خيار اليوم الكامل معطل حتى يصدر اعتماد بشري؛ غياب القيمة يعرض NEEDS_DATA."
                 },
                 color = if (rentalMode == VehicleRentalMode.NO_RENT) OperationsAccent
                     else if (rentalRatePreview == null) OperationsWarning else OperationsMuted,
