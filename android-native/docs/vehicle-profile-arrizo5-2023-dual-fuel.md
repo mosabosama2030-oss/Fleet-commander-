@@ -84,7 +84,7 @@ Safety boundaries:
 The Safety boundaries:
 - The existing legacy liquid-fuel fields remain intact for other vehicles and old encrypted records.
 - EGP 1.50/km is PROPOSED only; it is not a user-approved or measured default. Keep the blended-cost input blank unless explicitly configured as a clearly identified assumption.
-- The standard captain shift is 8 hours / 480 minutes. Do not assume a 10-hour shift or a 24-hour full day. Use 480 minutes for the captain's standard shift unless the captain explicitly records a different covered interval for a particular session.
+- The standard captain shift is 8 hours / 480 minutes. Use 480 minutes for the captain's standard shift unless the captain explicitly records a different covered interval for a particular session.
 - EGP 800/full-day rental is PROPOSED and must not appear as an approved mode/default. A full-day amount and coverage remain unconfigured until the captain confirms them.
 - The rental-period ledger stores timed, non-overlapping intervals. Manual entries require start/end offsets from rental-period start; GPS foreground-service phase changes append pickup, passenger, empty-return, reposition, and search/wait intervals with deterministic IDs. The driver still records idle/unused periods manually. Timed intervals cannot overlap, exceed paid coverage, or mismatch duration/window; legacy duration-only entries cannot be mixed with timed entries until corrected/re-entered.
 - The EGP 2.26/km maintenance reserve remains PROPOSED; this PR does not establish it as a measured cost.
