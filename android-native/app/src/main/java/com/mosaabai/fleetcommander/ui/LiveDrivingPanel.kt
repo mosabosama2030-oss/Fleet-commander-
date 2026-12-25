@@ -344,7 +344,7 @@ fun LiveDrivingPanel(
     }
     val rentalRate = VehicleRentalAllocationEngine.rate(vehicleProfileForCosts)
     val rentalCostPerMinute = when (rentalRate.status) {
-        VehicleRentalAllocationStatus.NOT_CONFIGURED -> 0.0
+        VehicleRentalAllocationStatus.NO_RENT_CONFIRMED -> 0.0
         VehicleRentalAllocationStatus.READY -> rentalRate.rateEgpPerMinute
         VehicleRentalAllocationStatus.NEEDS_DATA,
         VehicleRentalAllocationStatus.INVALID_INPUT -> null

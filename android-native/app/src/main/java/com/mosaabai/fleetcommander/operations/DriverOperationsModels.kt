@@ -12,6 +12,8 @@ import java.util.UUID
 enum class VehicleRentalMode {
     PER_SHIFT,
     FULL_DAY,
+    /** Driver explicitly confirms that no rental charge applies to this vehicle. */
+    NO_RENT,
 }
 
 data class VehicleOperatingProfile(
@@ -31,13 +33,14 @@ data class VehicleOperatingProfile(
     fun selectedRentalAmountEgp(): Double? = when (rentalMode) {
         VehicleRentalMode.PER_SHIFT -> rentalPerShiftEgp
         VehicleRentalMode.FULL_DAY -> rentalFullDayEgp
-        null -> 0.0
+        VehicleRentalMode.NO_RENT -> 0.0
+        null -> null
     }
 
     fun selectedRentalCoverageMinutes(): Double? = when (rentalMode) {
         VehicleRentalMode.PER_SHIFT -> shiftCoverageMinutes
         VehicleRentalMode.FULL_DAY -> fullDayCoverageMinutes
-        null -> null
+        VehicleRentalMode.NO_RENT, null -> null
     }
 }
 
@@ -221,6 +224,14 @@ object DriverOperationsRules {
             VehicleRentalMode.FULL_DAY -> require(profile.rentalFullDayEgp != null) {
                 "Full-day rental mode requires a configured full-day amount"
             }
+            VehicleRentalMode.NO_RENT -> require(
+                profile.rentalPerShiftEgp == null &&
+                    profile.rentalFullDayEgp == null &&
+                    profile.shiftCoverageMinutes == null &&
+                    profile.fullDayCoverageMinutes == null,
+            ) {
+                "A confirmed no-rent profile cannot also contain rental amounts or coverage."
+            }
             null -> Unit
         }
     }
@@ -346,6 +357,9 @@ object DriverOperationsRules {
             require(parsed.toString() == value) { "$name must be a canonical UUID" }
         }
         requireUuid(period.id, "Rental period ID")
+        require(period.mode != VehicleRentalMode.NO_RENT) {
+            "A no-rent vehicle cannot create a paid rental ledger period"
+        }
         require(period.startedAtEpochMillis >= 0L) { "Rental period start cannot be negative" }
         require(period.amountEgp.isFinite() && period.amountEgp in 0.0..1_000_000.0) {
             "Rental amount is outside the supported range"
