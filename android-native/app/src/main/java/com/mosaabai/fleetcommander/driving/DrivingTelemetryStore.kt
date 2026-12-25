@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
+import com.mosaabai.fleetcommander.data.AtomicFileLockRegistry
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -42,15 +43,17 @@ class DrivingTelemetryStore private constructor(
         }
     }
 
-    @Synchronized
-    fun load(): DrivingTelemetrySnapshot {
+    private inline fun <T> locked(block: () -> T): T =
+        AtomicFileLockRegistry.withLock(atomicFile.baseFile, block)
+
+    fun load(): DrivingTelemetrySnapshot = locked {
         val envelope = try {
             atomicFile.openRead().use { readBounded(it) }
         } catch (_: FileNotFoundException) {
-            return DrivingTelemetrySnapshot()
+            return@locked DrivingTelemetrySnapshot()
         }
         val plain = decrypt(envelope)
-        return try {
+        try {
             decode(plain)
         } finally {
             plain.fill(0)
@@ -58,8 +61,7 @@ class DrivingTelemetryStore private constructor(
         }
     }
 
-    @Synchronized
-    fun save(snapshot: DrivingTelemetrySnapshot) {
+    fun save(snapshot: DrivingTelemetrySnapshot) = locked {
         validate(snapshot)
         val plain = encode(snapshot)
         val envelope = try {
@@ -81,25 +83,23 @@ class DrivingTelemetryStore private constructor(
         }
     }
 
-    @Synchronized
-    fun startShift(shiftId: String): DrivingTelemetrySnapshot {
+    fun startShift(shiftId: String): DrivingTelemetrySnapshot = locked {
         require(shiftId.isNotBlank() && shiftId.length <= 128) { "Shift ID is invalid" }
         val current = load()
-        if (current.shiftId == shiftId) return current
+        if (current.shiftId == shiftId) return@locked current
         val reset = current.forNewShift(shiftId, System.currentTimeMillis())
         save(reset)
-        return reset
+        reset
     }
 
-    @Synchronized
-    fun updatePhase(phase: DrivingPhase): DrivingTelemetrySnapshot {
+    fun updatePhase(phase: DrivingPhase): DrivingTelemetrySnapshot = locked {
         val current = load()
         if (
             current.phase == phase &&
             (phase == DrivingPhase.UNKNOWN ||
                 (current.phaseStartedAtEpochMillis != null &&
                     current.phaseStartGapCountAtStart == current.unobservedGapCount))
-        ) return current
+        ) return@locked current
         val now = System.currentTimeMillis()
         val enteredAt = when {
             phase != DrivingPhase.SEARCHING_EMPTY -> null
@@ -114,16 +114,15 @@ class DrivingTelemetryStore private constructor(
             updatedAtEpochMillis = now
         )
         save(updated)
-        return updated
+        updated
     }
 
-    @Synchronized
-    fun updateZoneResolution(resolution: Int): DrivingTelemetrySnapshot {
+    fun updateZoneResolution(resolution: Int): DrivingTelemetrySnapshot = locked {
         require(resolution in H3ZoneCellAdapter.MIN_RESOLUTION..H3ZoneCellAdapter.MAX_RESOLUTION) {
             "H3 resolution must be 7, 8, or 9"
         }
         val current = load()
-        if (current.zoneResolution == resolution) return current
+        if (current.zoneResolution == resolution) return@locked current
         val updated = current.copy(
             zoneCellId = null,
             zoneResolution = resolution,
@@ -131,22 +130,20 @@ class DrivingTelemetryStore private constructor(
             updatedAtEpochMillis = System.currentTimeMillis()
         )
         save(updated)
-        return updated
+        updated
     }
 
-    @Synchronized
-    fun updateShiftBudget(budget: DrivingShiftBudget): DrivingTelemetrySnapshot {
+    fun updateShiftBudget(budget: DrivingShiftBudget): DrivingTelemetrySnapshot = locked {
         require(budget.isValid()) { "Shift budget contains invalid values" }
         val updated = load().copy(
             shiftBudget = budget,
             updatedAtEpochMillis = System.currentTimeMillis()
         )
         save(updated)
-        return updated
+        updated
     }
 
-    @Synchronized
-    fun clear() {
+    fun clear() = locked {
         atomicFile.delete()
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         if (keyStore.containsAlias(keyAlias)) keyStore.deleteEntry(keyAlias)
