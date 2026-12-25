@@ -104,10 +104,10 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
                 fuelPrice = saved?.fuelPriceEgpPerLiter?.plain() ?: ""
                 // Only verified captain inputs may be prefilled for a new profile.
                 // Unconfirmed blended fuel and full-day rent stay blank; legacy vehicles are not reclassified.
-                blendedFuelCost = saved?.blendedFuelCostEgpPerKm?.plain() ?: ""
+                blendedFuelCost = saved?.blendedFuelCostEgpPerKm?.takeUnless { it == 1.50 }?.plain() ?: ""
                 rentalPerShift = saved?.rentalPerShiftEgp?.plain()
                     ?: if (saved == null) "500" else ""
-                rentalFullDay = saved?.rentalFullDayEgp?.plain() ?: ""
+                rentalFullDay = "" // Older stored 800 EGP/day was only a proposed default, not approved.
                 rentalMode = saved?.rentalMode?.takeUnless { it == VehicleRentalMode.FULL_DAY }
                     ?: if (saved == null) VehicleRentalMode.PER_SHIFT else null
                 shiftCoverageMinutes = saved?.shiftCoverageMinutes?.plain()
@@ -115,8 +115,7 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
                 fullDayCoverageMinutes = saved?.fullDayCoverageMinutes?.plain() ?: ""
                 maintenancePerKm = saved?.maintenanceCostEgpPerKm?.plain() ?: ""
                 minimumPerHour = saved?.minimumNetPerHourEgp?.plain() ?: ""
-                minimumPerKm = saved?.minimumNetPerKmEgp?.plain()
-                    ?: if (saved == null) "10" else ""
+                minimumPerKm = saved?.minimumNetPerKmEgp?.takeIf { it >= 10.0 }?.plain() ?: "10"
                 status = if (saved == null) "لم يتم إعداد تكاليف السيارة بعد." else "تم تحميل إعدادات السيارة المحفوظة."
                 loaded = true
             }
