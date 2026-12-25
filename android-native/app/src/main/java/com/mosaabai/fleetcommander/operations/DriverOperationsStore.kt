@@ -50,7 +50,7 @@ class DriverOperationsStore private constructor(
         }
     }
 
-    private inline fun <T> locked(block: () -> T): T =
+    private fun <T> locked(block: () -> T): T =
         AtomicFileLockRegistry.withLock(atomicFile.baseFile, block)
 
     fun load(): DriverOperationsState = locked {
