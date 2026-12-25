@@ -4,6 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
+import com.mosaabai.fleetcommander.data.AtomicFileLockRegistry
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.DataInputStream
@@ -23,6 +24,9 @@ import javax.crypto.spec.GCMParameterSpec
 /**
  * Device-local encrypted storage for vehicle assumptions and manually recorded ride outcomes.
  * Uses its own Keystore key and does not export this data through the chat backup.
+ *
+ * Every read/modify/write transaction is serialized by the backing-file path. The UI and
+ * LocationForegroundService own different store instances, but they share this same file.
  */
 class DriverOperationsStore private constructor(
     private val atomicFile: AtomicFile,
@@ -46,15 +50,17 @@ class DriverOperationsStore private constructor(
         }
     }
 
-    @Synchronized
-    fun load(): DriverOperationsState {
+    private inline fun <T> locked(block: () -> T): T =
+        AtomicFileLockRegistry.withLock(atomicFile.baseFile, block)
+
+    fun load(): DriverOperationsState = locked {
         val envelope = try {
             atomicFile.openRead().use { readBounded(it, MAX_ENVELOPE_BYTES) }
         } catch (_: FileNotFoundException) {
-            return DriverOperationsState()
+            return@locked DriverOperationsState()
         }
         val plain = decrypt(envelope)
-        return try {
+        try {
             decode(plain).also(DriverOperationsRules::validateState)
         } finally {
             plain.fill(0)
@@ -62,30 +68,25 @@ class DriverOperationsStore private constructor(
         }
     }
 
-    @Synchronized
-    fun saveVehicleProfile(profile: VehicleOperatingProfile) {
+    fun saveVehicleProfile(profile: VehicleOperatingProfile) = locked {
         DriverOperationsRules.validateProfile(profile)
         val state = load().copy(vehicleProfile = profile)
         write(state)
     }
 
-    @Synchronized
-    fun appendRide(record: RideHistoryRecord) {
+    fun appendRide(record: RideHistoryRecord) = locked {
         write(DriverOperationsRules.append(load(), record))
     }
 
-    @Synchronized
-    fun appendSnapshot(snapshot: RideDecisionSnapshot) {
+    fun appendSnapshot(snapshot: RideDecisionSnapshot) = locked {
         write(DriverOperationsRules.appendSnapshot(load(), snapshot))
     }
 
-    @Synchronized
-    fun appendZoneOperatingSample(sample: ZoneOperatingSample) {
+    fun appendZoneOperatingSample(sample: ZoneOperatingSample) = locked {
         write(DriverOperationsRules.appendZoneOperatingSample(load(), sample))
     }
 
-    @Synchronized
-    fun startRentalPeriod(startedAtEpochMillis: Long): RentalPeriodLedger {
+    fun startRentalPeriod(startedAtEpochMillis: Long): RentalPeriodLedger = locked {
         val state = load()
         val id = java.util.UUID.randomUUID().toString()
         val updated = DriverOperationsRules.startRentalPeriod(
@@ -95,11 +96,15 @@ class DriverOperationsStore private constructor(
             id = id,
         )
         write(updated)
-        return updated.rentalPeriods.single { it.id == id }
+        updated.rentalPeriods.single { it.id == id }
     }
 
-    @Synchronized
-    fun appendRentalActivity(periodId: String, type: RentalActivityType, durationMinutes: Double, recordedAtEpochMillis: Long) {
+    fun appendRentalActivity(
+        periodId: String,
+        type: RentalActivityType,
+        durationMinutes: Double,
+        recordedAtEpochMillis: Long,
+    ) = locked {
         val state = load()
         val updated = DriverOperationsRules.appendRentalActivity(
             state,
@@ -114,23 +119,19 @@ class DriverOperationsStore private constructor(
         write(updated)
     }
 
-    @Synchronized
-    fun appendRentalActivity(periodId: String, activity: RentalPeriodActivity) {
+    fun appendRentalActivity(periodId: String, activity: RentalPeriodActivity) = locked {
         write(DriverOperationsRules.appendRentalActivity(load(), periodId, activity))
     }
 
-    @Synchronized
-    fun removeRentalActivity(periodId: String, activityId: String) {
+    fun removeRentalActivity(periodId: String, activityId: String) = locked {
         write(DriverOperationsRules.removeRentalActivity(load(), periodId, activityId))
     }
 
-    @Synchronized
-    fun closeRentalPeriod(periodId: String, closedAtEpochMillis: Long) {
+    fun closeRentalPeriod(periodId: String, closedAtEpochMillis: Long) = locked {
         write(DriverOperationsRules.closeRentalPeriod(load(), periodId, closedAtEpochMillis))
     }
 
-    @Synchronized
-    fun clear() {
+    fun clear() = locked {
         atomicFile.delete()
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         if (keyStore.containsAlias(keyAlias)) keyStore.deleteEntry(keyAlias)

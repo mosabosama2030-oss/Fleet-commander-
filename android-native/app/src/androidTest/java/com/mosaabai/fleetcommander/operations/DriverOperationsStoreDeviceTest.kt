@@ -7,6 +7,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 @RunWith(AndroidJUnit4::class)
 class DriverOperationsStoreDeviceTest {
@@ -77,4 +81,46 @@ class DriverOperationsStoreDeviceTest {
             store.clear()
         }
     }
+    @Test
+    fun concurrentStoreInstancesDoNotLoseReadModifyWriteUpdates() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val isolatedId = "r" + UUID.randomUUID().toString().replace("-", "").take(20)
+        val first = DriverOperationsStore(context, isolatedId)
+        val second = DriverOperationsStore(context, isolatedId)
+        val workers = 24
+        val start = CountDownLatch(1)
+        val finished = CountDownLatch(workers)
+        val failure = AtomicReference<Throwable?>(null)
+        val executor = Executors.newFixedThreadPool(8)
+
+        try {
+            repeat(workers) { index ->
+                executor.execute {
+                    try {
+                        start.await()
+                        val record = RideHistoryRecord(
+                            id = UUID.nameUUIDFromBytes("concurrent-ride-$index".toByteArray()).toString(),
+                            provider = RideLogProvider.UBER,
+                            status = RideLogStatus.SKIPPED,
+                            recordedAtEpochMillis = 10_000L + index,
+                        )
+                        (if (index % 2 == 0) first else second).appendRide(record)
+                    } catch (error: Throwable) {
+                        failure.compareAndSet(null, error)
+                    } finally {
+                        finished.countDown()
+                    }
+                }
+            }
+
+            start.countDown()
+            assertTrue("Concurrent writes did not finish", finished.await(30, TimeUnit.SECONDS))
+            failure.get()?.let { throw AssertionError("Concurrent store write failed", it) }
+            assertEquals(workers, first.load().rideHistory.size)
+        } finally {
+            executor.shutdownNow()
+            first.clear()
+        }
+    }
+
 }
