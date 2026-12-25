@@ -80,6 +80,7 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
         when (rentalMode) {
             VehicleRentalMode.PER_SHIFT -> rentalPerShift.toOptionalDouble()
             VehicleRentalMode.FULL_DAY -> rentalFullDay.toOptionalDouble()
+            VehicleRentalMode.NO_RENT -> 0.0
             null -> null
         }
     }.getOrNull()
@@ -87,7 +88,7 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
         when (rentalMode) {
             VehicleRentalMode.PER_SHIFT -> shiftCoverageMinutes.toOptionalDouble()
             VehicleRentalMode.FULL_DAY -> fullDayCoverageMinutes.toOptionalDouble()
-            null -> null
+            VehicleRentalMode.NO_RENT, null -> null
         }
     }.getOrNull()
     val rentalRatePreview = if (
@@ -151,12 +152,27 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
                 OperationsField("سعر لتر البنزين (اختياري)", fuelPrice, Modifier.weight(1f)) { fuelPrice = it }
             }
             Text("اختر نمط إيجار واحدًا فقط؛ لا يجمع Fleet Commander بينهما.", color = OperationsWarning, fontSize = 9.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                TextButton(onClick = { rentalMode = VehicleRentalMode.PER_SHIFT }) {
-                    Text(if (rentalMode == VehicleRentalMode.PER_SHIFT) "✓ وردية 500" else "وردية 500", color = OperationsAccent, fontSize = 9.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = {
+                    rentalMode = VehicleRentalMode.NO_RENT
+                    rentalPerShift = ""
+                    rentalFullDay = ""
+                    shiftCoverageMinutes = ""
+                    fullDayCoverageMinutes = ""
+                }) {
+                    Text(if (rentalMode == VehicleRentalMode.NO_RENT) "✓ بدون إيجار" else "بدون إيجار", color = OperationsAccent, fontSize = 8.sp)
                 }
-                TextButton(onClick = { rentalMode = VehicleRentalMode.FULL_DAY }) {
-                    Text(if (rentalMode == VehicleRentalMode.FULL_DAY) "✓ يوم كامل 800" else "يوم كامل 800", color = OperationsAccent, fontSize = 9.sp)
+                TextButton(onClick = {
+                    rentalMode = VehicleRentalMode.PER_SHIFT
+                    if (rentalPerShift.isBlank()) rentalPerShift = "500"
+                }) {
+                    Text(if (rentalMode == VehicleRentalMode.PER_SHIFT) "✓ وردية 500" else "وردية 500", color = OperationsAccent, fontSize = 8.sp)
+                }
+                TextButton(onClick = {
+                    rentalMode = VehicleRentalMode.FULL_DAY
+                    if (rentalFullDay.isBlank()) rentalFullDay = "800"
+                }) {
+                    Text(if (rentalMode == VehicleRentalMode.FULL_DAY) "✓ يوم كامل 800" else "يوم كامل 800", color = OperationsAccent, fontSize = 8.sp)
                 }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -168,10 +184,16 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
                 OperationsField("تغطية اليوم الفعلية (دقيقة)", fullDayCoverageMinutes, Modifier.weight(1f)) { fullDayCoverageMinutes = it }
             }
             Text(
-                rentalRatePreview?.let {
-                    "معدل الإيجار للنمط المختار: ${String.format(Locale.US, "%.4f", it)} جنيه/دقيقة · مدة التغطية ${String.format(Locale.US, "%.2f", requireNotNull(configuredRentalCoverage) / 60.0)} ساعة"
-                } ?: "أدخل مدة التغطية الفعلية حتى يمكن بدء دفتر تسوية الإيجار. لا توجد مدة افتراضية.",
-                color = if (rentalRatePreview == null) OperationsWarning else OperationsMuted,
+                when (rentalMode) {
+                    VehicleRentalMode.NO_RENT -> "تم تأكيد عدم وجود إيجار لهذه السيارة؛ سيُحتسب الإيجار بصفر معلن."
+                    VehicleRentalMode.PER_SHIFT,
+                    VehicleRentalMode.FULL_DAY -> rentalRatePreview?.let {
+                        "معدل الإيجار للنمط المختار: ${String.format(Locale.US, "%.4f", it)} جنيه/دقيقة · مدة التغطية ${String.format(Locale.US, "%.2f", requireNotNull(configuredRentalCoverage) / 60.0)} ساعة"
+                    } ?: "أدخل مدة التغطية الفعلية حتى يمكن بدء دفتر تسوية الإيجار. لا توجد مدة افتراضية."
+                    null -> "اختر صراحةً: بدون إيجار، أو إيجار وردية، أو إيجار يوم كامل. لن نفترض أن الإيجار يساوي صفرًا."
+                },
+                color = if (rentalMode == VehicleRentalMode.NO_RENT) OperationsAccent
+                    else if (rentalRatePreview == null) OperationsWarning else OperationsMuted,
                 fontSize = 8.sp,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -562,10 +584,10 @@ fun RentalPeriodLedgerPanel(store: DriverOperationsStore) {
                         fontSize = 10.sp,
                     )
                 }
-                VehicleRentalAllocationStatus.NOT_CONFIGURED ->
-                    Text("لم يُحدد نمط إيجار في ملف السيارة.", color = OperationsWarning, fontSize = 9.sp)
+                VehicleRentalAllocationStatus.NO_RENT_CONFIRMED ->
+                    Text("تم تأكيد عدم وجود إيجار؛ لا يلزم دفتر تسوية إيجار لهذه السيارة.", color = OperationsAccent, fontSize = 9.sp)
                 VehicleRentalAllocationStatus.NEEDS_DATA ->
-                    Text("أكمل نمط الإيجار ومدته الفعلية في إعدادات السيارة أولاً.", color = OperationsWarning, fontSize = 9.sp)
+                    Text("حدد وضع الإيجار صراحةً، وأدخل مدته الفعلية إذا كانت السيارة مستأجرة.", color = OperationsWarning, fontSize = 9.sp)
                 VehicleRentalAllocationStatus.INVALID_INPUT ->
                     Text("بيانات الإيجار غير صالحة؛ صحح ملف السيارة قبل بدء الفترة.", color = OperationsWarning, fontSize = 9.sp)
             }

@@ -84,6 +84,24 @@ class DriverOperationsRulesTest {
     }
 
     @Test
+    fun confirmedNoRentProfileIsValidButAnUnsetRentalModeRemainsUnconfigured() {
+        val noRent = VehicleOperatingProfile(
+            updatedAtEpochMillis = 1L,
+            blendedFuelCostEgpPerKm = 1.50,
+            maintenanceCostEgpPerKm = 0.8,
+            rentalMode = VehicleRentalMode.NO_RENT,
+        )
+        DriverOperationsRules.validateProfile(noRent)
+
+        val missingMode = noRent.copy(rentalMode = null)
+        DriverOperationsRules.validateProfile(missingMode)
+        assertEquals(
+            VehicleRentalAllocationStatus.NEEDS_DATA,
+            VehicleRentalAllocationEngine.rate(missingMode).status,
+        )
+    }
+
+    @Test
     fun validVehicleProfileIsAcceptedAndMissingValuesStayNull() {
         val candidate = profile().copy(fuelPriceEgpPerLiter = null)
         DriverOperationsRules.validateProfile(candidate)

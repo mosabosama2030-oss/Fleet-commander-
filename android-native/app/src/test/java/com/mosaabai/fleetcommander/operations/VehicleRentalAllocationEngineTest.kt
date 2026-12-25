@@ -7,7 +7,7 @@ import org.junit.Test
 
 class VehicleRentalAllocationEngineTest {
     private fun profile(
-        mode: VehicleRentalMode = VehicleRentalMode.PER_SHIFT,
+        mode: VehicleRentalMode? = VehicleRentalMode.PER_SHIFT,
         shiftCoverage: Double? = 600.0,
         fullDayCoverage: Double? = 1_440.0,
     ) = VehicleOperatingProfile(
@@ -104,10 +104,44 @@ class VehicleRentalAllocationEngineTest {
     }
 
     @Test
-    fun unconfiguredVehicleRentalDoesNotInventARentalCharge() {
-        val result = VehicleRentalAllocationEngine.allocate(null, 30.0)
-        assertEquals(VehicleRentalAllocationStatus.NOT_CONFIGURED, result.status)
-        assertEquals(0.0, result.allocatedCostEgp!!, 0.0)
-        assertEquals(0.0, result.rateEgpPerMinute!!, 0.0)
+    fun missingVehicleOrRentalModeNeverDefaultsRentToZero() {
+        val missingVehicle = VehicleRentalAllocationEngine.allocate(null, 30.0)
+        val missingMode = VehicleRentalAllocationEngine.allocate(profile(mode = null), 30.0)
+
+        assertEquals(VehicleRentalAllocationStatus.NEEDS_DATA, missingVehicle.status)
+        assertNull(missingVehicle.allocatedCostEgp)
+        assertEquals(VehicleRentalAllocationStatus.NEEDS_DATA, missingMode.status)
+        assertNull(missingMode.allocatedCostEgp)
+    }
+
+    @Test
+    fun explicitNoRentDeclarationReturnsZeroWithoutOpeningARentalLedger() {
+        val noRent = VehicleOperatingProfile(
+            updatedAtEpochMillis = 1L,
+            blendedFuelCostEgpPerKm = 1.50,
+            maintenanceCostEgpPerKm = 0.8,
+            rentalMode = VehicleRentalMode.NO_RENT,
+        )
+        val rate = VehicleRentalAllocationEngine.rate(noRent)
+        val allocation = VehicleRentalAllocationEngine.allocate(noRent, 45.0)
+
+        assertEquals(VehicleRentalAllocationStatus.NO_RENT_CONFIRMED, rate.status)
+        assertEquals(VehicleRentalAllocationStatus.NO_RENT_CONFIRMED, allocation.status)
+        assertEquals(0.0, allocation.allocatedCostEgp!!, 0.0)
+        assertEquals(0.0, allocation.rateEgpPerMinute!!, 0.0)
+    }
+
+    @Test
+    fun noRentCannotCarryStaleRentalAmountsOrCoverage() {
+        val invalid = VehicleOperatingProfile(
+            updatedAtEpochMillis = 1L,
+            blendedFuelCostEgpPerKm = 1.50,
+            maintenanceCostEgpPerKm = 0.8,
+            rentalMode = VehicleRentalMode.NO_RENT,
+            rentalPerShiftEgp = 500.0,
+        )
+        val result = VehicleRentalAllocationEngine.rate(invalid)
+
+        assertEquals(VehicleRentalAllocationStatus.INVALID_INPUT, result.status)
     }
 }
