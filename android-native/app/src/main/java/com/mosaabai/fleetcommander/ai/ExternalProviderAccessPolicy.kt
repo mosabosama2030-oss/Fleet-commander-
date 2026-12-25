@@ -1,34 +1,40 @@
 package com.mosaabai.fleetcommander.ai
 
 /**
- * External providers remain disabled until all three approval conditions are evidenced:
- * in-Egypt processing, guaranteed zero-cost use, and explicit Human Director approval.
+ * Human Director consent recorded in PR #172, comment 7962271554 (2026-12-22):
+ * - processing outside Egypt is accepted for the connected free-tier provider services;
+ * - the provider free-service terms are accepted;
+ * - paid tiers, billing activation, and payment methods are NOT authorized.
  *
- * These values deliberately default to false. A locally stored API key is not approval.
+ * This consent opens only the provider network boundary. A separate, per-key
+ * free-tier attestation is required before any model-generation request.
  */
 internal data class ExternalProviderApproval(
-    val processingLocationInsideEgyptVerified: Boolean,
-    val guaranteedFreeUsageVerified: Boolean,
+    val processingOutsideEgyptAccepted: Boolean,
+    val freeTierTermsAccepted: Boolean,
     val humanDirectorApproved: Boolean,
 ) {
     val isGranted: Boolean
-        get() = processingLocationInsideEgyptVerified &&
-            guaranteedFreeUsageVerified &&
+        get() = processingOutsideEgyptAccepted &&
+            freeTierTermsAccepted &&
             humanDirectorApproved
 }
 
 internal object ExternalProviderAccessPolicy {
     private val currentApproval = ExternalProviderApproval(
-        processingLocationInsideEgyptVerified = false,
-        guaranteedFreeUsageVerified = false,
-        humanDirectorApproved = false,
+        processingOutsideEgyptAccepted = true,
+        freeTierTermsAccepted = true,
+        humanDirectorApproved = true,
     )
 
     val isApproved: Boolean
         get() = currentApproval.isGranted
 
     const val blockedMessage =
-        "الاتصال الخارجي غير معتمد حاليًا. يعمل Fleet Commander بالمساعد المحلي فقط؛ لن تُرسل المحادثات أو المفاتيح إلى أي مزود."
+        "الاتصال الخارجي غير معتمد. لم يُرسل المفتاح أو أي محتوى إلى مزود خارجي."
+
+    const val freeTierConfirmationRequiredMessage =
+        "توقف الإرسال: أكّد أولًا من لوحة المزود أن هذا المفتاح على الخطة المجانية فقط، دون ربط فوترة أو تفعيل الدفع حسب الاستخدام. لا يستطيع التطبيق التحقق من حالة الفوترة لدى حسابك."
 
     fun isApproved(approval: ExternalProviderApproval): Boolean = approval.isGranted
 
@@ -38,6 +44,16 @@ internal object ExternalProviderAccessPolicy {
                 httpStatus = null,
                 providerCode = "EXTERNAL_PROVIDER_ACCESS_BLOCKED",
                 message = blockedMessage,
+            )
+        }
+    }
+
+    fun requireFreeTierOnlyAttested(provider: LlmProvider, attested: Boolean) {
+        if (!attested) {
+            throw ProviderApiException(
+                httpStatus = null,
+                providerCode = "FREE_TIER_CONFIRMATION_REQUIRED",
+                message = "$freeTierConfirmationRequiredMessage (${provider.displayName}).",
             )
         }
     }
