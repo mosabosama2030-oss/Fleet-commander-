@@ -127,6 +127,46 @@ class CaptainDecisionEvidenceAdapterTest {
     }
 
     @Test
+    fun blendedFuelProfileIsAcceptedWithoutLiquidFuelConsumptionFields() {
+        val dualFuelProfile = VehicleOperatingProfile(
+            blendedFuelCostEgpPerKm = 1.50,
+            maintenanceCostEgpPerKm = 0.8,
+            updatedAtEpochMillis = now - 30_000L,
+        )
+        val report = CaptainDecisionEvidenceAdapter.evaluate(
+            fullInput().copy(vehicleProfile = dualFuelProfile),
+        )
+
+        assertEquals(DecisionEvidenceReadiness.READY_FOR_DRIVER_REVIEW, report.readiness)
+        assertEquals(
+            DecisionEvidenceDimensionStatus.AVAILABLE,
+            dimension(report, DecisionEvidenceDimension.VEHICLE_PROFILE).status,
+        )
+        assertEquals(
+            DecisionEvidenceSource.LOCAL_OPERATIONAL_CONTEXT,
+            selected(report, DecisionEvidenceDimension.VEHICLE_PROFILE),
+        )
+    }
+
+    @Test
+    fun invalidBlendedFuelCostCannotSatisfyVehicleEvidence() {
+        val invalidDualFuelProfile = VehicleOperatingProfile(
+            blendedFuelCostEgpPerKm = Double.NaN,
+            maintenanceCostEgpPerKm = 0.8,
+            updatedAtEpochMillis = now - 30_000L,
+        )
+        val report = CaptainDecisionEvidenceAdapter.evaluate(
+            fullInput().copy(vehicleProfile = invalidDualFuelProfile),
+        )
+
+        assertEquals(DecisionEvidenceReadiness.BLOCKED_REQUIRED_EVIDENCE, report.readiness)
+        assertEquals(
+            DecisionEvidenceDimensionStatus.MISSING,
+            dimension(report, DecisionEvidenceDimension.VEHICLE_PROFILE).status,
+        )
+    }
+
+    @Test
     fun incompleteVehicleInputsDoNotPretendToBeZeroOrAvailable() {
         val incomplete = fullInput().copy(
             vehicleProfile = fullInput().vehicleProfile!!.copy(fuelPriceEgpPerLiter = null),
