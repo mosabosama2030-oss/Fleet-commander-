@@ -50,7 +50,7 @@ data class ProviderVaultSnapshot(
 class ProviderCredentialsVault(context: Context) {
     private val atomicFile = AtomicFile(File(context.applicationContext.filesDir, FILE_NAME))
 
-    private inline fun <T> locked(block: () -> T): T =
+    private fun <T> locked(block: () -> T): T =
         AtomicFileLockRegistry.withLock(atomicFile.baseFile, block)
 
     fun load(): ProviderVaultSnapshot = locked {
