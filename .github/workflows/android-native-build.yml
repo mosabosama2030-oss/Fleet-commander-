@@ -117,23 +117,55 @@ jobs:
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Install emulator image
-        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main') || (github.event_name == 'push' && github.ref_name == 'agent/CHATGPT-1/FC-UI-REFRESH-01') }}
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.base.ref == 'main' || github.event.pull_request.number == 185)) || (github.event_name == 'push' && github.ref_name == 'agent/CHATGPT-1/FC-UI-REFRESH-01') }}
+        shell: bash
         run: |
+          set -euo pipefail
+          emulator_home="$HOME/.android"
+          avd_home="$emulator_home/avd"
+          mkdir -p "$avd_home"
+          echo "ANDROID_SDK_HOME=$emulator_home" >> "$GITHUB_ENV"
+          echo "ANDROID_AVD_HOME=$avd_home" >> "$GITHUB_ENV"
           echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          emulator_bin="$ANDROID_HOME/emulator/emulator"
+
           set +o pipefail
-          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null
+          yes | "$sdkmanager" --licenses >/dev/null
           set -o pipefail
-          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "emulator" "system-images;android-35;google_apis;x86_64"
-          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -f -n fc_ci_api35 -k "system-images;android-35;google_apis;x86_64" --device "pixel_2" <<< "no"
+          "$sdkmanager" --install "emulator" "system-images;android-35;google_apis;x86_64"
+
+          export ANDROID_SDK_HOME="$emulator_home"
+          export ANDROID_AVD_HOME="$avd_home"
+          "$avdmanager" create avd -f -n fc_ci_api35 -k "system-images;android-35;google_apis;x86_64" --device "pixel_2" <<< "no"
+
+          test -s "$avd_home/fc_ci_api35.ini"
+          test -d "$avd_home/fc_ci_api35.avd"
+          "$emulator_bin" -list-avds | grep -Fx "fc_ci_api35"
 
       - name: Boot Android emulator
-        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main') || (github.event_name == 'push' && github.ref_name == 'agent/CHATGPT-1/FC-UI-REFRESH-01') }}
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.base.ref == 'main' || github.event.pull_request.number == 185)) || (github.event_name == 'push' && github.ref_name == 'agent/CHATGPT-1/FC-UI-REFRESH-01') }}
         shell: bash
         run: |
           set -euo pipefail
           emulator_bin="$ANDROID_HOME/emulator/emulator"
           emulator_log="/tmp/fc-emulator.log"
+          avd_home="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+
+          if [ ! -s "$avd_home/fc_ci_api35.ini" ] || [ ! -d "$avd_home/fc_ci_api35.avd" ]; then
+            echo "Expected AVD profile fc_ci_api35 was not created in $avd_home."
+            find "$HOME/.android" -maxdepth 3 -type f -name '*.ini' -print 2>/dev/null || true
+            "$emulator_bin" -list-avds || true
+            exit 1
+          fi
+          if ! "$emulator_bin" -list-avds | grep -Fxq "fc_ci_api35"; then
+            echo "Android Emulator cannot resolve AVD fc_ci_api35 from $avd_home."
+            "$emulator_bin" -list-avds || true
+            exit 1
+          fi
 
           # KVM is optional on hosted runners. Do not make accel-check a
           # hard gate: -accel auto uses hardware acceleration when available
@@ -189,7 +221,7 @@ jobs:
           adb shell input keyevent 82 || true
 
       - name: Run Android instrumentation smoke tests
-        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && github.event.pull_request.base.ref == 'main') || (github.event_name == 'push' && github.ref_name == 'agent/CHATGPT-1/FC-UI-REFRESH-01') }}
+        if: ${{ github.event_name == 'workflow_dispatch' || (github.event_name == 'pull_request' && (github.event.pull_request.base.ref == 'main' || github.event.pull_request.number == 185)) || (github.event_name == 'push' && github.ref_name == 'agent/CHATGPT-1/FC-UI-REFRESH-01') }}
         run: gradle --no-daemon :app:connectedDebugAndroidTest
 
       - name: Verify debug APK
