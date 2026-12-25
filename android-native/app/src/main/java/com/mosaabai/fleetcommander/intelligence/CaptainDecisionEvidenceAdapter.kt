@@ -4,6 +4,8 @@ import com.mosaabai.fleetcommander.core.ShiftSession
 import com.mosaabai.fleetcommander.core.ShiftSessionRules
 import com.mosaabai.fleetcommander.driving.DrivingTelemetrySnapshot
 import com.mosaabai.fleetcommander.operations.VehicleOperatingProfile
+import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationEngine
+import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationStatus
 import com.mosaabai.fleetcommander.notifications.RideOfferEvent
 import com.mosaabai.fleetcommander.shift.InMotionZoneEstimate
 import com.mosaabai.fleetcommander.shift.ZoneRepositionRouteInput
@@ -159,10 +161,17 @@ object CaptainDecisionEvidenceAdapter {
         }
         val maintenanceEvidenceValid = maintenance?.let { it.isFinite() && it in 0.0..1_000.0 } == true
         val timeValueEvidenceValid = timeValue?.let { it.isFinite() && it in 0.0..100_000.0 } == true
+        // Match the rental gate used by offer and in-motion economics. An unset
+        // mode is missing evidence; zero rent needs an explicit NO_RENT declaration.
+        val rentalEvidenceValid = VehicleRentalAllocationEngine.rate(profile).status in setOf(
+            VehicleRentalAllocationStatus.READY,
+            VehicleRentalAllocationStatus.NO_RENT_CONFIRMED,
+        )
         if (profile.updatedAtEpochMillis <= 0L ||
             !fuelEvidenceValid ||
             !maintenanceEvidenceValid ||
-            !timeValueEvidenceValid
+            !timeValueEvidenceValid ||
+            !rentalEvidenceValid
         ) return null
 
         return DecisionEvidenceObservation(
