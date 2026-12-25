@@ -1,3 +1,5 @@
+import { CAPTAIN_POLICY_SOURCE } from './captain-policy.ts';
+
 /**
  * FC-ASST-01 — explicit per-platform commission rules.
  *
@@ -6,11 +8,7 @@
  * All currency amounts are EGP minor units (piastres).
  */
 export const PLATFORM_COMMISSION_POLICY = Object.freeze({
-  source: Object.freeze({
-    origin: 'Human Director in-app chat',
-    recordedAt: '2026-12-14T23:19:00+02:00',
-    timezone: 'Africa/Cairo',
-  }),
+  source: CAPTAIN_POLICY_SOURCE,
   uber: Object.freeze({
     completedRidesPerCharge: 10,
     chargeMinor: 10_000,
