@@ -50,16 +50,18 @@ data class ProviderVaultSnapshot(
 class ProviderCredentialsVault(context: Context) {
     private val atomicFile = AtomicFile(File(context.applicationContext.filesDir, FILE_NAME))
 
-    @Synchronized
-    fun load(): ProviderVaultSnapshot {
+    private inline fun <T> locked(block: () -> T): T =
+        AtomicFileLockRegistry.withLock(atomicFile.baseFile, block)
+
+    fun load(): ProviderVaultSnapshot = locked {
         // AtomicFile.openRead restores a valid backup after an interrupted replacement.
         val envelope = try {
             atomicFile.openRead().use { readBounded(it) }
         } catch (_: java.io.FileNotFoundException) {
-            return ProviderVaultSnapshot()
+            return@locked ProviderVaultSnapshot()
         }
         val plain = decrypt(envelope)
-        return try {
+        try {
             decode(plain)
         } finally {
             plain.fill(0)
@@ -67,8 +69,7 @@ class ProviderCredentialsVault(context: Context) {
         }
     }
 
-    @Synchronized
-    fun saveApiKey(provider: LlmProvider, apiKey: String) {
+    fun saveApiKey(provider: LlmProvider, apiKey: String) = locked {
         require(apiKey.isNotBlank() && apiKey == apiKey.trim()) { "Invalid API key format" }
         val current = load()
         val previousKey = current.keyFor(provider)
@@ -92,8 +93,7 @@ class ProviderCredentialsVault(context: Context) {
         )
     }
 
-    @Synchronized
-    fun setFreeTierOnlyAttested(provider: LlmProvider, attested: Boolean) {
+    fun setFreeTierOnlyAttested(provider: LlmProvider, attested: Boolean) = locked {
         val current = load()
         if (attested) {
             check(!current.keyFor(provider).isNullOrBlank()) { "Provider key must be saved before free-tier confirmation" }
@@ -114,8 +114,7 @@ class ProviderCredentialsVault(context: Context) {
         )
     }
 
-    @Synchronized
-    fun selectModel(provider: LlmProvider, modelId: String, modelName: String) {
+    fun selectModel(provider: LlmProvider, modelId: String, modelName: String) = locked {
         val current = load()
         check(!current.keyFor(provider).isNullOrBlank()) { "Provider key is not saved" }
         check(current.isFreeTierOnlyAttested(provider)) { "Free-tier-only account has not been confirmed" }
@@ -123,8 +122,7 @@ class ProviderCredentialsVault(context: Context) {
         write(current.copy(activeProvider = provider, activeModelId = modelId, activeModelName = modelName))
     }
 
-    @Synchronized
-    fun removeApiKey(provider: LlmProvider) {
+    fun removeApiKey(provider: LlmProvider) = locked {
         val current = load()
         val updated = when (provider) {
             LlmProvider.GROQ -> current.copy(groqApiKey = null, groqFreeTierOnlyAttested = false)
@@ -139,8 +137,7 @@ class ProviderCredentialsVault(context: Context) {
         )
     }
 
-    @Synchronized
-    fun clear() {
+    fun clear() = locked {
         atomicFile.delete()
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         if (keyStore.containsAlias(KEY_ALIAS)) keyStore.deleteEntry(KEY_ALIAS)
