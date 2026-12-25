@@ -1,6 +1,6 @@
 # Vehicle Economics Profile — Chery Arrizo 5 (2023), Dual Fuel
 
-**Status:** Approved operating-policy specification; runtime integration is not yet verified.  
+**Status:** Mixed-source vehicle profile. Captain-confirmed inputs are marked VERIFIED; unmeasured vehicle costs and unapproved alternatives remain PROPOSED or UNKNOWN. Runtime integration is not yet verified.  
 **Profile owner:** Driver-configured vehicle profile.  
 **Platforms:** Uber and DiDi.  
 **Currency:** EGP. Distances: km. Time: minutes.
@@ -22,7 +22,9 @@ Do not infer CNG consumption from the factory gasoline-consumption figure. Do no
 
 | Parameter | Initial value | Status / handling |
 |---|---:|---|
-| CNG retail price | 15.50 EGP/m³ | VERIFIED as reported effective 10 Dec 2026; refresh when price changes |
+| CNG retail price | 15.50 EGP/m³ | VERIFIED as a dated reported price effective 10 Dec 2026; refresh when price changes |
+| Captain fuel allowance | 250 EGP / 8-hour shift | VERIFIED — captain-reported; whether it includes CNG and gasoline is UNKNOWN |
+| Blended fuel override | 1.50 EGP / operating km | PROPOSED — not approved or measured; do not prefill or use as a verified cost |
 | CNG planning consumption | 8.0 m³/100 km | PROPOSED calibration placeholder only; not a measured vehicle fact |
 | CNG planning cost | 1.24 EGP/km | DERIVED: 15.50 × 8.0 ÷ 100 |
 | CNG sensitivity band | 7–9 m³/100 km | PROPOSED test band; implies 1.085–1.395 EGP/km at the stated price |
@@ -55,24 +57,46 @@ For a provisional 180 km shift, the planning placeholders imply:
 5. Calculate net after platform fees and all estimated operating costs. Keep the driver's payout, operating costs, and net as separate fields.
 6. Do not accept overlapping Uber and DiDi offers.
 
-## 4. Locked ride-decision thresholds
+## 4. Verified ride floor and proposal boundaries
 
-These are initial operating-policy thresholds, not claims about guaranteed market earnings. Apply them to **net after platform commission and estimated vehicle costs**, with pickup + passenger trip + expected empty-return legs included.
+The only driver-confirmed per-distance offer floor currently recorded is **10 EGP net per operating kilometre**, including pickup approach, passenger trip and expected empty return. Apply it only when fare basis, platform charge, route distances, cycle time and the required cost inputs have valid sources.
 
-| Decision | Rule |
-|---|---|
-| ACCEPT | Net > 0 AND net/km ≥ 10.00 EGP AND net/min ≥ 3.50 EGP/min |
-| WAIT / REASSESS | Net > 0, but ACCEPT is not met, and at least one soft floor is met: net/km ≥ 8.00 EGP OR net/min ≥ 2.50 EGP/min |
-| SKIP | Net ≤ 0, OR both soft floors fail (net/km < 8.00 AND net/min < 2.50) |
-| NEEDS_DATA | Fare basis, payout, required route/time, fuel-cost inputs, or required empty-return estimate is missing or invalid |
+The following values from earlier drafts are **not driver-approved rules** and must not be presented as confirmed:
+- 3.50 EGP net/minute, 8.00 EGP/km soft floor, and 2.50 EGP/minute soft floor: **PROPOSED**.
+- Pickup approach preference of 3 km or less: **PROPOSED**.
+- Zone/destination advantage overriding an otherwise weak offer: **PROPOSED** and requires current evidence.
 
-A strategically useful destination may upgrade SKIP to WAIT for reassessment only when the destination advantage is supported by current demand/zone evidence. It must never bypass the ACCEPT economic floors.
+No approved fallback threshold for WAIT has been established beyond preserving uncertainty. Missing or stale required inputs return NEEDS_DATA; an unknown value is never zero. The confirmed 10 EGP/km net floor is an offer-level rule and is distinct from the derived shift-planning figure of 8.75 EGP gross revenue/km below.
 
-Pickup approach is part of total distance and time. A default pickup approach target of ≤3 km is a dispatch preference, not a substitute for the full economics calculation; longer pickups require the same complete thresholds to pass.
+## 5. Captain's shift target and platform charges
 
-## 5. Shift target
+The captain's confirmed shift inputs, as stated in the in-app conversation on **14 Dec 2026 at 23:19**, are:
 
-The driver's 2,000 EGP target is tracked as **driver payout after platform commission and before vehicle operating costs**, unless the driver later changes this definition. It is a shift progress target, not a per-ride net-profit threshold and not a guarantee.
+| Input | Value | Status / interpretation |
+|---|---:|---|
+| Net shift target | 1,000 EGP | **VERIFIED** — net target for the shift |
+| Rental | 500 EGP / shift | **VERIFIED** |
+| Fuel allowance | 250 EGP / shift | **VERIFIED** — whether this includes CNG as well as gasoline is **UNKNOWN** |
+| Shift duration | 8 hours / 480 minutes | **VERIFIED** |
+| Maximum shift distance | 200 km | **VERIFIED** |
+| Offer net floor | 10 EGP / operating km | **VERIFIED** |
+
+Derived planning arithmetic (not separate direct statements):
+- 1,750 EGP before platform commission = 1,000 net target + 500 rent + 250 fuel allowance.
+- 218.75 EGP/hour = 1,750 ÷ 8 hours.
+- 8.75 EGP/km = 1,750 ÷ 200 km.
+
+The 1,750 EGP baseline excludes platform commissions and unmeasured costs such as maintenance/wear; therefore it is not a guaranteed gross-fare target. The 8.75 EGP/km shift-planning ratio is not the same metric as the confirmed 10 EGP/km net offer floor.
+
+Platform charges:
+- **Uber:** 100 EGP for every 10 completed rides (**VERIFIED**). A straight-line allocation is 10 EGP per completed ride (**DERIVED**); the account-versus-vehicle settlement scope remains **UNKNOWN**.
+- **DiDi:** 8% plus a variable fixed charge between 8 and 16 EGP (**VERIFIED**). The exact time bands/conditions selecting 8 versus 16 EGP are **PROPOSED / UNKNOWN** until the captain confirms them.
+- **Careem / inDrive / other:** no commission rule is approved here; do not apply a generic percentage or estimate.
+
+Unapproved alternatives remain separate from the confirmed shift inputs:
+- 800 EGP for a full day: **PROPOSED**, not a confirmed rental option.
+- 1.50 EGP per operating kilometre as blended CNG + gasoline cost: **PROPOSED**, not a confirmed fuel rate.
+- The previously used 2.26 EGP/km wear reserve remains **PROPOSED**; the component estimates are not measured vehicle costs.
 
 ## 6. Calibration protocol
 
