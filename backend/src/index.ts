@@ -44,3 +44,30 @@ export type { AdvisorGuidanceInput, AdvisorGuidanceResult, AdvisorGuidanceCard, 
 
 export { buildAdvisorBriefing } from './intelligence/advisor-briefing.ts';
 export type { AdvisorBriefingResult, AdvisorBriefingStatus } from './intelligence/advisor-briefing.ts';
+
+export {
+  ASSISTANT_TOOL_NAMES,
+  isToolName,
+} from './chat/tool-contract.ts';
+export type {
+  ToolName,
+  ToolEvidence,
+  ToolSource,
+  ToolSourceKind,
+  ToolFact,
+  ToolRefusal,
+  ToolRefusalReason,
+  ToolResult,
+  ToolSuccess,
+  ToolRefused,
+} from './chat/tool-contract.ts';
+export {
+  createReadOnlyAssistantTools,
+} from './chat/tools.ts';
+export type {
+  FleetReadPort,
+  ReadOnlyAssistantToolsDeps,
+  ReadOnlyAssistantTools,
+  SourcedFinancialAmount,
+  ShiftFinancialSnapshot,
+} from './chat/tools.ts';
