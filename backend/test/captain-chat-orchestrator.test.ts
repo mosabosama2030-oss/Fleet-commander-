@@ -64,6 +64,7 @@ function harness(options: {
     gatewayCalls,
     tools,
     gateway,
+    now: () => '2026-12-26T07:00:00.000Z',
   };
 }
 
