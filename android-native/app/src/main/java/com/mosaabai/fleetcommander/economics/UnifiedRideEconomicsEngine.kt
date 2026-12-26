@@ -78,12 +78,6 @@ object UnifiedRideEconomicsEngine {
             if (input.maintenanceCostEgpPerKm == null) add("maintenanceCostEgpPerKm")
             if (input.otherCostsEgp == null) add("otherCostsEgp")
             if (input.fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE &&
-                input.platformFeePercent != null && input.platformFeeAmountEgp != null
-            ) add("platformFeePercentAndAmountAreMutuallyExclusive")
-            if (input.fareBasis == RideOfferFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE &&
-                input.platformFeeAmountEgp != null
-            ) add("platformFeeAmountEgpMustBeNullForPostFeePayout")
-            if (input.fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE &&
                 input.platformFeePercent == null && input.platformFeeAmountEgp == null
             ) add("platformFeePercentOrAmount")
         }
@@ -122,6 +116,12 @@ object UnifiedRideEconomicsEngine {
             input.otherCostsEgp?.let {
                 if (!it.isFinite() || it !in 0.0..1_000_000.0) add("otherCostsEgp must be between 0 and 1,000,000")
             }
+            if (input.fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE &&
+                input.platformFeePercent != null && input.platformFeeAmountEgp != null
+            ) add("platformFeePercent and platformFeeAmountEgp are mutually exclusive")
+            if (input.fareBasis == RideOfferFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE &&
+                input.platformFeeAmountEgp != null
+            ) add("platformFeeAmountEgp must be null for post-fee payout")
             if (input.fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE) {
                 input.platformFeePercent?.let {
                     if (!it.isFinite() || it !in 0.0..100.0) add("platformFeePercent must be between 0 and 100")
