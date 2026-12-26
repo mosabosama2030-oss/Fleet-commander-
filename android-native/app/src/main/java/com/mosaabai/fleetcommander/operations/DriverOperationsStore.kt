@@ -284,9 +284,10 @@ class DriverOperationsStore private constructor(
     private fun encrypt(plain: ByteArray): ByteArray {
         val header = header()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        // Generate a fresh 96-bit nonce explicitly for consistent Android Keystore behavior.
-        val nonce = ByteArray(NONCE_BYTES).also { java.security.SecureRandom().nextBytes(it) }
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+        // Let Android Keystore generate a unique GCM IV for this encryption operation.
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val nonce = cipher.iv ?: throw GeneralSecurityException("Android Keystore did not return a GCM IV")
+        if (nonce.size != NONCE_BYTES) throw GeneralSecurityException("Unexpected GCM IV length")
         cipher.updateAAD(header)
         val cipherText = cipher.doFinal(plain)
         return ByteArrayOutputStream(header.size + nonce.size + cipherText.size).use { bytes ->
@@ -336,7 +337,7 @@ class DriverOperationsStore private constructor(
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)
-                .setRandomizedEncryptionRequired(false)
+                .setRandomizedEncryptionRequired(true)
                 .build(),
         )
         return generator.generateKey()
