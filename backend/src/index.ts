@@ -95,3 +95,11 @@ export type {
   CaptainChatOrchestratorDeps,
   CaptainChatInput,
 } from './chat/orchestrator.ts';
+
+export {
+  createChatServer,
+} from './http/chat-server.ts';
+export type {
+  ChatHttpOrchestrator,
+  ChatHttpServerOptions,
+} from './http/chat-server.ts';
