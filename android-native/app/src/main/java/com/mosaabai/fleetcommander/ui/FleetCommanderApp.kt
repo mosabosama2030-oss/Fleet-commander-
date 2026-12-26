@@ -73,6 +73,7 @@ import com.mosaabai.fleetcommander.data.LocalConversationRepository
 import com.mosaabai.fleetcommander.data.ProviderCredentialsVault
 import com.mosaabai.fleetcommander.driving.DrivingTelemetryEventBus
 import com.mosaabai.fleetcommander.driving.LocationForegroundService
+import com.mosaabai.fleetcommander.intelligence.CaptainQuestionRouter
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
 import com.mosaabai.fleetcommander.voice.OnDeviceVoiceController
@@ -83,6 +84,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.flow.first
+import java.time.ZoneId
 import java.util.UUID
 
 private enum class CommanderDestination(val label: String, val glyph: String) {
@@ -224,9 +226,22 @@ fun FleetCommanderApp() {
 
                 var response = ""
                 var providerResponseSucceeded = true
+                var answeredFromLog = false
                 try {
                     response = withContext(Dispatchers.IO) {
-                        if (selectedLlm == null) {
+                        // Questions about the captain's own log never leave the device.
+                        val fromLog = runCatching {
+                            CaptainQuestionRouter.answer(
+                                question = clean,
+                                earlierQuestions = previous.filter { it.fromCaptain }.map { it.text },
+                                history = driverOperationsStore.load().rideHistory,
+                                zone = ZoneId.systemDefault(),
+                            )
+                        }.getOrNull()
+                        if (fromLog != null) {
+                            answeredFromLog = true
+                            fromLog
+                        } else if (selectedLlm == null) {
                             AssistantPolicy.reply(clean)
                         } else {
                             ProviderApiClient.generateReply(
@@ -261,7 +276,9 @@ fun FleetCommanderApp() {
                     messages.clear()
                     messages.addAll(updated)
                     lastAssistantReply = response
-                    storageStatus = if (selectedLlm == null) {
+                    // Hands stay on the wheel: local answers are read out when voice output is on.
+                    if (answeredFromLog && voiceOutputEnabled) voiceController.speakEgyptianArabic(response)
+                    storageStatus = if (selectedLlm == null || answeredFromLog) {
                         "تم حفظ الرد المحلي على الجهاز."
                     } else {
                         providerResponseStorageStatus(selectedLlm.provider.displayName, providerResponseSucceeded)
