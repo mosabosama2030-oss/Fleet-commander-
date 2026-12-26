@@ -17,7 +17,16 @@ import android.os.Build
 import android.os.HandlerThread
 import android.os.IBinder
 import android.os.Looper
+import android.util.Log
 import com.mosaabai.fleetcommander.MainActivity
+import com.mosaabai.fleetcommander.operations.DriverOperationsStore
+import com.mosaabai.fleetcommander.operations.RentalPeriodStatus
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * User-started location foreground service.
@@ -26,7 +35,9 @@ import com.mosaabai.fleetcommander.MainActivity
 class LocationForegroundService : Service() {
     private lateinit var locationManager: LocationManager
     private lateinit var store: DrivingTelemetryStore
+    private lateinit var operationsStore: DriverOperationsStore
     private lateinit var accumulator: LocationAccumulator
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var isRequestingUpdates = false
     private var locationThread: HandlerThread? = null
     private var lastPersistedAtEpochMillis = 0L
@@ -61,8 +72,28 @@ class LocationForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         store = DrivingTelemetryStore(applicationContext)
-        DrivingTelemetryEventBus.registerPhaseChangeListener { phase ->
-            if (::accumulator.isInitialized) accumulator.setPhase(phase)
+        operationsStore = DriverOperationsStore(applicationContext)
+        DrivingTelemetryEventBus.registerPhaseChangeListener { _, published ->
+            if (::accumulator.isInitialized) {
+                val previous = accumulator.snapshot
+                val updated = accumulator.setPhase(
+                    published.phase,
+                    published.phaseStartedAtEpochMillis ?: published.updatedAtEpochMillis,
+                )
+                if (previous.phase != updated.phase) {
+                    serviceScope.launch {
+                        recordRentalPhase(previous, updated.phaseStartedAtEpochMillis ?: updated.updatedAtEpochMillis)
+                        persistSnapshot(accumulator.snapshot)
+                    }
+                } else if (
+                    previous.phaseStartedAtEpochMillis != updated.phaseStartedAtEpochMillis ||
+                    previous.phaseStartGapCountAtStart != updated.phaseStartGapCountAtStart
+                ) {
+                    // A legacy phase or a phase resumed after a GPS gap gets a new
+                    // explicit billing baseline; the uncertain interval is not charged.
+                    serviceScope.launch { persistSnapshot(updated) }
+                }
+            }
         }
         DrivingTelemetryEventBus.registerShiftBudgetChangeListener { budget ->
             if (::accumulator.isInitialized) accumulator.setShiftBudget(budget)
@@ -93,9 +124,27 @@ class LocationForegroundService : Service() {
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_STOP) {
-            stopTracking()
-            stopForeground(true)
-            stopSelf(startId)
+            if (::accumulator.isInitialized) {
+                val previous = accumulator.snapshot
+                val now = System.currentTimeMillis()
+                val stopped = accumulator.setPhase(DrivingPhase.UNKNOWN, now).copy(
+                    speedKmh = null,
+                    updatedAtEpochMillis = now,
+                )
+                stopTracking(persist = false)
+                serviceScope.launch {
+                    recordRentalPhase(previous, now)
+                    persistSnapshot(stopped)
+                    withContext(Dispatchers.Main) {
+                        stopForeground(true)
+                        stopSelf(startId)
+                    }
+                }
+            } else {
+                stopTracking(persist = false)
+                stopForeground(true)
+                stopSelf(startId)
+            }
             return START_NOT_STICKY
         }
         // Fail closed: only the explicit user-facing START command may begin GPS.
@@ -133,9 +182,13 @@ class LocationForegroundService : Service() {
             if (!::accumulator.isInitialized || accumulator.snapshot.shiftId != requestedShiftId) {
                 val shiftSnapshot = store.startShift(requestedShiftId)
                 accumulator = LocationAccumulator(shiftSnapshot)
-                lastPersistedAtEpochMillis = shiftSnapshot.updatedAtEpochMillis
-                lastPersistedDistanceMeters = shiftSnapshot.accumulatedDistanceMeters
-                DrivingTelemetryEventBus.publish(shiftSnapshot)
+                // A phase can be selected before GPS starts or while its service is down.
+                // Start automatic rental timing only from this tracking session boundary.
+                val trackingSnapshot = accumulator.rebaselineCurrentPhase(System.currentTimeMillis())
+                if (trackingSnapshot != shiftSnapshot) store.save(trackingSnapshot)
+                lastPersistedAtEpochMillis = trackingSnapshot.updatedAtEpochMillis
+                lastPersistedDistanceMeters = trackingSnapshot.accumulatedDistanceMeters
+                DrivingTelemetryEventBus.publish(trackingSnapshot)
             }
             val notification = buildNotification()
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -196,6 +249,22 @@ class LocationForegroundService : Service() {
         isRequestingUpdates = true
     }
 
+    private fun recordRentalPhase(previous: DrivingTelemetrySnapshot, endedAtEpochMillis: Long) {
+        runCatching {
+            if (previous.phaseStartGapCountAtStart == null ||
+                previous.phaseStartGapCountAtStart != previous.unobservedGapCount
+            ) return
+            val period = operationsStore.load().rentalPeriods
+                .singleOrNull { it.status == RentalPeriodStatus.OPEN }
+                ?: return
+            val activity = RentalPeriodPhaseRecorder.createActivity(previous, endedAtEpochMillis, period)
+                ?: return
+            operationsStore.appendRentalActivity(period.id, activity)
+        }.onFailure { error ->
+            Log.w(TAG, "Rental activity not auto-recorded; reconcile the phase in the rental ledger panel.", error)
+        }
+    }
+
     private fun persistSnapshot(snapshot: DrivingTelemetrySnapshot) {
         val stored = runCatching { store.load() }.getOrNull() ?: return
         if (stored.shiftId != snapshot.shiftId) {
@@ -238,6 +307,7 @@ class LocationForegroundService : Service() {
         DrivingTelemetryEventBus.registerShiftBudgetChangeListener(null)
         DrivingTelemetryEventBus.registerZoneResolutionChangeListener(null)
         stopTracking(persist = !suppressFinalPersistence)
+        serviceScope.cancel()
         super.onDestroy()
     }
 
@@ -301,6 +371,7 @@ class LocationForegroundService : Service() {
         const val EXTRA_SHIFT_ID = "com.mosaabai.fleetcommander.driving.EXTRA_SHIFT_ID"
         const val EXTRA_CLEAR_REQUEST_ID = "com.mosaabai.fleetcommander.driving.EXTRA_CLEAR_REQUEST_ID"
         private const val CHANNEL_ID = "fleet_commander_location_tracking"
+        private const val TAG = "FleetCommanderRental"
         private const val NOTIFICATION_ID = 4301
         private const val OPEN_REQUEST_CODE = 4302
         private const val STOP_REQUEST_CODE = 4303
