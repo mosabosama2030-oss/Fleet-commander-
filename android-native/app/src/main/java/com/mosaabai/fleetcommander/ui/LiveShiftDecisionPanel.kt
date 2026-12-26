@@ -194,6 +194,7 @@ fun LiveShiftDecisionPanel(
                 DrivingPhase.PASSENGER_ONBOARD -> "أنت في رحلة فعلية؛ لا تصدر توصيات قبول رحلات أخرى."
                 DrivingPhase.UNKNOWN -> "حدد حالة التشغيل قبل تقييم عرض جديد."
                 DrivingPhase.SEARCHING_EMPTY -> panelStatus
+                else -> "حالة التشغيل الحالية لا تسمح بعد بتقييم عرض جديد."
             }
             return@LaunchedEffect
         }
@@ -333,6 +334,7 @@ fun LiveShiftDecisionPanel(
                         DrivingPhase.PASSENGER_ONBOARD -> "وضع الرحلة الفعلية: استمر في الرحلة الحالية؛ لا أقيّم عروضًا جديدة."
                         DrivingPhase.UNKNOWN -> "حدد حالة التشغيل يدويًا قبل إصدار توصيات عروض."
                         DrivingPhase.SEARCHING_EMPTY -> ""
+                        else -> ""
                     },
                     color = DecisionMuted,
                     fontSize = 10.sp,
