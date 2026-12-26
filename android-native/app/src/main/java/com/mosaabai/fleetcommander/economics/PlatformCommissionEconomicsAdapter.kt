@@ -56,8 +56,21 @@ object PlatformCommissionEconomicsAdapter {
 
         val scheduleInput = if (commissionInput.platform == PlatformCommissionSchedule.Platform.DIDI) {
             val scaled = economicsInput.fareEgp * 100.0
+            if (!scaled.isFinite() || scaled < 0.0 || scaled > Long.MAX_VALUE.toDouble()) {
+                val invalid = PlatformCommissionSchedule.CommissionResult(
+                    status = PlatformCommissionSchedule.Status.INVALID_INPUT,
+                    reason = PlatformCommissionSchedule.Reason.DIDI_GROSS_FARE_INVALID,
+                    platform = PlatformCommissionSchedule.Platform.DIDI,
+                )
+                return PlatformCommissionEconomicsResult(
+                    commission = invalid,
+                    economics = UnifiedRideEconomicsEngine.evaluate(
+                        economicsInput.copy(platformFeePercent = null),
+                    ),
+                )
+            }
             val rounded = scaled.toLong()
-            if (!scaled.isFinite() || abs(scaled - rounded.toDouble()) > 0.000001) {
+            if (abs(scaled - rounded.toDouble()) > 0.000001) {
                 val invalid = PlatformCommissionSchedule.CommissionResult(
                     status = PlatformCommissionSchedule.Status.INVALID_INPUT,
                     reason = PlatformCommissionSchedule.Reason.DIDI_GROSS_FARE_INVALID,
