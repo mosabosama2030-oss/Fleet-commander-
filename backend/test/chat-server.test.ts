@@ -221,7 +221,10 @@ describe('FC-ASST-05 Bearer-protected HTTP chat server', () => {
   it('returns answered, needs_confirmation and refused statuses with request_id and sources', async () => {
     const sequence: CaptainChatStatus[] = ['answered', 'needs_confirmation', 'refused'];
     const orchestrator: ChatHttpOrchestrator = {
-      run: async () => chatResult(sequence.shift() ?? 'refused'),
+      run: async (input) => ({
+        ...chatResult(sequence.shift() ?? 'refused'),
+        requestId: input.requestId,
+      }),
     };
     await withServer({ orchestrator }, async (port) => {
       for (const expected of ['answered', 'needs_confirmation', 'refused'] as const) {
