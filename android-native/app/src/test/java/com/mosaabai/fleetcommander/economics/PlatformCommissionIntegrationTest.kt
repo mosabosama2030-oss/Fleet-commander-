@@ -146,4 +146,60 @@ class PlatformCommissionIntegrationTest {
         assertEquals(0.0, result.platformFeePercentageEgp!!, 0.0001)
         assertEquals(128.8, result.netEgp!!, 0.0001)
     }
+    @Test
+    fun shiftAdapterAcceptsSourcedExplicitCommissionAmount() {
+        fun sourced(value: Double) = com.mosaabai.fleetcommander.shift.SourcedValue(
+            value,
+            com.mosaabai.fleetcommander.shift.ShiftInputSource.MANUAL_ENTRY,
+        )
+        val missing = com.mosaabai.fleetcommander.shift.SourcedValue<Double>(null, null)
+        val assessment = com.mosaabai.fleetcommander.shift.ShiftDecisionEngine().assess(
+            com.mosaabai.fleetcommander.shift.ShiftDecisionInput(
+                fareEgp = sourced(200.0),
+                fareBasis = com.mosaabai.fleetcommander.shift.SourcedValue(
+                    com.mosaabai.fleetcommander.shift.ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE,
+                    com.mosaabai.fleetcommander.shift.ShiftInputSource.MANUAL_ENTRY,
+                ),
+                commissionPercent = missing,
+                pickupDistanceKm = sourced(2.0),
+                tripDistanceKm = sourced(10.0),
+                emptyReturnDistanceKm = sourced(5.0),
+                totalDurationMinutes = sourced(40.0),
+                fuelConsumptionLitersPer100Km = sourced(8.0),
+                fuelPriceEgpPerLiter = sourced(20.0),
+                maintenanceCostEgpPerKm = sourced(2.0),
+                otherCostEgp = sourced(0.0),
+                minimumNetPerHourEgp = sourced(0.0),
+                minimumNetPerKmEgp = sourced(0.0),
+                commissionAmountEgp = sourced(100.0),
+            ),
+        )
+        assertEquals(com.mosaabai.fleetcommander.shift.ShiftDecisionStatus.READY, assessment.status)
+        assertEquals(38.8, assessment.netEgp!!, 0.0001)
+    }
+
+    @Test
+    fun offerAdapterAcceptsExplicitFeeWithoutRecalculatingIt() {
+        val result = RideOfferEconomicsEngine.evaluate(
+            RideOfferEconomicsInput(
+                fareEgp = 200.0,
+                fareBasis = RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE,
+                pickupDistanceKm = 2.0,
+                tripDistanceKm = 10.0,
+                emptyReturnDistanceKm = 5.0,
+                estimatedMinutes = 40.0,
+                fuelConsumptionLitersPer100Km = 8.0,
+                fuelPriceEgpPerLiter = 20.0,
+                platformFeePercent = null,
+                maintenanceCostEgpPerKm = 2.0,
+                otherCostsEgp = 0.0,
+                minimumNetPerHourEgp = 0.0,
+                minimumNetPerKmEgp = 0.0,
+                platformFeeAmountEgp = 100.0,
+            ),
+        )
+        assertEquals(RideOfferDecision.ACCEPT, result.decision)
+        assertEquals(38.8, result.netEarningsEgp!!, 0.0001)
+    }
+
 }
