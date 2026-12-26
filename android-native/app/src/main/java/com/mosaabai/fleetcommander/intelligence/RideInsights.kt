@@ -30,6 +30,8 @@ object RideInsights {
 
     data class GroupComparison(val period: String, val medians: Map<RideLogProvider, Pair<Double, Int>>)
 
+    data class Ranked<K>(val key: K, val medianNetPerHour: Double, val rides: Int)
+
     data class EstimateError(val medianEgp: Double, val count: Int)
 
     /** Ride time plus wait. Rides without a recorded wait get the median known wait (zero if none is known). */
@@ -100,6 +102,19 @@ object RideInsights {
                 if (medians.size < 2) null else GroupComparison(period, medians)
             }
 
+    /**
+     * Strategy: median net per hour of each group that has enough rides, best first. Empty unless
+     * at least two groups qualify, because one group alone is nothing to choose between.
+     */
+    fun <K : Any> rank(set: SampleSet, key: (Sample) -> K?): List<Ranked<K>> {
+        val ranked = set.samples.mapNotNull { sample -> key(sample)?.let { it to sample } }
+            .groupBy({ it.first }, { it.second })
+            .filterValues { it.size >= MIN_PER_GROUP }
+            .map { (group, rides) -> Ranked(group, percentile(rides.map { it.netPerHour }, 0.5), rides.size) }
+            .sortedByDescending { it.medianNetPerHour }
+        return if (ranked.size < 2) emptyList() else ranked
+    }
+
     /** Monitoring: actual minus estimated net. Negative means estimates run optimistic. */
     fun estimateError(history: List<RideHistoryRecord>): EstimateError? {
         val errors = history.filter { it.status == RideLogStatus.COMPLETED }.mapNotNull {
@@ -109,7 +124,7 @@ object RideInsights {
         return if (errors.size < MIN_RIDES) null else EstimateError(percentile(errors, 0.5), errors.size)
     }
 
-    private fun periodOf(epochMillis: Long, zone: ZoneId): String =
+    internal fun periodOf(epochMillis: Long, zone: ZoneId): String =
         when (Instant.ofEpochMilli(epochMillis).atZone(zone).hour) {
             in 5..10 -> "الصبح"
             in 11..16 -> "الظهر"

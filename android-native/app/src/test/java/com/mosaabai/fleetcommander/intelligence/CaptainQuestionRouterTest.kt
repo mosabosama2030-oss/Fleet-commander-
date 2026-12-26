@@ -89,4 +89,36 @@ class CaptainQuestionRouterTest {
     @Test fun missingWaitIsDisclosed() {
         assertTrue(ask("اقدر اوصل 300 في 2 ساعة", history = List(10) { ride(it, wait = null) })!!.contains("مش متسجل"))
     }
+
+    @Test fun notesAreRecalledAndForgotten() {
+        val saved = "افتكر ان الزيت عند 90000"
+        assertEquals("حفظت: الزيت عند 90000", ask(saved))
+        assertEquals("• الزيت عند 90000", ask("فاكر ايه؟", listOf(saved)))
+        assertTrue(ask("فاكر ايه", listOf(saved, "انسى ملاحظاتي"))!!.startsWith("مفيش"))
+    }
+
+    @Test fun noteContainingAGoalIsSavedNotSimulated() {
+        assertTrue(ask("افتكر اني عايز اوصل 500 في 8 ساعات")!!.startsWith("حفظت"))
+    }
+
+    @Test fun rankingNeedsTwoGroupsAndOrdersBestFirst() {
+        assertTrue(ask("امتى اشتغل؟")!!.startsWith("مش كفاية"))
+        val twoZones = List(5) { ride(it).copy(zoneId = "a") } +
+            List(5) { ride(it + 5, payout = 200.0).copy(zoneId = "b") }
+        assertTrue(ask("أحسن منطقة", history = twoZones)!!.startsWith("b:"))
+    }
+
+    @Test fun estimateIsCorrectedByTheMedianError() {
+        val estimated = List(8) { ride(it, estimatedNet = 90.0) }
+        // Actual net is 75, so estimates run 15 EGP high.
+        assertTrue(ask("لو التقدير 80", history = estimated)!!.contains("حوالي 65 ج"))
+    }
+
+    @Test fun helpListsTheCommands() {
+        assertTrue(ask("تعرف تعمل ايه؟")!!.contains("فاكر ايه"))
+    }
+
+    @Test fun followUpDoesNotReadASavedNoteAsAGoal() {
+        assertNull(ask("ولو 3 ساعات", listOf("افتكر اني عايز اوصل 500 في 8 ساعات")))
+    }
 }

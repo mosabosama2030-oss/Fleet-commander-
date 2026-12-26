@@ -21,7 +21,9 @@ object CaptainQuestionRouter {
         val text = normalize(question)
         val set by lazy { RideInsights.samples(history) }
 
-        goalFrom(text, earlierQuestions.map(::normalize))?.let { (target, hours) ->
+        CaptainNotes.answer(question, earlierQuestions)?.let { return it }
+
+        goalFrom(text, earlierQuestions.map(::normalize).map { if (it.startsWith("افتكر")) "" else it })?.let { (target, hours) ->
             val outlook = RideInsights.simulateGoal(set, target, hours)
                 ?: return if (target > 0 && hours > 0 && hours <= 24) notEnough(set.samples.size)
                 else "اكتب هدف أكبر من صفر وعدد ساعات لحد ٢٤."
@@ -58,6 +60,23 @@ object CaptainQuestionRouter {
                     } + "\nده ارتباط حسب وقت التسجيل، مش دليل إن التطبيق هو السبب."
                 }
             }
+            has(text, "امتي اشتغل", "احسن وقت", "افضل وقت") -> ranking(
+                RideInsights.rank(set) { RideInsights.periodOf(it.record.recordedAtEpochMillis, zone) },
+                "فترتين",
+            )
+            has(text, "احسن منطقه", "افضل منطقه") -> ranking(
+                RideInsights.rank(set) { it.record.zoneId },
+                "منطقتين",
+            )
+            text.startsWith("لو التقدير") -> {
+                val estimate = Regex("\\d+(?:\\.\\d+)?").find(text)?.value?.toDoubleOrNull()
+                    ?: return "اكتب الرقم، مثلا: لو التقدير 80"
+                val error = RideInsights.estimateError(history)
+                    ?: return "محتاج ${RideInsights.MIN_RIDES} رحلات مكتملة فيها صافي مقدر وصافي فعلي."
+                "تقدير ${money(estimate)} ج غالبا يطلع حوالي ${money(estimate + error.medianEgp)} ج فعلي " +
+                    "(تصحيح من ${error.count} رحلة)."
+            }
+            has(text, "تعرف تعمل ايه", "اسالك عن ايه") -> HELP
             has(text, "دقه التقدير", "التقدير صح", "التقديرات دقيقه") -> {
                 val error = RideInsights.estimateError(history)
                     ?: return "محتاج ${RideInsights.MIN_RIDES} رحلات مكتملة فيها صافي مقدر وصافي فعلي."
@@ -68,6 +87,20 @@ object CaptainQuestionRouter {
             else -> null
         }
     }
+
+    private const val HELP = "من سجلك على الجهاز:\n" +
+        "• اقدر اوصل 300 في 2 ساعة؟ وبعدها: ولو 3 ساعات\n" +
+        "• صافي ساعتي كام؟\n• قيم اخر رحلة\n• انهي تطبيق احسن؟\n• امتي اشتغل؟\n" +
+        "• احسن منطقة\n• دقة التقدير، أو: لو التقدير 80\n" +
+        "• افتكر ان ...، فاكر ايه؟، انسى ملاحظاتي"
+
+    private fun ranking(groups: List<RideInsights.Ranked<String>>, needed: String): String =
+        if (groups.isEmpty()) {
+            "مش كفاية: محتاج ${RideInsights.MIN_PER_GROUP} رحلات على الأقل في كل واحدة من $needed."
+        } else {
+            groups.take(4).joinToString("\n") { "${it.key}: ${money(it.medianNetPerHour)} ج/س (${it.rides} رحلة)" } +
+                "\nده اللي حصل في سجلك، مش ضمان لليوم."
+        }
 
     /** A goal needs an earning verb, or a "ولو …" follow-up to an earlier goal question. */
     private fun goalFrom(text: String, earlier: List<String>): Pair<Double, Double>? {
@@ -112,7 +145,7 @@ object CaptainQuestionRouter {
         return Goal(target, hours)
     }
 
-    private fun normalize(raw: String): String = buildString {
+    internal fun normalize(raw: String): String = buildString {
         raw.trim().forEach { char ->
             when (char) {
                 'أ', 'إ', 'آ' -> append('ا')
