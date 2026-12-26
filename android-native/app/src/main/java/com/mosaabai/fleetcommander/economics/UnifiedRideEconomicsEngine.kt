@@ -7,7 +7,8 @@ package com.mosaabai.fleetcommander.economics
  * empty return after drop-off. A missing leg is unknown, not zero. Use an explicit
  * 0.0 only when the driver or a trusted source confirms that no distance is required.
  *
- * Fare basis determines whether platformFeePercent is deducted. All money is EGP.
+ * Gross fare uses exactly one fee input: percentage OR an explicitly assessed amount.
+ * A post-fee payout is never charged again. All money is EGP.
  */
 data class UnifiedRideEconomicsInput(
     val fareEgp: Double?,
@@ -21,6 +22,8 @@ data class UnifiedRideEconomicsInput(
     val fuelPriceEgpPerLiter: Double?,
     val maintenanceCostEgpPerKm: Double?,
     val otherCostsEgp: Double?,
+    /** Explicit total platform fee from a sourced schedule, mutually exclusive with percentage. */
+    val platformFeeAmountEgp: Double? = null,
 )
 
 enum class UnifiedEconomicsStatus {
@@ -41,6 +44,8 @@ data class UnifiedRideEconomicsAssessment(
     val grossFareEgp: Double? = null,
     val driverPayoutEgp: Double? = null,
     val platformFeeEgp: Double? = null,
+    val platformFeePercentageEgp: Double? = null,
+    val platformFeeFixedEgp: Double? = null,
     val fuelCostEgp: Double? = null,
     val maintenanceCostEgp: Double? = null,
     val otherCostsEgp: Double? = null,
@@ -73,8 +78,8 @@ object UnifiedRideEconomicsEngine {
             if (input.maintenanceCostEgpPerKm == null) add("maintenanceCostEgpPerKm")
             if (input.otherCostsEgp == null) add("otherCostsEgp")
             if (input.fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE &&
-                input.platformFeePercent == null
-            ) add("platformFeePercent")
+                input.platformFeePercent == null && input.platformFeeAmountEgp == null
+            ) add("platformFeePercentOrAmount")
         }
         if (missing.isNotEmpty()) {
             return UnifiedRideEconomicsAssessment(
@@ -111,9 +116,18 @@ object UnifiedRideEconomicsEngine {
             input.otherCostsEgp?.let {
                 if (!it.isFinite() || it !in 0.0..1_000_000.0) add("otherCostsEgp must be between 0 and 1,000,000")
             }
+            if (input.fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE &&
+                input.platformFeePercent != null && input.platformFeeAmountEgp != null
+            ) add("platformFeePercent and platformFeeAmountEgp are mutually exclusive")
+            if (input.fareBasis == RideOfferFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE &&
+                input.platformFeeAmountEgp != null
+            ) add("platformFeeAmountEgp must be null for post-fee payout")
             if (input.fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE) {
                 input.platformFeePercent?.let {
                     if (!it.isFinite() || it !in 0.0..100.0) add("platformFeePercent must be between 0 and 100")
+                }
+                input.platformFeeAmountEgp?.let {
+                    if (!it.isFinite() || it !in 0.0..1_000_000.0) add("platformFeeAmountEgp must be between 0 and 1,000,000")
                 }
             }
         }
@@ -134,11 +148,12 @@ object UnifiedRideEconomicsEngine {
         val fuelPrice = requireNotNull(input.fuelPriceEgpPerLiter)
         val maintenancePerKm = requireNotNull(input.maintenanceCostEgpPerKm)
         val otherCosts = requireNotNull(input.otherCostsEgp)
-        val feePercent = if (fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE) {
-            requireNotNull(input.platformFeePercent)
-        } else {
-            0.0
-        }
+        val feePercent = if (fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE &&
+            input.platformFeeAmountEgp == null
+        ) requireNotNull(input.platformFeePercent) else 0.0
+        val feeAmount = if (fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE) {
+            input.platformFeeAmountEgp ?: 0.0
+        } else 0.0
 
         val totalKm = pickupKm + tripKm + returnKm
         if (!totalKm.isFinite() || totalKm <= 0.0) {
@@ -148,7 +163,8 @@ object UnifiedRideEconomicsEngine {
             )
         }
 
-        val platformFee = fare * feePercent / 100.0
+        val percentageFee = fare * feePercent / 100.0
+        val platformFee = percentageFee + feeAmount
         val driverPayout = fare - platformFee
         val fuelCost = totalKm * consumption / 100.0 * fuelPrice
         val maintenanceCost = totalKm * maintenancePerKm
@@ -174,6 +190,8 @@ object UnifiedRideEconomicsEngine {
             grossFareEgp = fare.takeIf { fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE },
             driverPayoutEgp = driverPayout,
             platformFeeEgp = platformFee,
+            platformFeePercentageEgp = percentageFee,
+            platformFeeFixedEgp = feeAmount,
             fuelCostEgp = fuelCost,
             maintenanceCostEgp = maintenanceCost,
             otherCostsEgp = otherCosts,

@@ -43,7 +43,8 @@ data class ShiftOperationalFacts(
     val maintenanceCostEgpPerKm: SourcedValue<Double>,
     val otherCostEgp: SourcedValue<Double>,
     val minimumNetPerHourEgp: SourcedValue<Double>,
-    val minimumNetPerKmEgp: SourcedValue<Double>
+    val minimumNetPerKmEgp: SourcedValue<Double>,
+    val commissionAmountEgp: SourcedValue<Double> = SourcedValue(null, null),
 )
 
 /**
@@ -220,6 +221,7 @@ class ShiftDecisionCoordinator(
             otherCostEgp = operations.otherCostEgp,
             minimumNetPerHourEgp = operations.minimumNetPerHourEgp,
             minimumNetPerKmEgp = operations.minimumNetPerKmEgp,
+            commissionAmountEgp = operations.commissionAmountEgp,
         )
     }
 

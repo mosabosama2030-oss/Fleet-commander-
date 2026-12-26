@@ -27,6 +27,7 @@ data class RideOfferEconomicsInput(
     val minimumNetPerHourEgp: Double?,
     val minimumNetPerKmEgp: Double?,
     val emptyReturnDistanceKm: Double? = null,
+    val platformFeeAmountEgp: Double? = null,
 )
 
 enum class RideOfferDecision {
@@ -53,6 +54,8 @@ data class RideOfferEconomicsResult(
     val grossFareEgp: Double? = null,
     val driverPayoutBeforeCostsEgp: Double? = null,
     val platformFeeEgp: Double? = null,
+    val platformFeePercentageEgp: Double? = null,
+    val platformFeeFixedEgp: Double? = null,
     val fuelCostEgp: Double? = null,
     val maintenanceCostEgp: Double? = null,
     val otherCostsEgp: Double? = null,
@@ -82,6 +85,7 @@ object RideOfferEconomicsEngine {
                 fuelPriceEgpPerLiter = input.fuelPriceEgpPerLiter,
                 maintenanceCostEgpPerKm = input.maintenanceCostEgpPerKm,
                 otherCostsEgp = input.otherCostsEgp,
+                platformFeeAmountEgp = input.platformFeeAmountEgp,
             )
         )
 
@@ -146,6 +150,8 @@ object RideOfferEconomicsEngine {
             grossFareEgp = economics.grossFareEgp,
             driverPayoutBeforeCostsEgp = economics.driverPayoutEgp,
             platformFeeEgp = economics.platformFeeEgp,
+            platformFeePercentageEgp = economics.platformFeePercentageEgp,
+            platformFeeFixedEgp = economics.platformFeeFixedEgp,
             fuelCostEgp = economics.fuelCostEgp,
             maintenanceCostEgp = economics.maintenanceCostEgp,
             otherCostsEgp = economics.otherCostsEgp,
