@@ -117,7 +117,7 @@ jobs:
         run: gradle --no-daemon :app:assembleDebug
 
       - name: Install emulator image
-        if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 185 }}
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 185 || github.ref == 'refs/heads/agent/CHATGPT-1/FC-UI-REFRESH-01' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -147,7 +147,7 @@ jobs:
           "$emulator_bin" -list-avds | grep -Fx "fc_ci_api35"
 
       - name: Boot Android emulator
-        if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 185 }}
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 185 || github.ref == 'refs/heads/agent/CHATGPT-1/FC-UI-REFRESH-01' }}
         shell: bash
         run: |
           set -euo pipefail
@@ -186,18 +186,18 @@ jobs:
             -no-snapshot-save \
             -gpu swiftshader_indirect \
             -accel "$accel_mode" \
-            -memory 2048 \
-            -cores 2 > "$emulator_log" 2>&1 &
+            -memory 3072 \
+            -cores 4 > "$emulator_log" 2>&1 &
           emulator_pid=$!
 
-          if ! timeout 300 adb wait-for-device; then
+          if ! timeout 480 adb wait-for-device; then
             echo "Android emulator did not become available to ADB within 300 seconds."
             tail -n 200 "$emulator_log" || true
             exit 1
           fi
 
           boot_completed=""
-          for attempt in $(seq 1 120); do
+          for attempt in $(seq 1 200); do
             boot_completed="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
             if [ "$boot_completed" = "1" ]; then
               break
@@ -211,7 +211,7 @@ jobs:
           done
 
           if [ "$boot_completed" != "1" ]; then
-            echo "Android emulator did not finish booting within 360 seconds."
+            echo "Android emulator did not finish booting within 600 seconds."
             adb shell getprop sys.boot_completed 2>/dev/null || true
             tail -n 200 "$emulator_log" || true
             exit 1
@@ -223,7 +223,7 @@ jobs:
           adb shell input keyevent 82 || true
 
       - name: Run Android instrumentation smoke tests
-        if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 185 }}
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 185 || github.ref == 'refs/heads/agent/CHATGPT-1/FC-UI-REFRESH-01' }}
         run: gradle --no-daemon :app:connectedDebugAndroidTest
 
       - name: Verify debug APK

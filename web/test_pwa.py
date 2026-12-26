@@ -48,6 +48,15 @@ class PwaManifestTests(unittest.TestCase):
         self.assertIn('./icons/icon-192.png', self.index)
         self.assertTrue(MANIFEST_PATH.is_file())
 
+    def test_premium_theme_matches_browser_manifest_and_rtl_rail(self):
+        css = (ROOT / "styles.css").read_text(encoding="utf-8")
+        self.assertEqual(self.manifest["theme_color"], "#071018")
+        self.assertEqual(self.manifest["background_color"], "#071018")
+        self.assertIn('<meta name="theme-color" content="#071018">', self.index)
+        self.assertIn("color-scheme: dark;", css)
+        self.assertIn("--canvas: #071018;", css)
+        self.assertIn("inset-inline-start: 0; inset-inline-end: auto;", css)
+
     def test_no_offline_or_service_worker_claim_is_added(self):
         app_js = (ROOT / "app.js").read_text(encoding="utf-8")
         self.assertNotIn("navigator.serviceWorker", app_js)

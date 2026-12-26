@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -22,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -67,8 +65,8 @@ fun RideOfferNotificationPanel() {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF10212D)),
+        shape = FleetDesignTokens.PanelShape,
+        colors = CardDefaults.cardColors(containerColor = FleetDesignTokens.Surface),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -78,16 +76,16 @@ fun RideOfferNotificationPanel() {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("التقاط عروض Uber / DiDi", color = Color(0xFFEAF4F7), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text("التقاط عروض Uber / DiDi", color = FleetDesignTokens.TextPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 Text(
                     if (accessEnabled) "الوصول مفعّل" else "الوصول غير مفعّل",
-                    color = if (accessEnabled) Color(0xFF8FE6C0) else Color(0xFFFFD38A),
+                    color = if (accessEnabled) FleetDesignTokens.Success else FleetDesignTokens.Warning,
                     fontSize = 10.sp,
                 )
             }
             Text(
                 "يقرأ التطبيق عنوان ونص إشعارات تطبيقي السائق فقط، ثم يحفظ السعر والمسافة ومسار الرحلة إن ظهرت. لا يتم التقاط إشعارات التطبيقات الأخرى.",
-                color = Color(0xFFB7C8D1),
+                color = FleetDesignTokens.TextSecondary,
                 fontSize = 10.sp,
                 lineHeight = 15.sp,
             )
@@ -129,8 +127,8 @@ fun RideOfferNotificationPanel() {
             }
             events.firstOrNull()?.let { event ->
                 LatestOffer(event)
-            } ?: Text("لم تُرصد عروض بعد.", color = Color(0xFF9CB0BC), fontSize = 10.sp)
-            Text(status, color = Color(0xFF9CB0BC), fontSize = 9.sp, lineHeight = 13.sp)
+            } ?: Text("لم تُرصد عروض بعد.", color = FleetDesignTokens.TextMuted, fontSize = 10.sp)
+            Text(status, color = FleetDesignTokens.TextMuted, fontSize = 9.sp, lineHeight = 13.sp)
         }
     }
 }
@@ -143,28 +141,28 @@ private fun LatestOffer(event: RideOfferEvent) {
     ) {
         Text(
             "${event.provider.displayName} · ${if (event.parseStatus.name == "DETECTED_WITH_DETAILS") "عرض بتفاصيل جزئية" else "عرض يحتاج مراجعة"}",
-            color = Color(0xFF42E6D0),
+            color = FleetDesignTokens.Accent,
             fontWeight = FontWeight.Bold,
             fontSize = 10.sp,
         )
         Text(
             "السعر: ${event.fareAmount?.let { String.format(Locale.US, "%.2f", it) + " " + (event.currency ?: "") } ?: "غير ظاهر في الإشعار"}",
-            color = Color(0xFFEAF4F7),
+            color = FleetDesignTokens.TextPrimary,
             fontSize = 10.sp,
         )
         Text(
             "المسافة: ${event.distanceKm?.let { String.format(Locale.US, "%.1f كم", it) + distanceMeaningLabel(event.distanceMeaning) } ?: "غير ظاهرة"}",
-            color = Color(0xFFEAF4F7),
+            color = FleetDesignTokens.TextPrimary,
             fontSize = 10.sp,
         )
         Text(
             "من: ${event.pickup ?: "غير ظاهر"}   ←   إلى: ${event.destination ?: "غير ظاهر"}",
-            color = Color(0xFFEAF4F7),
+            color = FleetDesignTokens.TextPrimary,
             fontSize = 10.sp,
         )
         Text(
             "يجب مراجعة تفاصيل العرض داخل تطبيق السائق؛ هذه القراءة لا تنفذ أي إجراء.",
-            color = Color(0xFFFFD38A),
+            color = FleetDesignTokens.Warning,
             fontSize = 9.sp,
         )
     }

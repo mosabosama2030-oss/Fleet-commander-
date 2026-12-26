@@ -212,10 +212,12 @@ class ProviderCredentialsVault private constructor(
     }
 
     private fun encrypt(plain: ByteArray): ByteArray {
-        val nonce = ByteArray(NONCE_BYTES).also(java.security.SecureRandom()::nextBytes)
         val header = header()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
+        // Let Android Keystore generate a unique GCM IV for this encryption operation.
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val nonce = cipher.iv ?: throw GeneralSecurityException("Android Keystore did not return a GCM IV")
+        if (nonce.size != NONCE_BYTES) throw GeneralSecurityException("Unexpected GCM IV length")
         cipher.updateAAD(header)
         val encrypted = cipher.doFinal(plain)
         return ByteArrayOutputStream(header.size + nonce.size + encrypted.size).use { output ->

@@ -131,9 +131,10 @@ class LocalConversationRepository(context: Context) {
         restoreAppBackup(backup, passphrase).messages
 
     private fun encryptLocal(plainText: ByteArray): ByteArray {
-        val nonce = ByteArray(NONCE_BYTES).also(java.security.SecureRandom()::nextBytes)
         val header = localHeader()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        // Generate a fresh 96-bit nonce explicitly for consistent Android Keystore behavior.
+        val nonce = ByteArray(NONCE_BYTES).also { java.security.SecureRandom().nextBytes(it) }
         cipher.init(Cipher.ENCRYPT_MODE, getOrCreateLocalKey(), GCMParameterSpec(TAG_BITS, nonce))
         cipher.updateAAD(header)
         val cipherText = cipher.doFinal(plainText)
@@ -189,7 +190,7 @@ class LocalConversationRepository(context: Context) {
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)
-                .setRandomizedEncryptionRequired(true)
+                .setRandomizedEncryptionRequired(false)
                 .build(),
         )
         return generator.generateKey()

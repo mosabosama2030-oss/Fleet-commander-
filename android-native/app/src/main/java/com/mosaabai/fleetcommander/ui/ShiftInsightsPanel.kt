@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
@@ -18,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,8 +87,8 @@ fun ShiftInsightsPanel(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF10212D)),
+        shape = FleetDesignTokens.CardShape,
+        colors = CardDefaults.cardColors(containerColor = FleetDesignTokens.Surface),
     ) {
         Column(
             modifier = Modifier.padding(14.dp),
@@ -98,14 +96,14 @@ fun ShiftInsightsPanel(
         ) {
             Text(
                 "ملخص سجل الشيفتات",
-                color = Color(0xFFEAF4F7),
+                color = FleetDesignTokens.TextPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
             )
             if (sessions.isEmpty()) {
                 Text(
                     "لا توجد شيفتات محفوظة حتى الآن. ابدأ أول شيفت لتجميع سجل الوقت.",
-                    color = Color(0xFF9CB0BC),
+                    color = FleetDesignTokens.TextMuted,
                     fontSize = 10.sp,
                 )
             } else {
@@ -122,7 +120,7 @@ fun ShiftInsightsPanel(
                     onClick = { expanded = !expanded },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text(if (expanded) "إخفاء سجل الشيفتات" else "عرض سجل الشيفتات", color = Color(0xFF42E6D0))
+                    Text(if (expanded) "إخفاء سجل الشيفتات" else "عرض سجل الشيفتات", color = FleetDesignTokens.Accent)
                 }
 
                 if (expanded) {
@@ -140,7 +138,7 @@ fun ShiftInsightsPanel(
                                 ) {
                                     Text(
                                         "شيفت " + (index + 1),
-                                        color = Color(0xFFEAF4F7),
+                                        color = FleetDesignTokens.TextPrimary,
                                         fontSize = 11.sp,
                                         fontWeight = FontWeight.SemiBold,
                                     )
@@ -150,19 +148,19 @@ fun ShiftInsightsPanel(
                                             session.pauseStartedAtEpochMillis != null -> "استراحة"
                                             else -> "مفتوح"
                                         },
-                                        color = if (session.endedAtEpochMillis == null) Color(0xFFFFD38A) else Color(0xFF42E6D0),
+                                        color = if (session.endedAtEpochMillis == null) FleetDesignTokens.Warning else FleetDesignTokens.Accent,
                                         fontSize = 10.sp,
                                     )
                                 }
                                 Text(
                                     "البداية: " + formatDate(session.startedAtEpochMillis),
-                                    color = Color(0xFF9CB0BC),
+                                    color = FleetDesignTokens.TextMuted,
                                     fontSize = 9.sp,
                                 )
                                 session.endedAtEpochMillis?.let { end ->
                                     Text(
                                         "النهاية: " + formatDate(end),
-                                        color = Color(0xFF9CB0BC),
+                                        color = FleetDesignTokens.TextMuted,
                                         fontSize = 9.sp,
                                     )
                                 }
@@ -177,7 +175,7 @@ fun ShiftInsightsPanel(
                                 )
                             }
                             if (index < insights.newestFirst.lastIndex) {
-                                Text("────────────────────────", color = Color(0xFF334653), fontSize = 8.sp)
+                                Text("────────────────────────", color = FleetDesignTokens.Border, fontSize = 8.sp)
                             }
                         }
                     }
@@ -185,7 +183,7 @@ fun ShiftInsightsPanel(
             }
             Text(
                 "مؤشرات وقت فقط من السجلات المحلية. لا تمثل دخلًا أو إنتاجية أو ربحية، ولا تتضمن بيانات منصة أو طلب حي.",
-                color = Color(0xFF8197A3),
+                color = FleetDesignTokens.TextMuted,
                 fontSize = 9.sp,
                 lineHeight = 14.sp,
             )
@@ -199,8 +197,8 @@ private fun ShiftInsightMetric(label: String, value: String) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(label, color = Color(0xFFB8C8D0), fontSize = 10.sp)
-        Text(value, color = Color(0xFF42E6D0), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        Text(label, color = FleetDesignTokens.TextSecondary, fontSize = 10.sp)
+        Text(value, color = FleetDesignTokens.Accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
     }
 }
 

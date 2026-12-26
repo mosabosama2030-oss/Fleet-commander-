@@ -17,7 +17,7 @@ class DriverOperationsStoreDeviceTest {
     @Test
     fun encryptedV9TimedRentalLedgerRoundTripsThroughAndroidKeystoreAndAtomicFile() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val isolatedId = "ldg-${UUID.randomUUID()}"
+        val isolatedId = "d" + UUID.randomUUID().toString().replace("-", "").take(12)
         val store = DriverOperationsStore(context, isolatedId)
         try {
             store.saveVehicleProfile(
@@ -84,7 +84,7 @@ class DriverOperationsStoreDeviceTest {
     @Test
     fun concurrentStoreInstancesDoNotLoseReadModifyWriteUpdates() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val isolatedId = "r" + UUID.randomUUID().toString().replace("-", "").take(20)
+        val isolatedId = "r" + UUID.randomUUID().toString().replace("-", "").take(12)
         val first = DriverOperationsStore(context, isolatedId)
         val second = DriverOperationsStore(context, isolatedId)
         val workers = 24
