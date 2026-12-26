@@ -102,11 +102,19 @@ export interface ProviderCapabilities {
  * - لا يعيد المحاولة داخليًا (الـGateway وحده يقرر).
  * - لا يسجّل المحتوى.
  */
+export interface LlmProviderRequest {
+  readonly messages: readonly ChatMessage[];
+  readonly maxOutputTokens: number;
+  readonly responseFormat: 'text' | 'json';
+  /** Optional model ID accepted only from the installed server-side catalog. */
+  readonly modelId?: string;
+}
+
 export interface LlmProvider {
   readonly id: string;
   readonly capabilities: ProviderCapabilities;
   complete(
-    req: Pick<LlmRequest, 'messages' | 'maxOutputTokens' | 'responseFormat'>,
+    req: LlmProviderRequest,
     signal: AbortSignal,
   ): Promise<ProviderResult>;
 }
@@ -117,6 +125,8 @@ export interface PurposePolicy {
   readonly providers: readonly string[];
   readonly maxOutputTokens: number;
   readonly maxInputChars: number;
+  /** Catalog-validated model ID; never accepted directly from a client request. */
+  readonly modelId?: string;
 }
 
 export interface BudgetPolicy {
