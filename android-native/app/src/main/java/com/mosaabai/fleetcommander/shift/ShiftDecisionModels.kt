@@ -40,7 +40,7 @@ enum class ShiftRecommendation {
  * All monetary values are EGP. Distances are kilometres and time is minutes.
  *
  * fareEgp is interpreted only through fareBasis. For gross fares,
- * commissionPercent is mandatory; for post-fee driver payouts it is ignored.
+ * Exactly one sourced commission input is required for gross fares: percentage or amount.
  * Empty-return distance is mandatory: an unknown return is never assumed to be 0.
  */
 data class ShiftDecisionInput(
@@ -56,7 +56,8 @@ data class ShiftDecisionInput(
     val maintenanceCostEgpPerKm: SourcedValue<Double>,
     val otherCostEgp: SourcedValue<Double>,
     val minimumNetPerHourEgp: SourcedValue<Double>,
-    val minimumNetPerKmEgp: SourcedValue<Double>
+    val minimumNetPerKmEgp: SourcedValue<Double>,
+    val commissionAmountEgp: SourcedValue<Double> = SourcedValue(null, null),
 )
 
 data class ShiftDecisionAssessment(
