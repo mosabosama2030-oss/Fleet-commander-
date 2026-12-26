@@ -19,7 +19,7 @@ class ProviderCredentialsVaultDeviceTest {
     @Test
     fun concurrentVaultInstancesPreserveBothProviderKeysAndDefaultDenyAttestation() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val isolatedId = "v" + UUID.randomUUID().toString().replace("-", "").take(20)
+        val isolatedId = "v" + UUID.randomUUID().toString().replace("-", "").take(12)
         val first = ProviderCredentialsVault(context, isolatedId)
         val second = ProviderCredentialsVault(context, isolatedId)
         val start = CountDownLatch(1)
