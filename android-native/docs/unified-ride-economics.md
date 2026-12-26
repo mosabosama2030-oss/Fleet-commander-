@@ -60,3 +60,27 @@ No adapter is allowed to replace an unknown empty return with zero.
 - The shift screen retains source/provenance reporting.
 - In-motion screen interaction remains voice-only unless stationary speed data is fresh. A stale zero-speed value is not treated as proof of a stopped vehicle.
 - Real road/device validation remains separate from unit tests and CI.
+
+
+## Explicit platform-fee integration
+
+The canonical input now accepts exactly one of:
+- platformFeePercent: percentage fee for a gross-before-fee fare; or
+- platformFeeAmountEgp: a fee amount already assessed by a trusted schedule and expressed in EGP.
+
+Supplying both is INVALID_INPUT. A gross fare with neither is NEEDS_DATA. A post-fee driver payout is not charged again; an explicit fee amount on that basis is INVALID_INPUT. The assessment exposes total platformFeeEgp plus percentage and fixed/assessed components separately.
+
+PlatformCommissionEconomicsAdapter bridges PlatformCommissionSchedule into the kernel:
+- Uber requires an explicit settlement scope and 1-based completed-ride ordinal; the EGP 100 charge applies only at ordinals divisible by ten in the supplied settlement cycle.
+- DiDi requires an explicit observed fixed fee and evidence reference; the schedule applies 8% plus that fixed amount.
+- Careem, inDrive and other platforms remain unsupported and return NEEDS_INPUT.
+- The caller supplies the completion timestamp; no system clock or provider API is read.
+- The DiDi helper currently rounds the 8% component half-up to the nearest piastre. This is inherited from the schedule implementation and remains PROPOSED until the Human Director confirms the currency-rounding rule.
+
+The offer adapter and shift adapter can now accept an explicit fee amount; in-motion passes the explicit amount through its existing shift adapter. The schedule adapter still requires its own complete evidence inputs. No platform fee is inferred from an app name alone.
+
+## Acceptance and evidence boundary
+
+A commission schedule result is not a fare quote, a settlement statement, or proof that a platform applies the rule to a particular driver account or vehicle. Uber settlement scope must be selected explicitly. DiDi fixed fee must be observed and accompanied by an evidence reference. Missing evidence blocks net-profit advice.
+
+All thresholds, fuel price/consumption, maintenance rate, empty-return distance, shift targets and daily rent remain separate inputs; this integration does not promote proposed values into verified policy.
