@@ -3,6 +3,7 @@ package com.mosaabai.fleetcommander.driving
 import com.mosaabai.fleetcommander.shift.InMotionAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -408,6 +409,99 @@ class DrivingTelemetryCoreTest {
         val secondFixAfterGap = accumulator.accept(point(30.0, 31.0002, now + 95_000L))
         assertEquals(cellB, secondFixAfterGap.snapshot.zoneCellId)
         assertEquals(now + 95_000L, secondFixAfterGap.snapshot.zoneEnteredAtEpochMillis)
+    }
+
+    @Test
+    fun phaseStartIsStableUntilTransitionAndGpsGapBaselineIsCaptured() {
+        val accumulator = LocationAccumulator(
+            initialSnapshot = DrivingTelemetrySnapshot(shiftId = "phase-shift"),
+            zoneCellIndexer = ::fakeCellIndexer,
+        )
+        val first = accumulator.setPhase(DrivingPhase.SEARCHING_EMPTY, 10_000L)
+        assertEquals(10_000L, first.phaseStartedAtEpochMillis)
+        assertEquals(0, first.phaseStartGapCountAtStart)
+        val same = accumulator.setPhase(DrivingPhase.SEARCHING_EMPTY, 20_000L)
+        assertEquals(10_000L, same.phaseStartedAtEpochMillis)
+        val returning = accumulator.setPhase(DrivingPhase.EMPTY_RETURNING, 30_000L)
+        assertEquals(30_000L, returning.phaseStartedAtEpochMillis)
+        val unknown = accumulator.setPhase(DrivingPhase.UNKNOWN, 40_000L)
+        assertNull(unknown.phaseStartedAtEpochMillis)
+        assertNull(unknown.phaseStartGapCountAtStart)
+    }
+
+    @Test
+    fun phaseStartAndGpsGapBaselineRemainStableUntilTheNextTransition() {
+        val accumulator = LocationAccumulator(zoneCellIndexer = ::fakeCellIndexer)
+        val first = accumulator.setPhase(DrivingPhase.SEARCHING_EMPTY, 10_000L)
+        assertEquals(10_000L, first.phaseStartedAtEpochMillis)
+        assertEquals(0, first.phaseStartGapCountAtStart)
+
+        val repeated = accumulator.setPhase(DrivingPhase.SEARCHING_EMPTY, 20_000L)
+        assertEquals(10_000L, repeated.phaseStartedAtEpochMillis)
+        assertEquals(0, repeated.phaseStartGapCountAtStart)
+
+        val returning = accumulator.setPhase(DrivingPhase.EMPTY_RETURNING, 30_000L)
+        assertEquals(30_000L, returning.phaseStartedAtEpochMillis)
+        assertEquals(0, returning.phaseStartGapCountAtStart)
+
+        val unknown = accumulator.setPhase(DrivingPhase.UNKNOWN, 40_000L)
+        assertNull(unknown.phaseStartedAtEpochMillis)
+        assertNull(unknown.phaseStartGapCountAtStart)
+    }
+
+    @Test
+    fun startingGpsTrackingRebaselinesAnAlreadySelectedPhase() {
+        val initial = DrivingTelemetrySnapshot(
+            phase = DrivingPhase.APPROACHING_PICKUP_UNPAID,
+            shiftId = "tracking-start",
+            updatedAtEpochMillis = 20_000L,
+            phaseStartedAtEpochMillis = 5_000L,
+            phaseStartGapCountAtStart = 0,
+            unobservedGapCount = 0,
+        )
+        val accumulator = LocationAccumulator(
+            initialSnapshot = initial,
+            zoneCellIndexer = ::fakeCellIndexer,
+        )
+        val trackingStarted = accumulator.rebaselineCurrentPhase(50_000L)
+        assertEquals(DrivingPhase.APPROACHING_PICKUP_UNPAID, trackingStarted.phase)
+        assertEquals(50_000L, trackingStarted.phaseStartedAtEpochMillis)
+        assertEquals(0, trackingStarted.phaseStartGapCountAtStart)
+        assertEquals(50_000L, trackingStarted.updatedAtEpochMillis)
+    }
+
+    @Test
+    fun reselectingSamePhaseAfterGpsGapStartsANewSafeBillingWindow() {
+        val initial = DrivingTelemetrySnapshot(
+            phase = DrivingPhase.SEARCHING_EMPTY,
+            shiftId = "rebase-shift",
+            updatedAtEpochMillis = 20_000L,
+            phaseStartedAtEpochMillis = 10_000L,
+            phaseStartGapCountAtStart = 0,
+            unobservedGapCount = 1,
+        )
+        val accumulator = LocationAccumulator(
+            initialSnapshot = initial,
+            zoneCellIndexer = ::fakeCellIndexer,
+        )
+        val refreshed = accumulator.setPhase(DrivingPhase.SEARCHING_EMPTY, 50_000L)
+        assertEquals(50_000L, refreshed.phaseStartedAtEpochMillis)
+        assertEquals(1, refreshed.phaseStartGapCountAtStart)
+        assertEquals(1, refreshed.unobservedGapCount)
+    }
+
+    @Test
+    fun aGpsGapWithinAnActivePhaseInvalidatesAutomaticPhaseBillingBaseline() {
+        val accumulator = LocationAccumulator(
+            maximumFixGapMillis = 10_000L,
+            zoneCellIndexer = ::fakeCellIndexer,
+        )
+        accumulator.setPhase(DrivingPhase.SEARCHING_EMPTY, 1_000L)
+        accumulator.accept(point(30.0, 31.0, 2_000L))
+        val afterGap = accumulator.accept(point(30.0, 31.0001, 20_000L))
+        assertEquals(LocationFixDisposition.ACCEPTED_AFTER_GAP, afterGap.disposition)
+        assertEquals(1, afterGap.snapshot.unobservedGapCount)
+        assertEquals(0, afterGap.snapshot.phaseStartGapCountAtStart)
     }
 
     @Test

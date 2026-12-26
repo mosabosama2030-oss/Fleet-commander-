@@ -9,12 +9,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DriverOperationsStoreCodecTest {
-    private fun fixture(version: Int, trailingByte: Boolean = false): ByteArray =
+    private fun fixture(
+        version: Int,
+        trailingByte: Boolean = false,
+        includeProfile: Boolean = false,
+    ): ByteArray =
         ByteArrayOutputStream().use { bytes ->
             DataOutputStream(bytes).use { data ->
                 data.writeInt(0x46434F50) // FCOP
                 data.writeInt(version)
-                data.writeBoolean(false) // No vehicle profile.
+                data.writeBoolean(includeProfile)
+                if (includeProfile) {
+                    listOf(8.5, 17.0, 1.25, 140.0, 6.5).forEach { value ->
+                        data.writeBoolean(true)
+                        data.writeDouble(value)
+                    }
+                    data.writeLong(1_700_000_000_000L)
+                }
                 data.writeInt(1) // One preserved ride record.
                 data.writeUTF("00000000-0000-4000-8000-000000000001")
                 data.writeUTF("DIDI")
@@ -70,6 +81,57 @@ class DriverOperationsStoreCodecTest {
                     data.writeDouble(45.0)
                     data.writeDouble(18.0)
                 }
+                if (version >= 7) {
+                    data.writeBoolean(includeProfile)
+                    if (includeProfile) {
+                        data.writeBoolean(true); data.writeDouble(1.50) // Blended fuel EGP/km.
+                        data.writeBoolean(true); data.writeDouble(500.0) // Per-shift rent.
+                        data.writeBoolean(true); data.writeDouble(800.0) // Full-day rent.
+                        data.writeBoolean(true); data.writeUTF("PER_SHIFT")
+                        data.writeBoolean(true); data.writeDouble(600.0) // Shift coverage.
+                        data.writeBoolean(true); data.writeDouble(1_440.0) // Full-day coverage.
+                    }
+                    data.writeInt(if (version >= 3) 1 else 0)
+                    if (version >= 3) {
+                        data.writeBoolean(true); data.writeDouble(1.50) // Snapshot blended fuel.
+                        data.writeBoolean(true); data.writeDouble(25.0) // Snapshot rent allocation.
+                    }
+                }
+                if (version >= 8) {
+                    data.writeInt(1) // One reconciled rental period.
+                    data.writeUTF("00000000-0000-4000-8000-000000000010")
+                    data.writeUTF("PER_SHIFT")
+                    data.writeDouble(500.0)
+                    data.writeDouble(600.0)
+                    data.writeLong(1_700_000_000_000L)
+                    data.writeBoolean(true)
+                    data.writeLong(if (version >= 9) 1_700_036_000_000L else 1_700_000_600_000L)
+                    data.writeInt(3)
+                    data.writeUTF("00000000-0000-4000-8000-000000000011")
+                    data.writeUTF("PASSENGER_RIDE")
+                    data.writeDouble(240.0)
+                    data.writeLong(if (version >= 9) 1_700_014_400_000L else 1_700_000_100_000L)
+                    if (version >= 9) {
+                        data.writeBoolean(true); data.writeLong(1_700_000_000_000L)
+                        data.writeBoolean(true); data.writeLong(1_700_014_400_000L)
+                    }
+                    data.writeUTF("00000000-0000-4000-8000-000000000012")
+                    data.writeUTF("SEARCH_WAIT")
+                    data.writeDouble(120.0)
+                    data.writeLong(if (version >= 9) 1_700_021_600_000L else 1_700_000_340_000L)
+                    if (version >= 9) {
+                        data.writeBoolean(true); data.writeLong(1_700_014_400_000L)
+                        data.writeBoolean(true); data.writeLong(1_700_021_600_000L)
+                    }
+                    data.writeUTF("00000000-0000-4000-8000-000000000013")
+                    data.writeUTF("IDLE_OR_UNUSED")
+                    data.writeDouble(240.0)
+                    data.writeLong(if (version >= 9) 1_700_036_000_000L else 1_700_000_460_000L)
+                    if (version >= 9) {
+                        data.writeBoolean(true); data.writeLong(1_700_021_600_000L)
+                        data.writeBoolean(true); data.writeLong(1_700_036_000_000L)
+                    }
+                }
                 if (trailingByte) data.writeByte(0x7F)
                 Unit
             }
@@ -119,8 +181,91 @@ class DriverOperationsStoreCodecTest {
     }
 
     @Test
+    fun v6LegacyVehicleProfileRemainsReadableWithoutInventingNewSettings() {
+        val decoded = decodeDriverOperationsData(
+            fixture(version = 6, includeProfile = true)
+        )
+        DriverOperationsRules.validateState(decoded)
+
+        val profile = decoded.vehicleProfile!!
+        assertEquals(8.5, profile.fuelConsumptionLitersPer100Km!!, 0.0001)
+        assertEquals(17.0, profile.fuelPriceEgpPerLiter!!, 0.0001)
+        assertEquals(1.25, profile.maintenanceCostEgpPerKm!!, 0.0001)
+        assertNull(profile.blendedFuelCostEgpPerKm)
+        assertNull(profile.rentalPerShiftEgp)
+        assertNull(profile.rentalFullDayEgp)
+        assertNull(profile.rentalMode)
+        assertNull(profile.shiftCoverageMinutes)
+        assertNull(profile.fullDayCoverageMinutes)
+    }
+
+    @Test
+    fun decodesV7VehicleEconomicsAndSnapshotExtension() {
+        val decoded = decodeDriverOperationsData(
+            fixture(version = 7, includeProfile = true)
+        )
+        DriverOperationsRules.validateState(decoded)
+
+        val profile = decoded.vehicleProfile!!
+        assertEquals(8.5, profile.fuelConsumptionLitersPer100Km!!, 0.0001)
+        assertEquals(17.0, profile.fuelPriceEgpPerLiter!!, 0.0001)
+        assertEquals(1.25, profile.maintenanceCostEgpPerKm!!, 0.0001)
+        assertEquals(1.50, profile.blendedFuelCostEgpPerKm!!, 0.0001)
+        assertEquals(500.0, profile.rentalPerShiftEgp!!, 0.0001)
+        assertEquals(800.0, profile.rentalFullDayEgp!!, 0.0001)
+        assertEquals(VehicleRentalMode.PER_SHIFT, profile.rentalMode)
+        assertEquals(600.0, profile.shiftCoverageMinutes!!, 0.0001)
+        assertEquals(1_440.0, profile.fullDayCoverageMinutes!!, 0.0001)
+
+        val snapshot = decoded.decisionSnapshots.single()
+        assertEquals(1.50, snapshot.blendedFuelCostEgpPerKm!!, 0.0001)
+        assertEquals(25.0, snapshot.allocatedRentalCostEgp!!, 0.0001)
+        assertEquals(85.0, decoded.zoneOperatingSamples.single().actualNetEgp, 0.0001)
+    }
+
+    @Test
+    fun decodesV8ReconciledRentalPeriodAndPreservesItsActivities() {
+        val decoded = decodeDriverOperationsData(fixture(version = 8, includeProfile = true))
+        DriverOperationsRules.validateState(decoded)
+        val period = decoded.rentalPeriods.single()
+        assertEquals("00000000-0000-4000-8000-000000000010", period.id)
+        assertEquals(VehicleRentalMode.PER_SHIFT, period.mode)
+        assertEquals(500.0, period.amountEgp, 0.0001)
+        assertEquals(600.0, period.coverageMinutes, 0.0001)
+        assertEquals(RentalPeriodStatus.CLOSED, period.status)
+        assertEquals(600.0, period.recordedMinutes, 0.0001)
+        assertEquals(0.0, period.remainingMinutes, 0.0001)
+        assertEquals(500.0, period.allocatedCostEgp!!, 0.0001)
+        assertEquals(
+            listOf(RentalActivityType.PASSENGER_RIDE, RentalActivityType.SEARCH_WAIT, RentalActivityType.IDLE_OR_UNUSED),
+            period.activities.map { it.type },
+        )
+    }
+
+    @Test
+    fun decodesV9TimedRentalActivitiesAndPreservesV8DurationOnlyRecords() {
+        val legacy = decodeDriverOperationsData(fixture(version = 8, includeProfile = true))
+        val legacyActivities = legacy.rentalPeriods.single().activities
+        assertTrue(legacyActivities.all { it.startedAtEpochMillis == null && it.endedAtEpochMillis == null })
+
+        val decoded = decodeDriverOperationsData(fixture(version = 9, includeProfile = true))
+        DriverOperationsRules.validateState(decoded)
+        val period = decoded.rentalPeriods.single()
+        val activities = period.activities
+        assertEquals(3, activities.size)
+        assertEquals(1_700_000_000_000L, activities[0].startedAtEpochMillis)
+        assertEquals(1_700_014_400_000L, activities[0].endedAtEpochMillis)
+        assertEquals(1_700_014_400_000L, activities[1].startedAtEpochMillis)
+        assertEquals(1_700_021_600_000L, activities[1].endedAtEpochMillis)
+        assertEquals(1_700_021_600_000L, activities[2].startedAtEpochMillis)
+        assertEquals(1_700_036_000_000L, activities[2].endedAtEpochMillis)
+        assertEquals(600.0, period.recordedMinutes, 0.0001)
+        assertEquals(500.0, period.allocatedCostEgp!!, 0.0001)
+    }
+
+    @Test
     fun rejectsUnsupportedVersionAndTrailingBytes() {
-        assertTrue(runCatching { decodeDriverOperationsData(fixture(7)) }.exceptionOrNull() is IOException)
-        assertTrue(runCatching { decodeDriverOperationsData(fixture(6, trailingByte = true)) }.exceptionOrNull() is IOException)
+        assertTrue(runCatching { decodeDriverOperationsData(fixture(10)) }.exceptionOrNull() is IOException)
+        assertTrue(runCatching { decodeDriverOperationsData(fixture(9, trailingByte = true)) }.exceptionOrNull() is IOException)
     }
 }

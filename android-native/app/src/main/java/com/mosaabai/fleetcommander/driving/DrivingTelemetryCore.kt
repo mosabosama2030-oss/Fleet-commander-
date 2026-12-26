@@ -13,7 +13,9 @@ enum class DrivingPhase {
     UNKNOWN,
     SEARCHING_EMPTY,
     APPROACHING_PICKUP_UNPAID,
-    PASSENGER_ONBOARD
+    PASSENGER_ONBOARD,
+    EMPTY_RETURNING,
+    REPOSITIONING
 }
 
 /**
@@ -72,7 +74,11 @@ data class DrivingTelemetrySnapshot(
     val unpaidPickupDistanceMeters: Double = 0.0,
     val passengerTripDistanceMeters: Double = 0.0,
     /** Accepted fixes separated by an unobserved interval. Each one invalidates the prior gap correction. */
-    val unobservedGapCount: Int = 0
+    val unobservedGapCount: Int = 0,
+    /** Persisted phase start; prevents charging from a guessed time after process restart. */
+    val phaseStartedAtEpochMillis: Long? = null,
+    /** GPS gap count at the beginning of this phase; mismatch disables automatic duration billing. */
+    val phaseStartGapCountAtStart: Int? = null
 ) {
     val accumulatedDistanceKm: Double
         get() = accumulatedDistanceMeters / 1_000.0
@@ -97,6 +103,8 @@ fun DrivingTelemetrySnapshot.forNewShift(
     return copy(
         phase = DrivingPhase.UNKNOWN,
         shiftId = shiftId,
+        phaseStartedAtEpochMillis = null,
+        phaseStartGapCountAtStart = null,
         accumulatedDistanceMeters = 0.0,
         emptySearchDistanceMeters = 0.0,
         unpaidPickupDistanceMeters = 0.0,
@@ -159,8 +167,18 @@ class LocationAccumulator(
     }
 
     @Synchronized
-    fun setPhase(phase: DrivingPhase): DrivingTelemetrySnapshot {
-        val now = System.currentTimeMillis()
+    fun setPhase(
+        phase: DrivingPhase,
+        nowEpochMillis: Long = System.currentTimeMillis(),
+    ): DrivingTelemetrySnapshot {
+        require(nowEpochMillis >= 0L) { "Phase transition time cannot be negative" }
+        if (
+            phase == snapshot.phase &&
+            (phase == DrivingPhase.UNKNOWN ||
+                (snapshot.phaseStartedAtEpochMillis != null &&
+                    snapshot.phaseStartGapCountAtStart == snapshot.unobservedGapCount))
+        ) return snapshot
+        val now = nowEpochMillis
         val enteredAt = when {
             phase != DrivingPhase.SEARCHING_EMPTY -> null
             snapshot.phase != DrivingPhase.SEARCHING_EMPTY ->
@@ -174,8 +192,26 @@ class LocationAccumulator(
         }
         snapshot = snapshot.copy(
             phase = phase,
+            phaseStartedAtEpochMillis = if (phase == DrivingPhase.UNKNOWN) null else now,
+            phaseStartGapCountAtStart = if (phase == DrivingPhase.UNKNOWN) null else snapshot.unobservedGapCount,
             zoneEnteredAtEpochMillis = enteredAt,
             updatedAtEpochMillis = now
+        )
+        return snapshot
+    }
+
+    /**
+     * Starts a fresh billable observation window when GPS tracking begins or resumes.
+     * Time before this call is not inferred as tracked activity.
+     */
+    @Synchronized
+    fun rebaselineCurrentPhase(nowEpochMillis: Long = System.currentTimeMillis()): DrivingTelemetrySnapshot {
+        require(nowEpochMillis >= 0L) { "Phase baseline time cannot be negative" }
+        if (snapshot.phase == DrivingPhase.UNKNOWN) return snapshot
+        snapshot = snapshot.copy(
+            phaseStartedAtEpochMillis = nowEpochMillis,
+            phaseStartGapCountAtStart = snapshot.unobservedGapCount,
+            updatedAtEpochMillis = nowEpochMillis,
         )
         return snapshot
     }
@@ -421,6 +457,7 @@ class LiveDrivingDecisionAdapter(
             DrivingPhase.SEARCHING_EMPTY -> InMotionPhase.SEARCHING_EMPTY
             DrivingPhase.APPROACHING_PICKUP_UNPAID -> InMotionPhase.APPROACHING_PICKUP_UNPAID
             DrivingPhase.PASSENGER_ONBOARD -> InMotionPhase.PASSENGER_ONBOARD
+            DrivingPhase.EMPTY_RETURNING, DrivingPhase.REPOSITIONING -> InMotionPhase.SEARCHING_EMPTY
         }
         val lastFix = telemetry.lastFixEpochMillis
         val ageSeconds = if (lastFix == null || lastFix <= 0L || nowEpochMillis < lastFix || nowEpochMillis <= 0L) {
