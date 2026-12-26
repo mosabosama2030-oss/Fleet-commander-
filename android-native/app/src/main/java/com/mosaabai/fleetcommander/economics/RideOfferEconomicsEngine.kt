@@ -27,6 +27,7 @@ data class RideOfferEconomicsInput(
     val minimumNetPerHourEgp: Double?,
     val minimumNetPerKmEgp: Double?,
     val emptyReturnDistanceKm: Double? = null,
+    val platformFeeAmountEgp: Double? = null,
 )
 
 enum class RideOfferDecision {
@@ -82,6 +83,7 @@ object RideOfferEconomicsEngine {
                 fuelPriceEgpPerLiter = input.fuelPriceEgpPerLiter,
                 maintenanceCostEgpPerKm = input.maintenanceCostEgpPerKm,
                 otherCostsEgp = input.otherCostsEgp,
+                platformFeeAmountEgp = input.platformFeeAmountEgp,
             )
         )
 
