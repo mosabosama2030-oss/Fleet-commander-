@@ -352,6 +352,7 @@ class InMotionDecisionEngine(private val policy: InMotionPolicy = InMotionPolicy
                 fareEgp = sourced(offer.fareEgp, "fareEgp"),
                 fareBasis = SourcedValue(fareBasis, candidate.inputSources["fareBasis"]),
                 commissionPercent = sourced(offer.platformFeePercent, "commissionPercent"),
+                commissionAmountEgp = sourced(offer.platformFeeAmountEgp, "platformFeeAmountEgp"),
                 pickupDistanceKm = sourced(validPickupKm, "pickupDistanceKm"),
                 tripDistanceKm = sourced(validTripKm, "tripDistanceKm"),
                 emptyReturnDistanceKm = sourced(validReturnKm, "emptyReturnDistanceKm"),
