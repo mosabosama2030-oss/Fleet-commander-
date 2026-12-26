@@ -77,11 +77,15 @@ class ShiftDecisionEngine {
             10_000.0
         )
 
-        val commission = if (fareBasis == ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE) {
-            number("commissionPercent", input.commissionPercent, 0.0, 100.0)
-        } else {
-            null
-        }
+        val commissionAmount = if (fareBasis == ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE &&
+            input.commissionAmountEgp.value != null
+        ) number("commissionAmountEgp", input.commissionAmountEgp, 0.0, 1_000_000.0) else null
+        val commission = if (fareBasis == ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE &&
+            commissionAmount == null
+        ) number("commissionPercent", input.commissionPercent, 0.0, 100.0) else null
+        if (fareBasis == ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE &&
+            commissionAmount != null && input.commissionPercent.value != null
+        ) invalid += "commissionPercentAndAmountAreMutuallyExclusive"
 
         if (missing.isNotEmpty()) {
             return ShiftDecisionAssessment(
@@ -118,6 +122,7 @@ class ShiftDecisionEngine {
                 fuelPriceEgpPerLiter = fuelPrice,
                 maintenanceCostEgpPerKm = maintenance,
                 otherCostsEgp = otherCost,
+                platformFeeAmountEgp = commissionAmount,
             )
         )
 
