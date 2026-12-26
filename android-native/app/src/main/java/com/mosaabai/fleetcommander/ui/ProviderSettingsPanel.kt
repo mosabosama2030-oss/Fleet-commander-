@@ -78,6 +78,13 @@ fun ProviderSettingsPanel(
     var activeModelId by remember { mutableStateOf<String?>(null) }
     var activeProvider by remember { mutableStateOf<LlmProvider?>(null) }
 
+    fun adoptRecommended(found: ProviderCatalog?) {
+        if (!freeTierOnlyAttested || (activeProvider == provider && activeModelId != null)) return
+        val model = found?.takeIf { it.provider == provider }
+            ?.let { ModelRecommendation.rank(it.models).firstOrNull() } ?: return
+        testAndSelect(model, provider, vault, scope, { busy = it }, { status = it }, { activeModelId = it }, { activeProvider = it }, onActiveConfigurationChanged)
+    }
+
     LaunchedEffect(vault, credentialsResetToken) {
         apiKeyInput = ""
         catalog = null
@@ -218,6 +225,7 @@ fun ProviderSettingsPanel(
                                         } else {
                                             "تم إلغاء تأكيد الخطة المجانية؛ تم تعطيل النموذج النشط لهذا المزود."
                                         }
+                                        if (checked) adoptRecommended(catalog)
                                     } catch (error: Exception) {
                                         status = error.message ?: "تعذر حفظ تأكيد الخطة المجانية."
                                     }
@@ -239,6 +247,12 @@ fun ProviderSettingsPanel(
                             )
                         }
                     }
+                    Text(
+                        status,
+                        color = if (status.startsWith("نجح") || status.startsWith("المفتاح صحيح")) Color(0xFF8FE6C0) else Color(0xFFB7C8D1),
+                        fontSize = 13.sp,
+                        lineHeight = 19.sp,
+                    )
                     Button(
                         onClick = {
                             scope.launch {
@@ -311,6 +325,10 @@ fun ProviderSettingsPanel(
                                                 else ->
                                                     "اكتمل الاكتشاف: ${found.totalListed} نموذجًا، منها ${chatCount} مرشحًا للمحادثة. يلزم اختبار النموذج المختار قبل اعتماده."
                                             }
+                                            if (!freeTierOnlyAttested) {
+                                                status = "تم اكتشاف النماذج. أكّد الآن خانة الخطة المجانية ليُختبر النموذج المرشح ويُفعّل."
+                                            }
+                                            adoptRecommended(found)
                                         }
                                     }
                                 } catch (error: ProviderApiException) {
@@ -389,12 +407,6 @@ fun ProviderSettingsPanel(
                             }
                         }
                     }
-                    Text(
-                        status,
-                        color = if (status.startsWith("نجح") || status.startsWith("المفتاح صحيح")) Color(0xFF8FE6C0) else Color(0xFFB7C8D1),
-                        fontSize = 10.sp,
-                        lineHeight = 15.sp,
-                    )
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TextButton(
                             onClick = {
