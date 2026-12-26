@@ -82,3 +82,16 @@ export type {
   ChatConfigDiagnostics,
   ChatConfigBuildResult,
 } from './chat/chat-config.ts';
+
+export {
+  orchestrateCaptainChat,
+  selectCaptainChatTool,
+} from './chat/orchestrator.ts';
+export type {
+  CaptainChatGuard,
+  CaptainChatStatus,
+  CaptainChatSource,
+  CaptainChatResult,
+  CaptainChatOrchestratorDeps,
+  CaptainChatInput,
+} from './chat/orchestrator.ts';
