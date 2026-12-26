@@ -200,6 +200,8 @@ class PlatformCommissionIntegrationTest {
         )
         assertEquals(RideOfferDecision.ACCEPT, result.decision)
         assertEquals(38.8, result.netEarningsEgp!!, 0.0001)
+        assertEquals(100.0, result.platformFeeEgp!!, 0.0001)
+        assertEquals(100.0, result.platformFeeFixedEgp!!, 0.0001)
     }
 
 }
