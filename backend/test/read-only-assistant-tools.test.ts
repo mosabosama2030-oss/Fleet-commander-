@@ -236,6 +236,7 @@ describe('FC-ASST-02 read-only assistant tools', () => {
 
   it('evaluates offers only with the injected server policy and rejects policy supplied by the client', () => {
     const h = harness();
+    h.advanceTo(NOW);
     const noPolicy = createReadOnlyAssistantTools({
       fleet: h.fleet,
       ownerUserId: OWNER,
