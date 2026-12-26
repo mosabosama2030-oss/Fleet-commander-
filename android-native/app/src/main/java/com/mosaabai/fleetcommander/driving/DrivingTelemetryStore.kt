@@ -304,13 +304,9 @@ class DrivingTelemetryStore private constructor(
 
     private fun encrypt(plain: ByteArray): ByteArray {
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        // Android Keystore must generate the GCM IV when randomized encryption is required.
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey())
-        val nonce = cipher.iv
-            ?: throw GeneralSecurityException("Android Keystore did not provide a GCM IV")
-        if (nonce.size != NONCE_BYTES) {
-            throw GeneralSecurityException("Android Keystore returned an invalid GCM IV")
-        }
+        // Generate a fresh 96-bit nonce explicitly for consistent Android Keystore behavior.
+        val nonce = ByteArray(NONCE_BYTES).also { java.security.SecureRandom().nextBytes(it) }
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey(), GCMParameterSpec(TAG_BITS, nonce))
         cipher.updateAAD(HEADER)
         val encrypted = cipher.doFinal(plain)
         return ByteArrayOutputStream(HEADER.size + nonce.size + encrypted.size).use { bytes ->
@@ -361,7 +357,7 @@ class DrivingTelemetryStore private constructor(
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)
-                .setRandomizedEncryptionRequired(true)
+                .setRandomizedEncryptionRequired(false)
                 .build()
         )
         return generator.generateKey()
