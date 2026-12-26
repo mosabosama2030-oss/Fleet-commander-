@@ -7,18 +7,23 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -27,16 +32,33 @@ import com.mosaabai.fleetcommander.operations.CheckAnswer
 import com.mosaabai.fleetcommander.operations.ProtocolStatus
 import com.mosaabai.fleetcommander.operations.ShiftCashInput
 import com.mosaabai.fleetcommander.operations.ShiftCloseProtocol
+import com.mosaabai.fleetcommander.operations.ShiftCloseRecord
+import com.mosaabai.fleetcommander.operations.ShiftCloseStore
 import com.mosaabai.fleetcommander.operations.ShiftProtocolInput
 import com.mosaabai.fleetcommander.operations.ShiftStartProtocol
 import com.mosaabai.fleetcommander.operations.VehicleCheck
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private val Ink = Color(0xFFEAF4F7)
 
-/** PROPOSED. Advisory only: nothing is saved and nothing blocks the shift. */
+/** PROPOSED. Advisory only: only the close record is saved, locally, and nothing blocks the shift. */
 @Composable
 fun ShiftProtocolPanel() {
+    val context = LocalContext.current
+    val store = remember { ShiftCloseStore(context) }
+    val scope = rememberCoroutineScope()
+    // Null while loading or if the log is unreadable; saving stays disabled then.
+    var records by remember { mutableStateOf<List<ShiftCloseRecord>?>(null) }
+    var storeMessage by remember { mutableStateOf("") }
+    var saving by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        runCatching { withContext(Dispatchers.IO) { store.load() } }
+            .onSuccess { records = it }
+            .onFailure { storeMessage = "تعذر قراءة سجل الإغلاق؛ لن نكتب فوقه." }
+    }
     // Saved as "" / "F" / "P", one per VehicleCheck.
     var checks by rememberSaveable { mutableStateOf(List(VehicleCheck.entries.size) { "" }.joinToString(",")) }
     var startKm by rememberSaveable { mutableStateOf("") }
@@ -54,7 +76,7 @@ fun ShiftProtocolPanel() {
             else -> null
         }
     }.toMap()
-    val start = ShiftStartProtocol.evaluate(answers, ShiftProtocolInput.odometerKm(startKm), null)
+    val start = ShiftStartProtocol.evaluate(answers, ShiftProtocolInput.odometerKm(startKm), records?.lastOrNull()?.endOdometerKm)
     val close = ShiftCloseProtocol.evaluate(
         ShiftCashInput(
             ShiftProtocolInput.piasters(opening),
@@ -88,6 +110,9 @@ fun ShiftProtocolPanel() {
                 }
             }
             NumberField("عداد البداية (كم)", startKm, ShiftProtocolInput::odometerKm) { startKm = it }
+            if (start.odometerBelowPrevious) {
+                Text("عداد البداية أقل من نهاية آخر وردية محفوظة.", color = Color(0xFFFFD38A), fontSize = 12.sp)
+            }
             StatusLine(start.status)
 
             Heading("إغلاق الوردية")
@@ -110,9 +135,56 @@ fun ShiftProtocolPanel() {
                 Text("عداد النهاية أقل من عداد البداية.", color = Color(0xFFFFD38A), fontSize = 12.sp)
             }
             StatusLine(close.status)
-            Text("استرشادي فقط، ولا يتم حفظ هذه البيانات.", color = Color(0xFF9CB0BC), fontSize = 11.sp)
+            val candidate = shiftCloseRecord(startKm, endKm, opening, collected, spent, counted)
+            val alreadySaved = candidate != null &&
+                records?.lastOrNull()?.copy(savedAtEpochMillis = 0) == candidate
+            Button(
+                enabled = candidate != null && records != null && !alreadySaved && !saving,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = {
+                    val record = candidate?.copy(savedAtEpochMillis = System.currentTimeMillis())
+                        ?: return@Button
+                    saving = true
+                    scope.launch {
+                        runCatching {
+                            withContext(Dispatchers.IO) {
+                                store.append(record)
+                                store.load()
+                            }
+                        }.onSuccess {
+                            records = it
+                            storeMessage = "تم حفظ الإغلاق على هذا الهاتف."
+                        }.onFailure { storeMessage = "فشل حفظ الإغلاق." }
+                        saving = false
+                    }
+                },
+            ) { Text(if (alreadySaved) "محفوظ" else "حفظ الإغلاق") }
+            if (storeMessage.isNotEmpty()) Text(storeMessage, color = Ink, fontSize = 12.sp)
+            Text("استرشادي. يُحفظ الإغلاق على هذا الهاتف فقط.", color = Color(0xFF9CB0BC), fontSize = 11.sp)
         }
     }
+}
+
+/** Null until every value is entered and valid. */
+private fun shiftCloseRecord(
+    startKm: String,
+    endKm: String,
+    opening: String,
+    collected: String,
+    spent: String,
+    counted: String,
+): ShiftCloseRecord? {
+    val start = ShiftProtocolInput.odometerKm(startKm) ?: return null
+    val end = ShiftProtocolInput.odometerKm(endKm)?.takeIf { it >= start } ?: return null
+    return ShiftCloseRecord(
+        savedAtEpochMillis = 0,
+        startOdometerKm = start,
+        endOdometerKm = end,
+        openingPiasters = ShiftProtocolInput.piasters(opening) ?: return null,
+        cashCollectedPiasters = ShiftProtocolInput.piasters(collected) ?: return null,
+        cashSpentPiasters = ShiftProtocolInput.piasters(spent) ?: return null,
+        countedPiasters = ShiftProtocolInput.piasters(counted) ?: return null,
+    )
 }
 
 @Composable
