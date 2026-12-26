@@ -20,6 +20,8 @@ class RideOfferEconomicsEngineTest {
         minimumPerHour: Double? = 150.0,
         minimumPerKm: Double? = 8.0,
         emptyReturnKm: Double? = 0.0,
+        blendedFuel: Double? = null,
+        rental: Double? = 0.0,
     ) = RideOfferEconomicsInput(
         fareEgp = fare,
         fareBasis = fareBasis,
@@ -34,6 +36,8 @@ class RideOfferEconomicsEngineTest {
         otherCostsEgp = otherCosts,
         minimumNetPerHourEgp = minimumPerHour,
         minimumNetPerKmEgp = minimumPerKm,
+        blendedFuelCostEgpPerKm = blendedFuel,
+        allocatedRentalCostEgp = rental,
     )
 
     @Test
@@ -50,6 +54,34 @@ class RideOfferEconomicsEngineTest {
         assertEquals(12.0, result.totalDistanceKm!!, 0.0001)
         assertEquals(175.2, result.netPerHourEgp!!, 0.0001)
         assertEquals(9.733333, result.netPerKmEgp!!, 0.0001)
+    }
+
+    @Test
+    fun blendedFuelAndRentalAreIncludedInOfferDecisionWithoutLiquidFuelPair() {
+        val result = RideOfferEconomicsEngine.evaluate(
+            completeInput(
+                fare = 250.0,
+                pickupKm = 2.0,
+                tripKm = 10.0,
+                minutes = 40.0,
+                consumption = null,
+                fuelPrice = null,
+                feePercent = null,
+                fareBasis = RideOfferFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE,
+                maintenancePerKm = 2.0,
+                otherCosts = 0.0,
+                minimumPerHour = 0.0,
+                minimumPerKm = 0.0,
+                emptyReturnKm = 5.0,
+                blendedFuel = 1.50,
+                rental = 25.0,
+            )
+        )
+        assertEquals(RideOfferDecision.ACCEPT, result.decision)
+        assertEquals(25.5, result.fuelCostEgp!!, 0.0001)
+        assertEquals(25.0, result.rentalCostEgp!!, 0.0001)
+        assertEquals(34.0, result.maintenanceCostEgp!!, 0.0001)
+        assertEquals(165.5, result.netEarningsEgp!!, 0.0001)
     }
 
     @Test

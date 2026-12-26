@@ -36,6 +36,8 @@ data class RideDecisionSnapshot(
     val inputSources: Map<String, ShiftInputSource>,
     val zoneId: String? = null,
     val waitBeforeRideMinutes: Double? = null,
+    val blendedFuelCostEgpPerKm: Double? = null,
+    val allocatedRentalCostEgp: Double? = null,
 ) {
     companion object {
         fun capture(
@@ -70,6 +72,8 @@ data class RideDecisionSnapshot(
                 inputSources = assessment.provenance.toMap(),
                 zoneId = zoneId,
                 waitBeforeRideMinutes = waitBeforeRideMinutes,
+                blendedFuelCostEgpPerKm = input.blendedFuelCostEgpPerKm.value,
+                allocatedRentalCostEgp = input.allocatedRentalCostEgp.value,
             )
             RideDecisionSnapshotRules.validate(snapshot)
             return snapshot
@@ -116,6 +120,8 @@ object RideDecisionSnapshotRules {
             snapshot.fuelPriceEgpPerLiter,
             snapshot.maintenanceCostEgpPerKm,
             snapshot.otherCostEgp,
+            snapshot.blendedFuelCostEgpPerKm,
+            snapshot.allocatedRentalCostEgp,
         )
         require(numericValues.all { it == null || it.isFinite() }) {
             "Snapshot numeric values must be finite"
