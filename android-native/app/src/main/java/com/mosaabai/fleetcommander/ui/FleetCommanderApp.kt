@@ -118,8 +118,11 @@ fun FleetCommanderApp() {
     var llmConfigurationReady by remember { mutableStateOf(true) }
     var providerSettingsResetToken by remember { mutableStateOf(0) }
     var settingsVisible by remember { mutableStateOf(false) }
-    var voiceInputEnabled by remember { mutableStateOf(true) }
-    var voiceOutputEnabled by remember { mutableStateOf(true) }
+    val uiPreferences = remember(context) {
+        context.getSharedPreferences("fleet-commander-ui", android.content.Context.MODE_PRIVATE)
+    }
+    var voiceInputEnabled by remember { mutableStateOf(uiPreferences.getBoolean("voice_input", true)) }
+    var voiceOutputEnabled by remember { mutableStateOf(uiPreferences.getBoolean("voice_output", true)) }
     var assistantResponding by remember { mutableStateOf(false) }
     var vehicleProfileRevision by remember { mutableStateOf(0) }
     var localDataResetToken by remember { mutableStateOf(0) }
@@ -301,12 +304,14 @@ fun FleetCommanderApp() {
                         voiceOutputEnabled = voiceOutputEnabled,
                         onVoiceInputEnabledChange = { enabled ->
                             voiceInputEnabled = enabled
+                            uiPreferences.edit().putBoolean("voice_input", enabled).apply()
                             if (!enabled && (voiceState == VoiceState.LISTENING || voiceState == VoiceState.PROCESSING)) {
                                 voiceController.stopListening()
                             }
                         },
                         onVoiceOutputEnabledChange = { enabled ->
                             voiceOutputEnabled = enabled
+                            uiPreferences.edit().putBoolean("voice_output", enabled).apply()
                             if (!enabled) voiceController.stopSpeaking()
                         },
                         onDismiss = { settingsVisible = false },
@@ -337,7 +342,17 @@ fun FleetCommanderApp() {
                                 )
                                 StatusNotice()
                                 Text("محادثة القائد", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                if (effectiveActiveLlmConfiguration(activeLlmConfiguration, ExternalProviderAccessPolicy.isApproved) == null) {
+                                    TextButton(onClick = { selectedDestination = CommanderDestination.INTELLIGENCE }) {
+                                        Text("الردود الآن محلية: لا يوجد نموذج حي. اضغط لإكمال الإعداد", fontSize = 11.sp)
+                                    }
+                                }
+                                val chatListState = androidx.compose.foundation.lazy.rememberLazyListState()
+                                LaunchedEffect(messages.size) {
+                                    if (messages.isNotEmpty()) chatListState.scrollToItem(messages.lastIndex)
+                                }
                                 LazyColumn(
+                                    state = chatListState,
                                     modifier = Modifier.fillMaxWidth().height(250.dp),
                                     verticalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {

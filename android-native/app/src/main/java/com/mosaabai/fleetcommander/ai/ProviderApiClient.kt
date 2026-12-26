@@ -49,7 +49,8 @@ object ProviderApiClient {
             modelId = modelId,
             history = emptyList(),
             userText = "اختبار اتصال فقط. أجب بكلمة OK.",
-            maxOutputTokens = 8,
+            // Reasoning models spend output tokens before any text; a tiny limit returns an empty reply.
+            maxOutputTokens = 1_024,
             freeTierOnlyAttested = freeTierOnlyAttested,
         )
 
