@@ -6,7 +6,7 @@
  */
 
 /** الغرض يحدد فئة البيانات المسموح إرسالها والميزانية. قائمة مغلقة. */
-export const PURPOSES = ['voice_understanding', 'insights_summary', 'expense_classification'] as const;
+export const PURPOSES = ['voice_understanding', 'insights_summary', 'expense_classification', 'captain_chat'] as const;
 export type Purpose = (typeof PURPOSES)[number];
 
 export type Role = 'system' | 'user' | 'assistant';
@@ -102,11 +102,19 @@ export interface ProviderCapabilities {
  * - لا يعيد المحاولة داخليًا (الـGateway وحده يقرر).
  * - لا يسجّل المحتوى.
  */
+export interface LlmProviderRequest {
+  readonly messages: readonly ChatMessage[];
+  readonly maxOutputTokens: number;
+  readonly responseFormat: 'text' | 'json';
+  /** Optional model ID accepted only from the installed server-side catalog. */
+  readonly modelId?: string;
+}
+
 export interface LlmProvider {
   readonly id: string;
   readonly capabilities: ProviderCapabilities;
   complete(
-    req: Pick<LlmRequest, 'messages' | 'maxOutputTokens' | 'responseFormat'>,
+    req: LlmProviderRequest,
     signal: AbortSignal,
   ): Promise<ProviderResult>;
 }
@@ -117,6 +125,8 @@ export interface PurposePolicy {
   readonly providers: readonly string[];
   readonly maxOutputTokens: number;
   readonly maxInputChars: number;
+  /** Catalog-validated model ID; never accepted directly from a client request. */
+  readonly modelId?: string;
 }
 
 export interface BudgetPolicy {
@@ -180,6 +190,7 @@ export const SAFE_DEFAULT_CONFIG: GatewayConfig = {
     voice_understanding: { enabled: false, providers: [], maxOutputTokens: 256, maxInputChars: 1000 },
     insights_summary: { enabled: false, providers: [], maxOutputTokens: 512, maxInputChars: 4000 },
     expense_classification: { enabled: false, providers: [], maxOutputTokens: 64, maxInputChars: 500 },
+    captain_chat: { enabled: false, providers: [], maxOutputTokens: 256, maxInputChars: 4000 },
   },
   budget: { maxRequestsPerDay: 0, maxTokensPerDay: 0 },
   breaker: { failures: 3, cooldownMs: 60_000 },

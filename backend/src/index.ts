@@ -19,6 +19,7 @@ export { redact } from './ai/redact.ts';
 export { LlmError, MemoryBudgetStore, PURPOSES, SAFE_DEFAULT_CONFIG, FALLBACK_CODES, LLM_ERROR_CODES } from './ai/contracts.ts';
 export type {
   LlmProvider,
+  LlmProviderRequest,
   LlmRequest,
   LlmResponse,
   ProviderResult,
@@ -71,3 +72,13 @@ export type {
   SourcedFinancialAmount,
   ShiftFinancialSnapshot,
 } from './chat/tools.ts';
+
+export {
+  buildChatConfig,
+} from './chat/chat-config.ts';
+export type {
+  ChatModelCatalogEntry,
+  ChatEnvironment,
+  ChatConfigDiagnostics,
+  ChatConfigBuildResult,
+} from './chat/chat-config.ts';

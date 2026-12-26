@@ -89,7 +89,7 @@ export class LlmGateway {
         }
         this.#reserve(estimate);
         try {
-          const raw = await this.#callWithTimeout(provider, messages, maxOut, req, deadline);
+          const raw = await this.#callWithTimeout(provider, messages, maxOut, req, deadline, policy.modelId);
           const result = this.#checkOutput(raw, req);
           this.#reconcile(estimate, result.usage.inputTokens + result.usage.outputTokens);
           this.#breakers.delete(id);
@@ -147,6 +147,7 @@ export class LlmGateway {
     maxOutputTokens: number,
     req: LlmRequest,
     deadline: number,
+    modelId?: string,
   ): Promise<ProviderResult> {
     const remaining = Math.max(1, deadline - this.#d.clock.now().getTime());
     const ctl = new AbortController();
@@ -159,7 +160,12 @@ export class LlmGateway {
     });
     try {
       return await Promise.race([
-        provider.complete({ messages, maxOutputTokens, responseFormat: req.responseFormat }, ctl.signal),
+        provider.complete({
+          messages,
+          maxOutputTokens,
+          responseFormat: req.responseFormat,
+          ...(modelId === undefined ? {} : { modelId }),
+        }, ctl.signal),
         timeout,
       ]);
     } finally {
