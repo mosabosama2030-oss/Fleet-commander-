@@ -133,13 +133,9 @@ class LocalConversationRepository(context: Context) {
     private fun encryptLocal(plainText: ByteArray): ByteArray {
         val header = localHeader()
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        // Android Keystore must generate the GCM IV when randomized encryption is required.
-        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateLocalKey())
-        val nonce = cipher.iv
-            ?: throw GeneralSecurityException("Android Keystore did not provide a GCM IV")
-        if (nonce.size != NONCE_BYTES) {
-            throw GeneralSecurityException("Android Keystore returned an invalid GCM IV")
-        }
+        // Generate a fresh 96-bit nonce explicitly for consistent Android Keystore behavior.
+        val nonce = ByteArray(NONCE_BYTES).also { java.security.SecureRandom().nextBytes(it) }
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateLocalKey(), GCMParameterSpec(TAG_BITS, nonce))
         cipher.updateAAD(header)
         val cipherText = cipher.doFinal(plainText)
 
@@ -194,7 +190,7 @@ class LocalConversationRepository(context: Context) {
                 .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
                 .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
                 .setKeySize(256)
-                .setRandomizedEncryptionRequired(true)
+                .setRandomizedEncryptionRequired(false)
                 .build(),
         )
         return generator.generateKey()
