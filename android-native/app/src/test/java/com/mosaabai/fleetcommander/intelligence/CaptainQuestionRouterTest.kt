@@ -121,4 +121,17 @@ class CaptainQuestionRouterTest {
     @Test fun followUpDoesNotReadASavedNoteAsAGoal() {
         assertNull(ask("ولو 3 ساعات", listOf("افتكر اني عايز اوصل 500 في 8 ساعات")))
     }
+
+    @Test fun briefingCombinesRateEstimateAndNotesWithoutActing() {
+        val estimated = List(8) { ride(it, estimatedNet = 90.0) }
+        val reply = ask("ملخص اليوم", listOf("افتكر ان الزيت عند 90000"), estimated)!!
+        assertTrue(reply.contains("150 ج صافي"))
+        assertTrue(reply.contains("انقص حوالي 15 ج"))
+        assertTrue(reply.contains("ملاحظتك: الزيت عند 90000"))
+        assertTrue(reply.endsWith("القرار ليك."))
+    }
+
+    @Test fun briefingRefusesSmallSample() {
+        assertTrue(ask("اعمل ايه النهارده", history = rides.take(3))!!.startsWith("مش كفاية"))
+    }
 }

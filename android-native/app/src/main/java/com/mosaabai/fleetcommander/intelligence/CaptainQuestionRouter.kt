@@ -17,6 +17,7 @@ object CaptainQuestionRouter {
         earlierQuestions: List<String>,
         history: List<RideHistoryRecord>,
         zone: ZoneId,
+        nowEpochMillis: Long = System.currentTimeMillis(),
     ): String? {
         val text = normalize(question)
         val set by lazy { RideInsights.samples(history) }
@@ -76,6 +77,9 @@ object CaptainQuestionRouter {
                 "تقدير ${money(estimate)} ج غالبا يطلع حوالي ${money(estimate + error.medianEgp)} ج فعلي " +
                     "(تصحيح من ${error.count} رحلة)."
             }
+            has(text, "ملخص اليوم", "اعمل ايه النهارده") -> briefing(
+                set, history, RideInsights.periodOf(nowEpochMillis, zone), zone, CaptainNotes.notes(earlierQuestions),
+            )
             has(text, "تعرف تعمل ايه", "اسالك عن ايه") -> HELP
             has(text, "دقه التقدير", "التقدير صح", "التقديرات دقيقه") -> {
                 val error = RideInsights.estimateError(history)
@@ -88,7 +92,37 @@ object CaptainQuestionRouter {
         }
     }
 
+    /** Agent layer: gathers what the other layers know into one suggestion. It never acts. */
+    private fun briefing(
+        set: RideInsights.SampleSet,
+        history: List<RideHistoryRecord>,
+        period: String,
+        zone: ZoneId,
+        notes: List<String>,
+    ): String {
+        val spread = RideInsights.hourlySpread(set) ?: return notEnough(set.samples.size)
+        val lines = mutableListOf("ساعتك المعتادة ${money(spread.median)} ج صافي (من ${set.samples.size} رحلة).")
+        val periods = RideInsights.rank(set) { RideInsights.periodOf(it.record.recordedAtEpochMillis, zone) }
+        periods.firstOrNull()?.let { best ->
+            val current = periods.firstOrNull { it.key == period }
+            lines += when {
+                current == null -> "أحسن فترة مسجلة: ${best.key}. رحلات $period مش كفاية للمقارنة."
+                current.key == best.key -> "دلوقتي ($period) أحسن فترة في سجلك."
+                else -> "دلوقتي ($period): ${money(current.medianNetPerHour)} ج/س، وأحسن فترة ${best.key}: " +
+                    "${money(best.medianNetPerHour)} ج/س."
+            }
+        }
+        RideInsights.estimateError(history)?.let {
+            val direction = if (it.medianEgp < 0) "انقص" else "زود"
+            lines += "$direction حوالي ${money(kotlin.math.abs(it.medianEgp))} ج على أي تقدير صافي."
+        }
+        notes.takeLast(3).forEach { lines += "ملاحظتك: $it" }
+        lines += "اقتراح بس، القرار ليك."
+        return lines.joinToString("\n")
+    }
+
     private const val HELP = "من سجلك على الجهاز:\n" +
+        "• ملخص اليوم\n" +
         "• اقدر اوصل 300 في 2 ساعة؟ وبعدها: ولو 3 ساعات\n" +
         "• صافي ساعتي كام؟\n• قيم اخر رحلة\n• انهي تطبيق احسن؟\n• امتي اشتغل؟\n" +
         "• احسن منطقة\n• دقة التقدير، أو: لو التقدير 80\n" +

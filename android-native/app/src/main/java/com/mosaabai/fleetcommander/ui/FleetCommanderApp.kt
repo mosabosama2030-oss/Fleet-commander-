@@ -276,6 +276,8 @@ fun FleetCommanderApp() {
                     messages.clear()
                     messages.addAll(updated)
                     lastAssistantReply = response
+                    // Hands stay on the wheel: local answers are read out when voice output is on.
+                    if (answeredFromLog && voiceOutputEnabled) voiceController.speakEgyptianArabic(response)
                     storageStatus = if (selectedLlm == null || answeredFromLog) {
                         "تم حفظ الرد المحلي على الجهاز."
                     } else {
