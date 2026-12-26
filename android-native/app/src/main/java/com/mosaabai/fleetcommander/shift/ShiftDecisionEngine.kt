@@ -77,14 +77,18 @@ class ShiftDecisionEngine {
             10_000.0
         )
 
+        val hasCommissionAmount = input.commissionAmountEgp.value != null ||
+            input.commissionAmountEgp.source != null
+        val hasCommissionPercent = input.commissionPercent.value != null ||
+            input.commissionPercent.source != null
         val commissionAmount = if (fareBasis == ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE &&
-            input.commissionAmountEgp.value != null
+            hasCommissionAmount
         ) number("commissionAmountEgp", input.commissionAmountEgp, 0.0, 1_000_000.0) else null
         val commission = if (fareBasis == ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE &&
-            commissionAmount == null
+            !hasCommissionAmount
         ) number("commissionPercent", input.commissionPercent, 0.0, 100.0) else null
         if (fareBasis == ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE &&
-            commissionAmount != null && input.commissionPercent.value != null
+            hasCommissionAmount && hasCommissionPercent
         ) invalid += "commissionPercentAndAmountAreMutuallyExclusive"
 
         if (missing.isNotEmpty()) {
