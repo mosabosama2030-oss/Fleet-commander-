@@ -1,4 +1,5 @@
 import type { Clock } from '../domain/time.ts';
+import { isValidIsoTimestamp } from '../intelligence/iso-timestamp.ts';
 import type { ListOptions, Page, Shift, Trip } from '../domain/types.ts';
 import { CAPTAIN_POLICY, CAPTAIN_POLICY_SOURCE, policyIssues } from '../economics/captain-policy.ts';
 import { evaluateManualOffer } from '../intelligence/manual-offer-advisor.ts';
@@ -79,9 +80,7 @@ function hasOnlyKeys(value: Record<string, unknown>, keys: readonly string[]): b
 }
 
 function validIso(value: unknown): value is string {
-  if (typeof value !== 'string' || value.trim() === '') return false;
-  const millis = Date.parse(value);
-  return Number.isFinite(millis) && new Date(millis).toISOString() === new Date(value).toISOString();
+  return typeof value === 'string' && isValidIsoTimestamp(value);
 }
 
 function resultNow(clock: Clock): { date: Date; asOf: string } {
@@ -229,7 +228,6 @@ function shiftStateTool(
   asOf: string,
   now: Date,
 ): ToolResult {
-  if (!emptyInput(undefined)) return refusal('shift_state', asOf, 'INVALID_INPUT', 'لا تقبل أداة حالة الوردية مدخلات من العميل.');
   const state = openShift(readShifts(deps));
   if (state.status === 'none') {
     return refusal('shift_state', asOf, 'NO_OPEN_SHIFT', 'لا توجد وردية مفتوحة مسجلة لهذا الكابتن.');
@@ -471,7 +469,7 @@ function advisorGuidanceTool(
     : source('fleet_query', 'latest-shift-state');
   return success('advisor_guidance', asOf, [
     fact('advisor_guidance.mode', guidance.mode, 'DERIVED', driverSource, asOf),
-    fact('advisor_guidance.canInteract', guidance.canInteract, driverState === 'parked' ? 'UNKNOWN' : 'UNKNOWN', driverSource, asOf),
+    fact('advisor_guidance.canInteract', guidance.canInteract, 'UNKNOWN', driverSource, asOf),
     fact('advisor_guidance.shiftState', shiftState, 'VERIFIED', shiftSource, asOf),
   ], guidance);
 }
