@@ -438,6 +438,9 @@ fun FleetCommanderApp() {
                                     },
                                     onStatus = { storageStatus = it },
                                 )
+                                androidx.compose.runtime.key(localDataResetToken) {
+                                    ShiftProtocolPanel()
+                                }
                                 ShiftInsightsPanel(sessions = shiftSessions.toList())
                                 ConversationBackupPanel(
                                     repository = repository,
