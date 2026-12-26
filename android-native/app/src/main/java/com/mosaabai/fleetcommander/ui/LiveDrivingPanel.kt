@@ -1331,6 +1331,7 @@ private fun phaseLabel(phase: DrivingPhase): String = when (phase) {
     DrivingPhase.SEARCHING_EMPTY -> "السيارة فارغة وتبحث عن رحلة"
     DrivingPhase.APPROACHING_PICKUP_UNPAID -> "في الطريق إلى الراكب"
     DrivingPhase.PASSENGER_ONBOARD -> "يوجد راكب والرحلة جارية"
+    else -> "حالة تشغيل فارغة غير محددة"
 }
 
 
