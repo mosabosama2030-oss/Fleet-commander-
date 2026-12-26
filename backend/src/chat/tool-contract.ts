@@ -18,7 +18,8 @@ export type ToolSourceKind =
   | 'policy'
   | 'derived'
   | 'settlement'
-  | 'expense_record';
+  | 'expense_record'
+  | 'offer_observation';
 
 export interface ToolSource {
   readonly kind: ToolSourceKind;
