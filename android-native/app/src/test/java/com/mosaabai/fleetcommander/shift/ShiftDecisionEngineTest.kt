@@ -90,6 +90,36 @@ class ShiftDecisionEngineTest {
     }
 
     @Test
+    fun blendedFuelAndAllocatedRentUseSourcedVehicleInputs() {
+        val input = validInput().copy(
+            fuelConsumptionLitersPer100Km = SourcedValue(null, null),
+            fuelPriceEgpPerLiter = SourcedValue(null, null),
+            blendedFuelCostEgpPerKm = known(1.50, ShiftInputSource.VEHICLE_PROFILE),
+            allocatedRentalCostEgp = known(25.0, ShiftInputSource.VEHICLE_PROFILE),
+        )
+        val result = engine.assess(input)
+        assertEquals(ShiftDecisionStatus.READY, result.status)
+        assertEquals(ShiftRecommendation.ACCEPT, result.recommendation)
+        assertEquals(15.0, result.fuelCostEgp!!, 0.0001)
+        assertEquals(25.0, result.rentalCostEgp!!, 0.0001)
+        assertEquals(150.0, result.netEgp!!, 0.0001)
+        assertEquals(ShiftInputSource.VEHICLE_PROFILE, result.provenance["blendedFuelCostEgpPerKm"])
+        assertEquals(ShiftInputSource.VEHICLE_PROFILE, result.provenance["allocatedRentalCostEgp"])
+    }
+
+    @Test
+    fun unknownRentalAllocationBlocksShiftRecommendation() {
+        val input = validInput().copy(
+            allocatedRentalCostEgp = SourcedValue(null, null),
+        )
+        val result = engine.assess(input)
+        assertEquals(ShiftDecisionStatus.NEEDS_DATA, result.status)
+        assertEquals(ShiftRecommendation.NEEDS_DATA, result.recommendation)
+        assertTrue(result.missingFields.contains("allocatedRentalCostEgp"))
+        assertEquals(null, result.netEgp)
+    }
+
+    @Test
     fun invalidProfileValueFailsClosed() {
         val invalid = validInput().copy(
             fuelConsumptionLitersPer100Km = known(0.0, ShiftInputSource.VEHICLE_PROFILE)

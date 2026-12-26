@@ -31,15 +31,23 @@ object ShiftDataQualityAnalyzer {
             "pickupDistanceKm",
             "tripDistanceKm",
             "emptyReturnDistanceKm",
+            "pickupApproachDurationMinutes",
             "rideDurationMinutes",
             "emptyReturnDurationMinutes",
-            "fuelConsumptionLitersPer100Km",
-            "fuelPriceEgpPerLiter",
             "maintenanceCostEgpPerKm",
             "otherCostEgp",
             "minimumNetPerHourEgp",
             "minimumNetPerKmEgp",
         )
+        if (operations.blendedFuelCostEgpPerKm.value != null ||
+            operations.blendedFuelCostEgpPerKm.source != null
+        ) {
+            required += "blendedFuelCostEgpPerKm"
+        } else {
+            required += "fuelConsumptionLitersPer100Km"
+            required += "fuelPriceEgpPerLiter"
+        }
+        required += "allocatedRentalCostEgp"
         if (operations.fareBasis.value == ShiftFareBasis.GROSS_BEFORE_PLATFORM_FEE) {
             required += "commissionPercent"
         }
@@ -93,8 +101,14 @@ object ShiftDataQualityAnalyzer {
             if (operations.emptyReturnDistanceKm.value != null) {
                 add("مسافة الرجوع الفارغ افتراض تشغيلي أدخله السائق وليست مسار عودة محسوبًا من خريطة.")
             }
+            if (operations.pickupApproachDurationMinutes.value != null) {
+                add("زمن الوصول للاستلام مدخل يدويًا أو من مصدر مسار؛ تحقق من ملاءمته للوقت الفعلي.")
+            }
             if (operations.emptyReturnDurationMinutes.value != null) {
                 add("زمن الرجوع الفارغ تقدير يدوي؛ لا يوجد حاليًا محرك مسارات يؤكد زمن العودة.")
+            }
+            if (operations.allocatedRentalCostEgp.source == ShiftInputSource.VEHICLE_PROFILE) {
+                add("حصة الإيجار موزعة زمنيًا على دورة العرض؛ وقت البحث والانتظار خارج زمن العرض يظل ضمن تكلفة الوردية ويجب تسويته مرة واحدة.")
             }
 
             add("نسبة الاكتمال تقيس توفر المدخلات المطلوبة فقط؛ لا تمثل احتمال صحة السعر أو دقة الإشعار أو ضمان الربح.")

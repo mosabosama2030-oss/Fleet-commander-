@@ -63,6 +63,7 @@ class InMotionDecisionEngineTest {
         "pickupDistanceKm" to ShiftInputSource.NOTIFICATION,
         "tripDistanceKm" to ShiftInputSource.NOTIFICATION,
         "estimatedMinutes" to ShiftInputSource.NOTIFICATION,
+        "pickupApproachDurationMinutes" to ShiftInputSource.MANUAL_ENTRY,
         "emptyReturnDistanceKm" to ShiftInputSource.MANUAL_ENTRY,
         "emptyReturnDurationMinutes" to ShiftInputSource.MANUAL_ENTRY,
         "otherCostEgp" to ShiftInputSource.MANUAL_ENTRY,
@@ -79,6 +80,7 @@ class InMotionDecisionEngineTest {
         minimumPerKm: Double = 15.0,
         emptyReturnKm: Double? = 0.0,
         emptyReturnMinutes: Double? = 0.0,
+        pickupApproachMinutes: Double? = 0.0,
         inputSources: Map<String, ShiftInputSource> = candidateSources(),
     ) = InMotionOfferCandidate(
         economics = RideOfferEconomicsInput(
@@ -96,6 +98,7 @@ class InMotionDecisionEngineTest {
             minimumNetPerHourEgp = minimumPerHour,
             minimumNetPerKmEgp = minimumPerKm,
         ),
+        pickupApproachDurationMinutes = pickupApproachMinutes,
         emptyReturnDurationMinutes = emptyReturnMinutes,
         inputSources = inputSources,
     )
@@ -117,13 +120,15 @@ class InMotionDecisionEngineTest {
                 phase = InMotionPhase.APPROACHING_PICKUP_UNPAID,
                 speed = 25.0,
                 pickupKm = 5.0,
-                pickupMinutes = 10.0
+                pickupMinutes = 10.0,
+                vehicle = vehicleCosts().copy(rentalCostEgpPerMinute = 0.5)
             )
         )
 
         assertEquals(InMotionAction.CONTINUE_TO_PICKUP, result.action)
         assertEquals(15.0, result.unpaidPickupFuelAndWearCostEgp!!, 0.0001)
         assertEquals(11.6666667, result.unpaidPickupTimeCostEgp!!, 0.0001)
+        assertEquals(5.0, result.unpaidPickupRentalCostEgp!!, 0.0001)
         assertEquals(DriverInteractionMode.VOICE_ONLY, result.interactionMode)
     }
 
@@ -226,6 +231,45 @@ class InMotionDecisionEngineTest {
         assertTrue(result.missingFields.contains("emptyReturnDurationMinutes"))
         assertEquals(null, result.estimatedNetEgp)
         assertEquals(null, result.estimatedNetPerHourEgp)
+    }
+
+    @Test
+    fun missingPickupApproachDurationBlocksCandidateDecision() {
+        val result = engine.evaluate(
+            context(),
+            offer(pickupApproachMinutes = null),
+        )
+        assertEquals(InMotionAction.NEEDS_DATA, result.action)
+        assertTrue(result.missingFields.contains("pickupApproachDurationMinutes"))
+        assertEquals(null, result.estimatedNetEgp)
+    }
+
+    @Test
+    fun candidateUsesBlendedFuelAndRentalAcrossPickupRideAndReturnTime() {
+        val blendedVehicle = vehicleCosts().copy(
+            blendedFuelCostEgpPerKm = 1.50,
+            rentalCostEgpPerMinute = 0.50,
+        )
+        val corrected = engine.evaluate(
+            context(vehicle = blendedVehicle),
+            offer(
+                fare = 200.0,
+                pickupKm = 2.0,
+                tripKm = 8.0,
+                minutes = 60.0,
+                emptyReturnKm = 5.0,
+                emptyReturnMinutes = 15.0,
+                pickupApproachMinutes = 5.0,
+                minimumPerHour = 0.0,
+                minimumPerKm = 0.0,
+            ),
+        )
+        assertEquals(InMotionAction.WAIT_FOR_BETTER_OFFER, corrected.action)
+        assertEquals(122.5, corrected.estimatedNetEgp!!, 0.0001)
+        assertEquals(91.875, corrected.estimatedNetPerHourEgp!!, 0.0001)
+        assertEquals(22.5, corrected.estimatedFuelCostEgp!!, 0.0001)
+        assertEquals(40.0, corrected.estimatedRentalCostEgp!!, 0.0001)
+        assertFalse(corrected.automaticRideActionPerformed)
     }
 
     @Test
