@@ -1,6 +1,7 @@
 package com.mosaabai.fleetcommander.notifications
 
 import android.accessibilityservice.AccessibilityService
+import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import kotlinx.coroutines.CoroutineScope
@@ -14,12 +15,12 @@ import java.util.ArrayDeque
 /**
  * Explicitly enabled Android accessibility source.
  *
- * The service reads a bounded text snapshot only while Uber Driver or DiDi Captain is the
- * active package. It does not take screenshots, retain raw text, inspect other apps, or click
- * controls. Only structured RideOfferEvent fields are persisted by RideOfferEventIngestor.
+ * Reads a bounded text snapshot only while Uber Driver or DiDi Captain is the active package.
+ * It does not take screenshots, retain raw text, inspect other apps, or click controls.
  */
 class RideOfferAccessibilityService : AccessibilityService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val eventThrottle = AccessibilityEventThrottle()
     private lateinit var ingestor: RideOfferEventIngestor
     private var lastOfferFingerprint: String? = null
 
@@ -30,16 +31,27 @@ class RideOfferAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
-        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-            event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
-        ) return
+        val signal = when (event.eventType) {
+            AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED -> AccessibilityEventThrottle.Signal.WINDOW_STATE_CHANGED
+            AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> AccessibilityEventThrottle.Signal.WINDOW_CONTENT_CHANGED
+            else -> AccessibilityEventThrottle.Signal.OTHER
+        }
+        if (!eventThrottle.shouldProcess(signal, SystemClock.elapsedRealtime())) return
 
         val sourcePackage = event.packageName?.toString() ?: return
         val provider = RideProvider.fromPackageName(sourcePackage) ?: return
-        val root = rootInActiveWindow ?: return
-        if (root.packageName?.toString() != provider.packageName) return
+        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return
+        val rootPackage = runCatching { root.packageName?.toString() }.getOrNull()
+        if (rootPackage != provider.packageName) {
+            runCatching { root.recycle() }
+            return
+        }
 
-        val visibleText = collectBoundedText(root)
+        val visibleText = try {
+            collectBoundedText(root)
+        } finally {
+            runCatching { root.recycle() }
+        }
         if (visibleText.isBlank()) return
 
         val now = System.currentTimeMillis()
@@ -52,12 +64,10 @@ class RideOfferAccessibilityService : AccessibilityService() {
             screenContext = true,
         )
         if (parsed == null) {
-            // Leaving an offer-like screen permits the same route/fare to be seen again later.
             lastOfferFingerprint = null
             return
         }
 
-        // Hash normalized offer fields, not volatile animation/countdown text in the view tree.
         val offerFingerprint = semanticFingerprint(parsed)
         if (offerFingerprint == lastOfferFingerprint) return
         lastOfferFingerprint = offerFingerprint
@@ -84,27 +94,50 @@ class RideOfferAccessibilityService : AccessibilityService() {
         nodes.addLast(root)
         var visited = 0
 
-        while (nodes.isNotEmpty() && visited < MAX_NODES && result.length < MAX_TEXT_CHARS) {
-            val node = nodes.removeLast()
-            visited += 1
-
-            if (!node.isPassword) {
-                appendDistinct(node.text?.toString(), seen, result)
-                appendDistinct(node.contentDescription?.toString(), seen, result)
+        try {
+            while (nodes.isNotEmpty() && visited < MAX_NODES && result.length < MAX_TEXT_CHARS) {
+                val node = nodes.removeLast()
+                visited += 1
+                try {
+                    // Window contents can change while traversing. Fail closed on stale nodes.
+                    val isPasswordNode = runCatching { node.isPassword }.getOrDefault(true)
+                    if (!isPasswordNode) {
+                        // Bound each framework CharSequence before materializing it as a String.
+                        appendDistinct(runCatching { node.text }.getOrNull(), seen, result)
+                        appendDistinct(runCatching { node.contentDescription }.getOrNull(), seen, result)
+                    }
+                    val childCount = runCatching {
+                        if (isPasswordNode) 0 else node.childCount
+                    }.getOrDefault(0)
+                    val childrenToEnqueue = AccessibilityNodeTraversalPolicy.childrenToEnqueue(
+                        isPasswordNode = isPasswordNode,
+                        childCount = childCount,
+                        visitedCount = visited,
+                        queuedCount = nodes.size,
+                        maximumNodes = MAX_NODES,
+                    )
+                    for (index in 0 until childrenToEnqueue) {
+                        runCatching { node.getChild(index) }.getOrNull()?.let(nodes::addLast)
+                    }
+                } finally {
+                    if (node !== root) runCatching { node.recycle() }
+                }
             }
-
-            for (index in 0 until node.childCount) {
-                node.getChild(index)?.let(nodes::addLast)
-            }
+        } finally {
+            while (nodes.isNotEmpty()) runCatching { nodes.removeLast().recycle() }
         }
         return result.toString().take(MAX_TEXT_CHARS)
     }
 
-    private fun appendDistinct(value: String?, seen: MutableSet<String>, result: StringBuilder) {
-        val clean = value
-            ?.replace(Regex("""\s+"""), " ")
-            ?.trim()
-            ?.takeIf { it.isNotBlank() }
+    private fun appendDistinct(value: CharSequence?, seen: MutableSet<String>, result: StringBuilder) {
+        value ?: return
+        // CharSequence implementations supplied by another app may throw from length,
+        // subSequence, or toString. Reuse the exception-safe bounded policy before parsing.
+        val boundedValue = RideOfferNotificationTextPolicy.boundedText(value, MAX_TEXT_CHARS) ?: return
+        val clean = boundedValue
+            .replace(Regex("""\s+"""), " ")
+            .trim()
+            .takeIf { it.isNotBlank() }
             ?: return
         if (!seen.add(clean)) return
         if (result.isNotEmpty()) result.append('\n')

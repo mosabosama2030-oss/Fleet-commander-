@@ -25,21 +25,29 @@ class RideOfferNotificationListenerService : NotificationListenerService() {
         val provider = RideProvider.fromPackageName(sbn.packageName) ?: return
         val extras = sbn.notification?.extras ?: return
 
-        val title = listOfNotNull(
-            extras.getCharSequence(Notification.EXTRA_TITLE)?.toString(),
-            extras.getCharSequence(Notification.EXTRA_TITLE_BIG)?.toString(),
-        ).firstOrNull()
-
-        val bodyParts = buildList {
-            extras.getCharSequence(Notification.EXTRA_TEXT)?.toString()?.let(::add)
-            extras.getCharSequence(Notification.EXTRA_BIG_TEXT)?.toString()?.let(::add)
-            extras.getCharSequence(Notification.EXTRA_SUB_TEXT)?.toString()?.let(::add)
-            extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
-                ?.filterNotNull()
-                ?.map(CharSequence::toString)
-                ?.let(::addAll)
+        // Notification extras are supplied by other apps. Bound each CharSequence
+        // before materializing strings or joining parts, and fail closed on parcel errors.
+        val title = listOf(
+            runCatching { extras.getCharSequence(Notification.EXTRA_TITLE) }.getOrNull(),
+            runCatching { extras.getCharSequence(Notification.EXTRA_TITLE_BIG) }.getOrNull(),
+        ).firstNotNullOfOrNull {
+            RideOfferNotificationTextPolicy.boundedText(
+                it,
+                RideOfferNotificationTextPolicy.MAX_TITLE_CHARS,
+            )
         }
-        val body = bodyParts.distinct().joinToString("\n").take(1_000)
+
+        val bodyParts = buildList<CharSequence?> {
+            add(runCatching { extras.getCharSequence(Notification.EXTRA_TEXT) }.getOrNull())
+            add(runCatching { extras.getCharSequence(Notification.EXTRA_BIG_TEXT) }.getOrNull())
+            add(runCatching { extras.getCharSequence(Notification.EXTRA_SUB_TEXT) }.getOrNull())
+            runCatching {
+                extras.getCharSequenceArray(Notification.EXTRA_TEXT_LINES)
+                    ?.take(RideOfferNotificationTextPolicy.MAX_BODY_PARTS)
+                    ?.let(::addAll)
+            }
+        }
+        val body = RideOfferNotificationTextPolicy.joinBoundedBody(bodyParts)
         val parsed = RideOfferParser.parse(
             sourcePackage = provider.packageName,
             title = title,
