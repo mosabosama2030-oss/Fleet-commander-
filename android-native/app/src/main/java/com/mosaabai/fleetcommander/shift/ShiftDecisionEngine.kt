@@ -50,13 +50,29 @@ class ShiftDecisionEngine {
         val tripKm = number("tripDistanceKm", input.tripDistanceKm, 0.0, 10_000.0)
         val returnKm = number("emptyReturnDistanceKm", input.emptyReturnDistanceKm, 0.0, 10_000.0)
         val durationMinutes = number("totalDurationMinutes", input.totalDurationMinutes, 0.1, 10_080.0)
-        val fuelConsumption = number(
+        val blendedFuelRequested = input.blendedFuelCostEgpPerKm.value != null ||
+            input.blendedFuelCostEgpPerKm.source != null
+        val blendedFuelCost = if (blendedFuelRequested) {
+            number("blendedFuelCostEgpPerKm", input.blendedFuelCostEgpPerKm, 0.0, 10_000.0)
+        } else null
+        val fuelConsumption = if (blendedFuelRequested) null else number(
             "fuelConsumptionLitersPer100Km",
             input.fuelConsumptionLitersPer100Km,
             1.0,
             50.0
         )
-        val fuelPrice = number("fuelPriceEgpPerLiter", input.fuelPriceEgpPerLiter, 0.01, 10_000.0)
+        val fuelPrice = if (blendedFuelRequested) null else number(
+            "fuelPriceEgpPerLiter",
+            input.fuelPriceEgpPerLiter,
+            0.01,
+            10_000.0
+        )
+        val rentalCost = number(
+            "allocatedRentalCostEgp",
+            input.allocatedRentalCostEgp,
+            0.0,
+            1_000_000.0
+        )
         val maintenance = number(
             "maintenanceCostEgpPerKm",
             input.maintenanceCostEgpPerKm,
@@ -118,6 +134,8 @@ class ShiftDecisionEngine {
                 fuelPriceEgpPerLiter = fuelPrice,
                 maintenanceCostEgpPerKm = maintenance,
                 otherCostsEgp = otherCost,
+                blendedFuelCostEgpPerKm = blendedFuelCost,
+                allocatedRentalCostEgp = rentalCost,
             )
         )
 
@@ -153,6 +171,8 @@ class ShiftDecisionEngine {
             recommendation = recommendation,
             driverPayoutEgp = economics.driverPayoutEgp,
             operatingCostEgp = economics.operatingCostsEgp,
+            fuelCostEgp = economics.fuelCostEgp,
+            rentalCostEgp = economics.rentalCostEgp,
             netEgp = net,
             totalDistanceKm = economics.totalDistanceKm,
             netPerHourEgp = netPerHour,

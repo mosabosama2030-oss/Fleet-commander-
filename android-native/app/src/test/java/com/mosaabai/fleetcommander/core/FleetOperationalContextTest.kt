@@ -56,8 +56,9 @@ class FleetOperationalContextTest {
             vehicleProfile = VehicleOperatingProfile(updatedAtEpochMillis = now),
         )
 
-        assertTrue(context.isEmpty())
+        assertTrue(context.contains("الإيجار: وضع الإيجار أو مدة التغطية يحتاج إلى استكمال"))
         assertFalse(context.contains("0"))
+        assertFalse(context.contains("0.00 جنيه"))
     }
 
     @Test

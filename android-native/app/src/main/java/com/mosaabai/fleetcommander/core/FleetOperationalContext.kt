@@ -3,6 +3,9 @@ package com.mosaabai.fleetcommander.core
 import com.mosaabai.fleetcommander.notifications.RideDistanceMeaning
 import com.mosaabai.fleetcommander.notifications.RideOfferEvent
 import com.mosaabai.fleetcommander.operations.VehicleOperatingProfile
+import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationEngine
+import com.mosaabai.fleetcommander.operations.VehicleRentalAllocationStatus
+import com.mosaabai.fleetcommander.operations.VehicleRentalMode
 import java.util.Locale
 
 /**
@@ -64,6 +67,22 @@ object FleetOperationalContext {
             profile.fuelPriceEgpPerLiter
                 ?.takeIf { it.isFinite() && it > 0.0 }
                 ?.let { configured += "سعر الوقود ${String.format(Locale.US, "%.2f", it)} جنيه/لتر" }
+            profile.blendedFuelCostEgpPerKm
+                ?.takeIf { it.isFinite() && it >= 0.0 }
+                ?.let { configured += "تكلفة الوقود المجمعة ${String.format(Locale.US, "%.2f", it)} جنيه/كم" }
+            val rentalRate = VehicleRentalAllocationEngine.rate(profile)
+            when (rentalRate.status) {
+                VehicleRentalAllocationStatus.READY -> {
+                    val modeText = if (rentalRate.rentalMode == VehicleRentalMode.PER_SHIFT) "لكل وردية" else "لليوم الكامل"
+                    configured += "إيجار السيارة ${String.format(Locale.US, "%.2f", rentalRate.periodAmountEgp)} جنيه $modeText"
+                }
+                VehicleRentalAllocationStatus.NO_RENT_CONFIRMED ->
+                    configured += "الإيجار: السائق أكد صراحةً عدم وجود إيجار"
+                VehicleRentalAllocationStatus.NEEDS_DATA ->
+                    configured += "الإيجار: وضع الإيجار أو مدة التغطية يحتاج إلى استكمال"
+                VehicleRentalAllocationStatus.INVALID_INPUT ->
+                    configured += "الإيجار: مدخلات غير صالحة"
+            }
             profile.maintenanceCostEgpPerKm
                 ?.takeIf { it.isFinite() && it >= 0.0 }
                 ?.let { configured += "صيانة ${String.format(Locale.US, "%.2f", it)} جنيه/كم" }
