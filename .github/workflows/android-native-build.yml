@@ -32,7 +32,11 @@ on:
       - agent/CHATGPT-1/FC-INMOTION-VOICE-STABILITY-01
       - agent/CHATGPT-1/FC-INBOX-CROSS-INSTANCE-LOCK-01
       - agent/CHATGPT-1/FC-GPS-QUALITY-GATES-01
+      - agent/CHATGPT-1/FC-DECISION-EVIDENCE-FUSION-01
+      - agent/CHATGPT-1/FC-UI-REFRESH-02
+      - agent/CHATGPT-1/FC-UI-REFRESH-01
       - agent/CHATGPT-1/FC-OFFER-INTAKE-QUALITY-02
+      - feat/arrizo5-2023-dual-fuel-economics-profile
       - agent/CHATGPT-1/FC-LLM-AUTO-DISCOVERY-01
     paths:
       - "android-native/**"
@@ -61,6 +65,9 @@ on:
       - agent/CHATGPT-1/FC-SEARCH-AREA-BRIEFING-01
       - agent/CHATGPT-1/FC-INMOTION-VOICE-STABILITY-01
       - agent/CHATGPT-1/FC-UNPAID-PICKUP-OVERFLOW-GUARD-01
+      - agent/CHATGPT-1/FC-DECISION-EVIDENCE-FUSION-01
+      - agent/CHATGPT-1/FC-UI-REFRESH-02
+      - agent/CHATGPT-1/FC-UI-REFRESH-01
       - agent/CHATGPT-1/FC-OFFER-INTAKE-QUALITY-02
       - agent/CHATGPT-1/FC-LLM-AUTO-DISCOVERY-01
     paths:
@@ -108,6 +115,116 @@ jobs:
 
       - name: Assemble debug APK
         run: gradle --no-daemon :app:assembleDebug
+
+      - name: Install emulator image
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 185 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          emulator_home="$HOME/.android"
+          avd_home="$emulator_home/avd"
+          mkdir -p "$avd_home"
+          echo "ANDROID_SDK_HOME=$emulator_home" >> "$GITHUB_ENV"
+          echo "ANDROID_AVD_HOME=$avd_home" >> "$GITHUB_ENV"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          avdmanager="$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager"
+          emulator_bin="$ANDROID_HOME/emulator/emulator"
+
+          set +o pipefail
+          yes | "$sdkmanager" --licenses >/dev/null
+          set -o pipefail
+          "$sdkmanager" --install "emulator" "system-images;android-35;google_apis;x86_64"
+
+          export ANDROID_SDK_HOME="$emulator_home"
+          export ANDROID_AVD_HOME="$avd_home"
+          "$avdmanager" create avd -f -n fc_ci_api35 -k "system-images;android-35;google_apis;x86_64" --device "pixel_2" <<< "no"
+
+          test -s "$avd_home/fc_ci_api35.ini"
+          test -d "$avd_home/fc_ci_api35.avd"
+          "$emulator_bin" -list-avds | grep -Fx "fc_ci_api35"
+
+      - name: Boot Android emulator
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 185 }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          emulator_bin="$ANDROID_HOME/emulator/emulator"
+          emulator_log="/tmp/fc-emulator.log"
+          avd_home="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+
+          if [ ! -s "$avd_home/fc_ci_api35.ini" ] || [ ! -d "$avd_home/fc_ci_api35.avd" ]; then
+            echo "Expected AVD profile fc_ci_api35 was not created in $avd_home."
+            find "$HOME/.android" -maxdepth 3 -type f -name '*.ini' -print 2>/dev/null || true
+            "$emulator_bin" -list-avds || true
+            exit 1
+          fi
+          if ! "$emulator_bin" -list-avds | grep -Fxq "fc_ci_api35"; then
+            echo "Android Emulator cannot resolve AVD fc_ci_api35 from $avd_home."
+            "$emulator_bin" -list-avds || true
+            exit 1
+          fi
+
+          # GitHub-hosted Linux runners may not expose /dev/kvm. The x86_64
+          # image then requires the documented TCG software-emulation override.
+          if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
+            echo "KVM is accessible; using hardware acceleration."
+            accel_mode="auto"
+          else
+            echo "KVM is not accessible; using the documented TCG software fallback."
+            export ANDROID_I_WANT_MY_TCG=yes
+            accel_mode="off"
+          fi
+
+          "$emulator_bin" -avd fc_ci_api35 \
+            -no-window \
+            -no-audio \
+            -no-boot-anim \
+            -no-snapshot \
+            -no-snapshot-save \
+            -gpu swiftshader_indirect \
+            -accel "$accel_mode" \
+            -memory 2048 \
+            -cores 2 > "$emulator_log" 2>&1 &
+          emulator_pid=$!
+
+          if ! timeout 300 adb wait-for-device; then
+            echo "Android emulator did not become available to ADB within 300 seconds."
+            tail -n 200 "$emulator_log" || true
+            exit 1
+          fi
+
+          boot_completed=""
+          for attempt in $(seq 1 120); do
+            boot_completed="$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
+            if [ "$boot_completed" = "1" ]; then
+              break
+            fi
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              echo "Android emulator process exited before boot completed."
+              tail -n 200 "$emulator_log" || true
+              exit 1
+            fi
+            sleep 3
+          done
+
+          if [ "$boot_completed" != "1" ]; then
+            echo "Android emulator did not finish booting within 360 seconds."
+            adb shell getprop sys.boot_completed 2>/dev/null || true
+            tail -n 200 "$emulator_log" || true
+            exit 1
+          fi
+
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+          adb shell input keyevent 82 || true
+
+      - name: Run Android instrumentation smoke tests
+        if: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.number == 185 }}
+        run: gradle --no-daemon :app:connectedDebugAndroidTest
 
       - name: Verify debug APK
         run: test -s app/build/outputs/apk/debug/app-debug.apk
