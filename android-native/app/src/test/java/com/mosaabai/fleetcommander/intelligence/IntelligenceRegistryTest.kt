@@ -25,20 +25,24 @@ class IntelligenceRegistryTest {
     )
 
     @Test
-    fun registersSevenFamiliesAndOnlyTheSensingLayerSoFar() {
+    fun registersSevenFamiliesWithTheSensingAndEconomicsLayersSoFar() {
         val coverage = IntelligenceRegistry.coverageByFamily()
         assertEquals(7, coverage.size)
         assertEquals(10, coverage[IntelligenceFamily.SENSING])
-        assertEquals(0, coverage[IntelligenceFamily.ECONOMICS])
+        assertEquals(10, coverage[IntelligenceFamily.ECONOMICS])
         assertEquals(0, coverage[IntelligenceFamily.META])
-        assertEquals(10, IntelligenceRegistry.definitions.size)
+        assertEquals(20, IntelligenceRegistry.definitions.size)
     }
 
     @Test
     fun runAllReturnsEverySignalWithAFamilyAndAnArabicName() {
         val signals = IntelligenceRegistry.runAll(snapshot(listOf(100.0, 120.0, 90.0)))
-        assertEquals(10, signals.size)
-        assertTrue(signals.all { it.family == IntelligenceFamily.SENSING })
+        assertEquals(20, signals.size)
+        assertTrue(
+            signals.all {
+                it.family == IntelligenceFamily.SENSING || it.family == IntelligenceFamily.ECONOMICS
+            },
+        )
         assertTrue(signals.all { it.arabicName.isNotBlank() })
         assertTrue(signals.all { it.explainArabic.isNotBlank() })
         assertTrue(signals.all { it.inputArabic.isNotBlank() })
@@ -49,7 +53,7 @@ class IntelligenceRegistryTest {
     fun filtersByFamily() {
         val snapshot = snapshot(listOf(100.0, 120.0, 90.0))
         assertEquals(10, IntelligenceRegistry.runAll(snapshot, IntelligenceFamily.SENSING).size)
-        assertTrue(IntelligenceRegistry.runAll(snapshot, IntelligenceFamily.ECONOMICS).isEmpty())
+        assertEquals(10, IntelligenceRegistry.runAll(snapshot, IntelligenceFamily.ECONOMICS).size)
         assertEquals(10, IntelligenceRegistry.definitionsOf(IntelligenceFamily.SENSING).size)
     }
 
@@ -76,8 +80,9 @@ class IntelligenceRegistryTest {
         val scores = IntelligenceRegistry.familyScores(
             IntelligenceRegistry.runAll(snapshot(listOf(100.0, 120.0, 90.0))),
         )
-        assertEquals(1, scores.size)
+        assertEquals(2, scores.size)
         assertTrue(scores.containsKey(IntelligenceFamily.SENSING))
+        assertTrue(scores.containsKey(IntelligenceFamily.ECONOMICS))
     }
 
     @Test
