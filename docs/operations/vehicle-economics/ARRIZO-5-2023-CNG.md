@@ -23,7 +23,7 @@ Do not infer CNG consumption from the factory gasoline-consumption figure. Do no
 | Parameter | Initial value | Status / handling |
 |---|---:|---|
 | CNG retail price | 15.50 EGP/m³ | VERIFIED as a dated reported price effective 10 Dec 2026; refresh when price changes |
-| Captain fuel allowance | 250 EGP / 8-hour shift | VERIFIED — captain-reported; whether it includes CNG and gasoline is UNKNOWN |
+| Captain fuel allowance | 300 EGP / 8-hour shift | VERIFIED — captain-reported; whether it includes CNG and gasoline is UNKNOWN |
 | Blended fuel override | 1.50 EGP / operating km | PROPOSED — not approved or measured; do not prefill or use as a verified cost |
 | CNG planning consumption | 8.0 m³/100 km | PROPOSED calibration placeholder only; not a measured vehicle fact |
 | CNG planning cost | 1.24 EGP/km | DERIVED: 15.50 × 8.0 ÷ 100 |
@@ -66,7 +66,7 @@ The following values from earlier drafts are **not driver-approved rules** and m
 - Pickup approach preference of 3 km or less: **PROPOSED**.
 - Zone/destination advantage overriding an otherwise weak offer: **PROPOSED** and requires current evidence.
 
-No approved fallback threshold for WAIT has been established beyond preserving uncertainty. Missing or stale required inputs return NEEDS_DATA; an unknown value is never zero. The confirmed 10 EGP/km net floor is an offer-level rule and is distinct from the derived shift-planning figure of 8.75 EGP gross revenue/km below.
+No approved fallback threshold for WAIT has been established beyond preserving uncertainty. Missing or stale required inputs return NEEDS_DATA; an unknown value is never zero. The confirmed 10 EGP/km net floor is an offer-level rule and is distinct from the derived shift-planning figure of 9.00 EGP gross revenue/km below.
 
 ## 5. Captain's shift target and platform charges
 
@@ -76,17 +76,17 @@ The captain's confirmed shift inputs, as stated in the in-app conversation on **
 |---|---:|---|
 | Net shift target | 1,000 EGP | **VERIFIED** — net target for the shift |
 | Rental | 500 EGP / shift | **VERIFIED** |
-| Fuel allowance | 250 EGP / shift | **VERIFIED** — whether this includes CNG as well as gasoline is **UNKNOWN** |
+| Fuel allowance | 300 EGP / shift | **VERIFIED** — whether this includes CNG as well as gasoline is **UNKNOWN** |
 | Shift duration | 8 hours / 480 minutes | **VERIFIED** |
 | Maximum shift distance | 200 km | **VERIFIED** |
 | Offer net floor | 10 EGP / operating km | **VERIFIED** |
 
 Derived planning arithmetic (not separate direct statements):
-- 1,750 EGP before platform commission = 1,000 net target + 500 rent + 250 fuel allowance.
-- 218.75 EGP/hour = 1,750 ÷ 8 hours.
-- 8.75 EGP/km = 1,750 ÷ 200 km.
+- 1,800 EGP before platform commission = 1,000 net target + 500 rent + 300 fuel allowance.
+- 225.00 EGP/hour = 1,800 ÷ 8 hours.
+- 9.00 EGP/km = 1,800 ÷ 200 km.
 
-The 1,750 EGP baseline excludes platform commissions and unmeasured costs such as maintenance/wear; therefore it is not a guaranteed gross-fare target. The 8.75 EGP/km shift-planning ratio is not the same metric as the confirmed 10 EGP/km net offer floor.
+The 1,800 EGP baseline excludes platform commissions and unmeasured costs such as maintenance/wear; therefore it is not a guaranteed gross-fare target. The 9.00 EGP/km shift-planning ratio is not the same metric as the confirmed 10 EGP/km net offer floor.
 
 Platform charges:
 - **Uber:** 100 EGP for every 10 completed rides (**VERIFIED**). A straight-line allocation is 10 EGP per completed ride (**DERIVED**); the account-versus-vehicle settlement scope remains **UNKNOWN**.
