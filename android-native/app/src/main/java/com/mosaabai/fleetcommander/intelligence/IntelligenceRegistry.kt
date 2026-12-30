@@ -12,12 +12,13 @@ data class FamilySummary(
 /**
  * The single entry point the UI and the later layers use.
  *
- * The registry grows one family per layer: this build registers family 1 only, so
- * the dashboard shows ten live algorithms and the other six families stay visibly
- * empty until their layer lands instead of pretending to compute.
+ * The registry grows one family per layer: this build registers families 1 and 2, so
+ * the dashboard shows twenty live algorithms and the remaining five families stay
+ * visibly empty until their layer lands instead of pretending to compute.
  */
 object IntelligenceRegistry {
-    val definitions: List<AlgorithmDefinition> = SensingAlgorithms.definitions
+    val definitions: List<AlgorithmDefinition> =
+        SensingAlgorithms.definitions + EconomicsAlgorithms.definitions
 
     fun definitionsOf(family: IntelligenceFamily): List<AlgorithmDefinition> =
         definitions.filter { it.family == family }

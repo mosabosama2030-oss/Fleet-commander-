@@ -160,7 +160,7 @@ class SensingAlgorithmsTest {
     @Test
     fun everyAlgorithmReportsNeedsDataOnAnEmptySnapshot() {
         val empty = IntelligenceSnapshot(nowEpochMillis = now)
-        val signals = IntelligenceRegistry.runAll(empty)
+        val signals = IntelligenceRegistry.runAll(empty, IntelligenceFamily.SENSING)
         assertEquals(10, signals.size)
         assertTrue(signals.all { it.status == AlgorithmRunStatus.NEEDS_DATA })
         assertTrue(signals.all { it.score == null })

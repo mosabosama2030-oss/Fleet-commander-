@@ -1,0 +1,324 @@
+{
+  "generatedBy": "tools/parity/run-artifact-parity.mjs",
+  "source": "android-native/docs/intelligence-source-page-2026-12-26.html",
+  "sourceBytes": 771038,
+  "layer": 2,
+  "snapshots": [
+    {
+      "name": "typical",
+      "snapshot": {
+        "name": "typical",
+        "nowEpochMillis": 1790000000000,
+        "shift": {
+          "hours": 8,
+          "elapsedHours": 5,
+          "target": 500,
+          "maxKm": 200,
+          "fuelBudget": 300
+        },
+        "idleMinutes": 18,
+        "tips": 0,
+        "trips": [
+          {
+            "net": 45,
+            "gross": 56,
+            "km": 12,
+            "fuel": 12
+          },
+          {
+            "net": 62,
+            "gross": 78,
+            "km": 18,
+            "fuel": 17
+          },
+          {
+            "net": 38,
+            "gross": 48,
+            "km": 9,
+            "fuel": 9
+          },
+          {
+            "net": 71,
+            "gross": 89,
+            "km": 22,
+            "fuel": 21
+          },
+          {
+            "net": 55,
+            "gross": 69,
+            "km": 15,
+            "fuel": 15
+          },
+          {
+            "net": 28,
+            "gross": 35,
+            "km": 7,
+            "fuel": 7
+          },
+          {
+            "net": 80,
+            "gross": 100,
+            "km": 25,
+            "fuel": 24
+          },
+          {
+            "net": 49,
+            "gross": 61,
+            "km": 13,
+            "fuel": 13
+          }
+        ],
+        "expenses": [
+          {
+            "amount": 40,
+            "category": "وقود"
+          },
+          {
+            "amount": 25,
+            "category": "صيانة"
+          }
+        ]
+      },
+      "rows": [
+        {
+          "id": "egp-km",
+          "arabicName": "جنيه لكل كيلومتر",
+          "englishName": "EGP per Km",
+          "inputArabic": "الصافي ÷ الكيلومترات",
+          "explainArabic": "حد القبول ١٠ جنيه/كم — فوقه الرحلة تعمل لصالحك.",
+          "score": 35.371900826446286,
+          "value": "3.54 جنيه/كم",
+          "confidence": 95
+        },
+        {
+          "id": "egp-hour",
+          "arabicName": "جنيه لكل ساعة",
+          "englishName": "EGP per Hour",
+          "inputArabic": "الصافي ÷ ساعات الشيفت",
+          "explainArabic": "معيار الإيقاع ٨٢٫٣٠ جنيه/ساعة للوصول الآمن للهدف.",
+          "score": 100,
+          "value": "85.6 جنيه/ساعة",
+          "confidence": 85
+        },
+        {
+          "id": "marginal",
+          "arabicName": "التكلفة الحدية",
+          "englishName": "Marginal Cost",
+          "inputArabic": "وقود ومصاريف آخر رحلة",
+          "explainArabic": "تكلفة الكيلومتر الإضافي الآن مقابل عائده.",
+          "score": 78.86390532544378,
+          "value": "تكلفة حدية 1.63 مقابل عائد 3.77 جنيه/كم",
+          "confidence": 85
+        },
+        {
+          "id": "breakeven",
+          "arabicName": "نقطة التعادل",
+          "englishName": "Break-even",
+          "inputArabic": "المصاريف والوقود مقابل الصافي",
+          "explainArabic": "هل غطّى صافيك تكاليف اليوم فعلاً؟",
+          "score": 100,
+          "value": "صافي 428 مقابل تكلفة 223 جنيه",
+          "confidence": 90
+        },
+        {
+          "id": "margin-safety",
+          "arabicName": "هامش الأمان",
+          "englishName": "Margin of Safety",
+          "inputArabic": "الصافي فوق التعادل",
+          "explainArabic": "كم يمكنك أن تخسر قبل أن يصبح اليوم خسارة؟",
+          "score": 83.52803738317758,
+          "value": "هامش 48٪",
+          "confidence": 85
+        },
+        {
+          "id": "sharpe",
+          "arabicName": "العائد مقابل المخاطرة",
+          "englishName": "Sharpe-like",
+          "inputArabic": "متوسط الصافي وانحرافه",
+          "explainArabic": "عائد ثابت أفضل من عائد متقلب بنفس المتوسط.",
+          "score": 100,
+          "value": "Sharpe 3.33",
+          "confidence": 85
+        },
+        {
+          "id": "var",
+          "arabicName": "القيمة المعرضة للمخاطرة",
+          "englishName": "VaR",
+          "inputArabic": "أسوأ ١٠٪ من الرحلات",
+          "explainArabic": "الخسارة المحتملة في يوم سيئ من توزيع رحلاتك.",
+          "score": 16.635514018691588,
+          "value": "VaR١٠٪ عند 28 جنيه",
+          "confidence": 85
+        },
+        {
+          "id": "kelly",
+          "arabicName": "تخصيص الجهد",
+          "englishName": "Kelly Criterion",
+          "inputArabic": "نسبة الرحلات الرابحة وعائدها",
+          "explainArabic": "كم من جهدك تضع في هذا النمط من الرحلات؟",
+          "score": 0,
+          "value": "Kelly 0٪ من الجهد",
+          "confidence": 85
+        },
+        {
+          "id": "pareto",
+          "arabicName": "جبهة باريتو",
+          "englishName": "Pareto Frontier",
+          "inputArabic": "الرحلات: صافي مقابل كيلومترات",
+          "explainArabic": "الرحلات غير المهيمن عليها هي نموذجك الأمثل.",
+          "score": 100,
+          "value": "8 رحلة على الجبهة",
+          "confidence": 85
+        },
+        {
+          "id": "opportunity",
+          "arabicName": "تكلفة الفرصة",
+          "englishName": "Opportunity Cost",
+          "inputArabic": "أفضل بديل ضائع أثناء الانتظار",
+          "explainArabic": "كل دقيقة انتظار تُخصم من أفضل بديل متاح.",
+          "score": 88.7008,
+          "value": "فرصة ضائعة ≈ 26 جنيه",
+          "confidence": 85
+        }
+      ]
+    },
+    {
+      "name": "shift-not-started",
+      "snapshot": {
+        "name": "shift-not-started",
+        "nowEpochMillis": 1790000000000,
+        "shift": {
+          "hours": 8,
+          "elapsedHours": 0,
+          "target": 500,
+          "maxKm": 200,
+          "fuelBudget": 300
+        },
+        "idleMinutes": 0,
+        "tips": 0,
+        "trips": [
+          {
+            "net": 52,
+            "gross": 65,
+            "km": 14,
+            "fuel": 13
+          },
+          {
+            "net": 33,
+            "gross": 41,
+            "km": 8,
+            "fuel": 8
+          }
+        ],
+        "expenses": [
+          {
+            "amount": 30,
+            "category": "وقود"
+          }
+        ]
+      },
+      "rows": [
+        {
+          "id": "egp-km",
+          "arabicName": "جنيه لكل كيلومتر",
+          "englishName": "EGP per Km",
+          "inputArabic": "الصافي ÷ الكيلومترات",
+          "explainArabic": "حد القبول ١٠ جنيه/كم — فوقه الرحلة تعمل لصالحك.",
+          "score": 38.63636363636363,
+          "value": "3.86 جنيه/كم",
+          "confidence": 54
+        },
+        {
+          "id": "egp-hour",
+          "arabicName": "جنيه لكل ساعة",
+          "englishName": "EGP per Hour",
+          "inputArabic": "الصافي ÷ ساعات الشيفت",
+          "explainArabic": "معيار الإيقاع ٨٢٫٣٠ جنيه/ساعة للوصول الآمن للهدف.",
+          "score": 17,
+          "value": "0.0 جنيه/ساعة",
+          "confidence": 44
+        },
+        {
+          "id": "marginal",
+          "arabicName": "التكلفة الحدية",
+          "englishName": "Marginal Cost",
+          "inputArabic": "وقود ومصاريف آخر رحلة",
+          "explainArabic": "تكلفة الكيلومتر الإضافي الآن مقابل عائده.",
+          "score": 48.78260869565217,
+          "value": "تكلفة حدية 2.88 مقابل عائد 4.13 جنيه/كم",
+          "confidence": 44
+        },
+        {
+          "id": "breakeven",
+          "arabicName": "نقطة التعادل",
+          "englishName": "Break-even",
+          "inputArabic": "المصاريف والوقود مقابل الصافي",
+          "explainArabic": "هل غطّى صافيك تكاليف اليوم فعلاً؟",
+          "score": 65.06172839506173,
+          "value": "صافي 85 مقابل تكلفة 81 جنيه",
+          "confidence": 49
+        },
+        {
+          "id": "margin-safety",
+          "arabicName": "هامش الأمان",
+          "englishName": "Margin of Safety",
+          "inputArabic": "الصافي فوق التعادل",
+          "explainArabic": "كم يمكنك أن تخسر قبل أن يصبح اليوم خسارة؟",
+          "score": 53.294117647058826,
+          "value": "هامش 5٪",
+          "confidence": 44
+        },
+        {
+          "id": "sharpe",
+          "arabicName": "العائد مقابل المخاطرة",
+          "englishName": "Sharpe-like",
+          "inputArabic": "متوسط الصافي وانحرافه",
+          "explainArabic": "عائد ثابت أفضل من عائد متقلب بنفس المتوسط.",
+          "score": 100,
+          "value": "Sharpe 4.47",
+          "confidence": 44
+        },
+        {
+          "id": "var",
+          "arabicName": "القيمة المعرضة للمخاطرة",
+          "englishName": "VaR",
+          "inputArabic": "أسوأ ١٠٪ من الرحلات",
+          "explainArabic": "الخسارة المحتملة في يوم سيئ من توزيع رحلاتك.",
+          "score": 34.35294117647059,
+          "value": "VaR١٠٪ عند 33 جنيه",
+          "confidence": 44
+        },
+        {
+          "id": "kelly",
+          "arabicName": "تخصيص الجهد",
+          "englishName": "Kelly Criterion",
+          "inputArabic": "نسبة الرحلات الرابحة وعائدها",
+          "explainArabic": "كم من جهدك تضع في هذا النمط من الرحلات؟",
+          "score": 0,
+          "value": "Kelly 0٪ من الجهد",
+          "confidence": 44
+        },
+        {
+          "id": "pareto",
+          "arabicName": "جبهة باريتو",
+          "englishName": "Pareto Frontier",
+          "inputArabic": "الرحلات: صافي مقابل كيلومترات",
+          "explainArabic": "الرحلات غير المهيمن عليها هي نموذجك الأمثل.",
+          "score": 100,
+          "value": "2 رحلة على الجبهة",
+          "confidence": 44
+        },
+        {
+          "id": "opportunity",
+          "arabicName": "تكلفة الفرصة",
+          "englishName": "Opportunity Cost",
+          "inputArabic": "أفضل بديل ضائع أثناء الانتظار",
+          "explainArabic": "كل دقيقة انتظار تُخصم من أفضل بديل متاح.",
+          "score": 100,
+          "value": "فرصة ضائعة ≈ 0 جنيه",
+          "confidence": 44
+        }
+      ]
+    }
+  ]
+}

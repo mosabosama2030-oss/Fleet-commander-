@@ -49,6 +49,10 @@ data class IntelligenceTrip(
     val zoneId: String? = null,
     val provider: String? = null,
     val waitBeforeRideMinutes: Double? = null,
+    /** Gross fare before commission, when the driver recorded it. Null means unrecorded, never zero. */
+    val grossEgp: Double? = null,
+    /** Fuel the driver recorded for this trip. Null means unrecorded, never zero. */
+    val fuelEgp: Double? = null,
 )
 
 /** Driver-confirmed operating evidence for one coarse zone key. */
@@ -79,6 +83,10 @@ data class IntelligenceShiftBounds(
     val remainingKilometers: Double? = null,
     val fuelBudgetEgp: Double? = null,
     val fuelSpentEgp: Double? = null,
+    /** Everything spent today other than fuel: rent, maintenance, commission, parking. */
+    val otherExpensesEgp: Double? = null,
+    /** Hours of the shift already behind the driver; null until the shift is configured. */
+    val elapsedShiftHours: Double? = null,
     val minimumNetPerKilometerEgp: Double? = null,
     val minimumNetPerHourEgp: Double? = null,
     val shiftActive: Boolean = false,
