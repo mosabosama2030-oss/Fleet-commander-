@@ -11,6 +11,7 @@ class ActiveLlmConfigurationPolicyTest {
         modelId = "test-model",
         modelName = "Test Model",
         apiKey = "test-key",
+        freeTierOnlyAttested = true,
     )
 
     @Test
@@ -21,6 +22,12 @@ class ActiveLlmConfigurationPolicyTest {
     @Test
     fun approvedProviderPolicyPreservesConfiguredModel() {
         assertSame(configuration, effectiveActiveLlmConfiguration(configuration, externalProviderAccessApproved = true))
+    }
+
+    @Test
+    fun unconfirmedFreeTierModelRemainsLocalEvenWhenExternalConsentIsApproved() {
+        val unconfirmed = configuration.copy(freeTierOnlyAttested = false)
+        assertNull(effectiveActiveLlmConfiguration(unconfirmed, externalProviderAccessApproved = true))
     }
 
     @Test

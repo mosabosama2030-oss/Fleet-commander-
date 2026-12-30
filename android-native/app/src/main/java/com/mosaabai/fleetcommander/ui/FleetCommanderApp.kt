@@ -61,11 +61,9 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mosaabai.fleetcommander.ai.ExternalProviderAccessPolicy
-import com.mosaabai.fleetcommander.ai.LlmChatTurn
 import com.mosaabai.fleetcommander.ai.ProviderApiClient
 import com.mosaabai.fleetcommander.ai.ProviderApiException
 import com.mosaabai.fleetcommander.core.assistantOrbModeFor
-import com.mosaabai.fleetcommander.core.FleetOperationalContext
 import com.mosaabai.fleetcommander.core.AssistantPolicy
 import com.mosaabai.fleetcommander.core.ChatMessage
 import com.mosaabai.fleetcommander.core.FleetAppState
@@ -75,8 +73,8 @@ import com.mosaabai.fleetcommander.data.LocalConversationRepository
 import com.mosaabai.fleetcommander.data.ProviderCredentialsVault
 import com.mosaabai.fleetcommander.driving.DrivingTelemetryEventBus
 import com.mosaabai.fleetcommander.driving.LocationForegroundService
-import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
+import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
 import com.mosaabai.fleetcommander.voice.OnDeviceVoiceController
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -227,32 +225,17 @@ fun FleetCommanderApp() {
                 var response = ""
                 var providerResponseSucceeded = true
                 try {
-                    val activeShiftAtPrompt = shiftSessions.singleOrNull { it.endedAtEpochMillis == null }
                     response = withContext(Dispatchers.IO) {
                         if (selectedLlm == null) {
                             AssistantPolicy.reply(clean)
                         } else {
-                            val latestOffer = runCatching {
-                                RideOfferInboxStore(context.applicationContext).load()
-                                    .maxByOrNull { it.receivedAtEpochMillis }
-                            }.getOrNull()
-                            val vehicleProfile = runCatching {
-                                driverOperationsStore.load().vehicleProfile
-                            }.getOrNull()
-                            val operationalContext = FleetOperationalContext.build(
-                                nowEpochMillis = System.currentTimeMillis(),
-                                activeShift = activeShiftAtPrompt,
-                                latestOffer = latestOffer,
-                                vehicleProfile = vehicleProfile,
-                            )
                             ProviderApiClient.generateReply(
                                 provider = selectedLlm.provider,
                                 apiKey = selectedLlm.apiKey,
                                 modelId = selectedLlm.modelId,
-                                history = previous.takeLast(8).map {
-                                    LlmChatTurn(fromCaptain = it.fromCaptain, text = it.text)
-                                },
-                                userText = FleetOperationalContext.attach(clean, operationalContext),
+                                history = emptyList(),
+                                userText = clean,
+                                freeTierOnlyAttested = selectedLlm.freeTierOnlyAttested,
                             )
                         }
                     }.take(20_000)
@@ -392,7 +375,7 @@ fun FleetCommanderApp() {
                                     },
                                 )
                                 Text(
-                                    "المحادثة محفوظة محليًا. عند اعتماد مزود خارجي وفق سياسة الوصول، يرسل التطبيق السؤال مع ملخص تشغيلي محدود لا يتضمن العناوين أو إحداثيات GPS.",
+                                    "المحادثة محفوظة محليًا. عند استخدام نموذج خارجي يُرسل السؤال الحالي فقط؛ لا يُرسل سجل المحادثة السابق أو بيانات العروض أو الشيفت أو السيارة. لا تكتب أسماء أو أرقامًا أو عناوين أو معلومات شخصية/سرية في السؤال.",
                                     color = Muted,
                                     fontSize = 9.sp,
                                     lineHeight = 14.sp,

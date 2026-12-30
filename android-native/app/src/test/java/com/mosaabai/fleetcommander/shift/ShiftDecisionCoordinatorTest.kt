@@ -32,7 +32,8 @@ class ShiftDecisionCoordinatorTest {
         trip: SourcedValue<Double> = sourced(null),
         emptyReturn: SourcedValue<Double> = sourced(0.0),
         returnDuration: SourcedValue<Double> = sourced(0.0),
-        duration: SourcedValue<Double> = sourced(null)
+        duration: SourcedValue<Double> = sourced(null),
+        pickupDuration: SourcedValue<Double> = sourced(5.0),
     ) = ShiftOperationalFacts(
         fareManualOverrideEgp = fareOverride,
         fareBasis = sourced(ShiftFareBasis.DRIVER_PAYOUT_AFTER_PLATFORM_FEE),
@@ -47,7 +48,8 @@ class ShiftDecisionCoordinatorTest {
         maintenanceCostEgpPerKm = sourced(1.0, ShiftInputSource.VEHICLE_PROFILE),
         otherCostEgp = sourced(0.0),
         minimumNetPerHourEgp = sourced(150.0, ShiftInputSource.VEHICLE_PROFILE),
-        minimumNetPerKmEgp = sourced(15.0, ShiftInputSource.VEHICLE_PROFILE)
+        minimumNetPerKmEgp = sourced(15.0, ShiftInputSource.VEHICLE_PROFILE),
+        pickupApproachDurationMinutes = pickupDuration
     )
 
     @Test
@@ -149,10 +151,32 @@ class ShiftDecisionCoordinatorTest {
 
         assertEquals(ShiftRecommendation.WAIT, result.recommendation)
         assertEquals(170.0, result.netEgp!!, 0.0001)
-        assertEquals(136.0, result.netPerHourEgp!!, 0.0001)
+        assertEquals(127.5, result.netPerHourEgp!!, 0.0001)
+        assertEquals(ShiftInputSource.MANUAL_ENTRY, result.provenance["pickupApproachDurationMinutes"])
         assertEquals(ShiftInputSource.NOTIFICATION, result.provenance["rideDurationMinutes"])
         assertEquals(ShiftInputSource.MANUAL_ENTRY, result.provenance["emptyReturnDurationMinutes"])
         assertEquals(ShiftInputSource.DERIVED, result.provenance["totalDurationMinutes"])
+    }
+
+    @Test
+    fun missingPickupApproachDurationBlocksRentalAdjustedDecision() {
+        val result = coordinator.evaluate(
+            notification(),
+            operations(pickupDuration = sourced(null)),
+        )
+        assertEquals(ShiftRecommendation.NEEDS_DATA, result.recommendation)
+        assertTrue(result.missingFields.contains("pickupApproachDurationMinutes"))
+        assertNull(result.netEgp)
+    }
+
+    @Test
+    fun negativePickupApproachDurationIsInvalid() {
+        val result = coordinator.evaluate(
+            notification(),
+            operations(pickupDuration = sourced(-1.0)),
+        )
+        assertEquals(ShiftRecommendation.INVALID_INPUT, result.recommendation)
+        assertTrue(result.invalidFields.contains("pickupApproachDurationMinutes"))
     }
 
     @Test

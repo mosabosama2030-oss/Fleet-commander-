@@ -45,6 +45,7 @@ class ShiftDecisionSessionTest {
         tripDistanceManualKm = sourced(null),
         emptyReturnDistanceKm = sourced(emptyReturnKm),
         emptyReturnDurationMinutes = sourced(emptyReturnMinutes),
+        pickupApproachDurationMinutes = sourced(5.0),
         durationManualMinutes = sourced(null),
         fuelConsumptionLitersPer100Km = sourced(
             10.0,
@@ -117,7 +118,7 @@ class ShiftDecisionSessionTest {
 
         assertEquals(initial.revision + 1L, updated.revision)
         assertEquals(170.0, updated.decisionCard!!.netEgp!!, 0.0001)
-        assertEquals(136.0, updated.decisionCard.netPerHourEgp!!, 0.0001)
+        assertEquals(127.5, updated.decisionCard.netPerHourEgp!!, 0.0001)
         assertEquals(ShiftRecommendation.WAIT, updated.decisionCard.recommendation)
     }
 

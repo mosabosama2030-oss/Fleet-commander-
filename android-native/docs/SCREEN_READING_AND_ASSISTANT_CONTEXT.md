@@ -28,17 +28,25 @@ The service does not:
 
 Raw text exists temporarily in process memory for parsing and is discarded after parsing. Only structured offer fields already defined by `RideOfferEvent` are saved in `RideOfferInboxStore`, protected by the existing Android Keystore AES-GCM envelope.
 
-## Assistant context
+## External assistant context boundary
 
-When and only when an external LLM call is permitted by `ExternalProviderAccessPolicy`, the request may include a compact local context assembled by `FleetOperationalContext`:
+The external LLM route deliberately sends **only the current prompt**:
 
-- active-shift state and active elapsed minutes;
-- a provider/fare/distance summary from an offer no older than 90 seconds;
-- configured vehicle fuel, maintenance, and net-target assumptions.
+- no previous conversation turns;
+- no active shift details;
+- no ride-offer/fare/distance records;
+- no vehicle profile or financial assumptions;
+- no pickup/destination strings, raw GPS coordinates, notification text, or credentials.
 
-It deliberately excludes pickup/destination strings, raw GPS coordinates, notification text, and credentials. Missing values remain absent; they are never converted to zero. Future-dated, stale, or provider/package-mismatched offers are excluded.
+This keeps private local Fleet Commander records on the device. The user still must not type personal, identifying, sensitive, or confidential information into an external prompt.
 
-The existing external-provider approval gates remain closed unless all configured approvals are true. Adding this formatter does not enable Groq/Gemini, prove Egypt-only processing, or guarantee zero-cost usage.
+`ExternalPromptPrivacyPolicy` blocks common patterns for email addresses, Egyptian mobile numbers, 14-digit national IDs, payment-card-like numbers, API secrets, and precise coordinate pairs. It is not a general-purpose classifier; it cannot reliably detect names, prose addresses, or every form of sensitive information.
+
+## Provider consent and free-tier guard
+
+Human Director consent to foreign processing and the provider free-service terms was recorded on 2026-12-22 in PR #172. A saved key can be used for model-catalog discovery. Actual model testing and chat generation remain disabled for a provider until the user separately attests, after checking the provider console, that the key belongs to a free-only account/project with billing disabled. The app cannot independently verify provider billing status. Changing/deleting the key or revoking the attestation disables the selected model.
+
+Google's unpaid Gemini terms allow submitted content to be used to improve Google products and allow human review; they prohibit personal, confidential, and sensitive information. Groq's Free tier is rate-limited and differs from its pay-as-you-go Developer tier. The app does not enable paid fallback.
 
 ## User control
 
@@ -58,5 +66,3 @@ Before relying on the reader, perform a manual acceptance test on the target han
 6. Disable the accessibility service and confirm further screen-derived events stop.
 
 **Not verified by CI:** physical handset behavior, compatibility with current Uber/DiDi UI versions, Android vendor accessibility behavior, and real Cairo driving reliability. The service is an opt-in source, not a guarantee that every offer screen exposes parseable text.
-
-The existing chat request path still sends the user's current prompt and the most recent eight conversation turns to the selected provider when (and only when) the external-provider policy permits it. The operational-context formatter does not add route addresses or coordinates, but it does not sanitize content that a driver previously typed into chat. Users should therefore treat external chat history separately from the formatter's restricted operational summary.

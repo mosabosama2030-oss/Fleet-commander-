@@ -7,66 +7,91 @@ import org.junit.Test
 
 class ExternalProviderAccessPolicyTest {
     @Test
-    fun externalAccessIsClosedByDefaultUntilEveryApprovalIsVerified() {
-        assertFalse(ExternalProviderAccessPolicy.isApproved)
+    fun recordedHumanConsentAllowsExternalProviderBoundary() {
+        assertTrue(ExternalProviderAccessPolicy.isApproved)
+    }
+
+    @Test
+    fun everyConsentConditionMustBePresent() {
         assertFalse(
             ExternalProviderAccessPolicy.isApproved(
                 ExternalProviderApproval(
-                    processingLocationInsideEgyptVerified = true,
-                    guaranteedFreeUsageVerified = true,
+                    processingOutsideEgyptAccepted = false,
+                    freeTierTermsAccepted = true,
+                    humanDirectorApproved = true,
+                ),
+            ),
+        )
+        assertFalse(
+            ExternalProviderAccessPolicy.isApproved(
+                ExternalProviderApproval(
+                    processingOutsideEgyptAccepted = true,
+                    freeTierTermsAccepted = false,
+                    humanDirectorApproved = true,
+                ),
+            ),
+        )
+        assertFalse(
+            ExternalProviderAccessPolicy.isApproved(
+                ExternalProviderApproval(
+                    processingOutsideEgyptAccepted = true,
+                    freeTierTermsAccepted = true,
                     humanDirectorApproved = false,
-                ),
-            ),
-        )
-        assertFalse(
-            ExternalProviderAccessPolicy.isApproved(
-                ExternalProviderApproval(
-                    processingLocationInsideEgyptVerified = true,
-                    guaranteedFreeUsageVerified = false,
-                    humanDirectorApproved = true,
-                ),
-            ),
-        )
-        assertTrue(
-            ExternalProviderAccessPolicy.isApproved(
-                ExternalProviderApproval(
-                    processingLocationInsideEgyptVerified = true,
-                    guaranteedFreeUsageVerified = true,
-                    humanDirectorApproved = true,
                 ),
             ),
         )
     }
 
     @Test
-    fun modelCatalogRequestFailsBeforeNetworkWhenApprovalIsMissing() {
+    fun generationFailsBeforeNetworkWithoutPerKeyFreeTierAttestation() {
         val error = runCatching {
-            ProviderApiClient.listModels(LlmProvider.GROQ, "unit-test-key")
+            ProviderApiClient.generateReply(
+                provider = LlmProvider.GEMINI,
+                apiKey = "unit-test-key",
+                modelId = "test-model",
+                history = emptyList(),
+                userText = "ما أفضل طريقة لحساب صافي الرحلة؟",
+            )
         }.exceptionOrNull()
 
         assertTrue(error is ProviderApiException)
         assertEquals(
-            "EXTERNAL_PROVIDER_ACCESS_BLOCKED",
+            "FREE_TIER_CONFIRMATION_REQUIRED",
             (error as ProviderApiException).providerCode,
         )
     }
 
     @Test
-    fun chatRequestFailsBeforeSerializingOrSendingConversationWhenApprovalIsMissing() {
+    fun externalChatHistoryIsRejectedEvenAfterFreeTierAttestation() {
         val error = runCatching {
             ProviderApiClient.generateReply(
                 provider = LlmProvider.GEMINI,
                 apiKey = "unit-test-key",
                 modelId = "test-model",
                 history = listOf(LlmChatTurn(fromCaptain = true, text = "private previous message")),
-                userText = "private current message",
+                userText = "سؤال عادي",
+                freeTierOnlyAttested = true,
             )
         }.exceptionOrNull()
 
         assertTrue(error is ProviderApiException)
-        assertEquals(
-            "EXTERNAL_PROVIDER_ACCESS_BLOCKED",
-            (error as ProviderApiException).providerCode,
-        )
+        assertEquals("EXTERNAL_CHAT_HISTORY_BLOCKED", (error as ProviderApiException).providerCode)
+    }
+
+    @Test
+    fun likelyPersonalIdentifierIsRejectedBeforeNetwork() {
+        val error = runCatching {
+            ProviderApiClient.generateReply(
+                provider = LlmProvider.GROQ,
+                apiKey = "unit-test-key",
+                modelId = "test-model",
+                history = emptyList(),
+                userText = "رقم الهاتف 01012345678",
+                freeTierOnlyAttested = true,
+            )
+        }.exceptionOrNull()
+
+        assertTrue(error is ProviderApiException)
+        assertEquals("PROMPT_PRIVACY_BLOCKED_PHONE_NUMBER", (error as ProviderApiException).providerCode)
     }
 }

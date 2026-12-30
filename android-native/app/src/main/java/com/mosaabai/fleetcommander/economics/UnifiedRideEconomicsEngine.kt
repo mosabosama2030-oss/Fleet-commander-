@@ -21,6 +21,8 @@ data class UnifiedRideEconomicsInput(
     val fuelPriceEgpPerLiter: Double?,
     val maintenanceCostEgpPerKm: Double?,
     val otherCostsEgp: Double?,
+    val blendedFuelCostEgpPerKm: Double? = null,
+    val allocatedRentalCostEgp: Double? = 0.0,
 )
 
 enum class UnifiedEconomicsStatus {
@@ -42,6 +44,7 @@ data class UnifiedRideEconomicsAssessment(
     val driverPayoutEgp: Double? = null,
     val platformFeeEgp: Double? = null,
     val fuelCostEgp: Double? = null,
+    val rentalCostEgp: Double? = null,
     val maintenanceCostEgp: Double? = null,
     val otherCostsEgp: Double? = null,
     val operatingCostsEgp: Double? = null,
@@ -68,8 +71,11 @@ object UnifiedRideEconomicsEngine {
             if (input.tripDistanceKm == null) add("tripDistanceKm")
             if (input.emptyReturnDistanceKm == null) add("emptyReturnDistanceKm")
             if (input.durationMinutes == null) add("durationMinutes")
-            if (input.fuelConsumptionLitersPer100Km == null) add("fuelConsumptionLitersPer100Km")
-            if (input.fuelPriceEgpPerLiter == null) add("fuelPriceEgpPerLiter")
+            if (input.blendedFuelCostEgpPerKm == null) {
+                if (input.fuelConsumptionLitersPer100Km == null) add("fuelConsumptionLitersPer100Km")
+                if (input.fuelPriceEgpPerLiter == null) add("fuelPriceEgpPerLiter")
+            }
+            if (input.allocatedRentalCostEgp == null) add("allocatedRentalCostEgp")
             if (input.maintenanceCostEgpPerKm == null) add("maintenanceCostEgpPerKm")
             if (input.otherCostsEgp == null) add("otherCostsEgp")
             if (input.fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE &&
@@ -99,11 +105,19 @@ object UnifiedRideEconomicsEngine {
             input.durationMinutes?.let {
                 if (!it.isFinite() || it !in 0.1..10_080.0) add("durationMinutes must be between 0.1 and 10,080")
             }
-            input.fuelConsumptionLitersPer100Km?.let {
-                if (!it.isFinite() || it !in 1.0..50.0) add("fuelConsumptionLitersPer100Km must be between 1 and 50")
+            if (input.blendedFuelCostEgpPerKm == null) {
+                input.fuelConsumptionLitersPer100Km?.let {
+                    if (!it.isFinite() || it !in 1.0..50.0) add("fuelConsumptionLitersPer100Km must be between 1 and 50")
+                }
+                input.fuelPriceEgpPerLiter?.let {
+                    if (!it.isFinite() || it !in 0.01..10_000.0) add("fuelPriceEgpPerLiter must be between 0.01 and 10,000")
+                }
             }
-            input.fuelPriceEgpPerLiter?.let {
-                if (!it.isFinite() || it !in 0.01..10_000.0) add("fuelPriceEgpPerLiter must be between 0.01 and 10,000")
+            input.blendedFuelCostEgpPerKm?.let {
+                if (!it.isFinite() || it !in 0.0..10_000.0) add("blendedFuelCostEgpPerKm must be between 0 and 10,000")
+            }
+            input.allocatedRentalCostEgp?.let {
+                if (!it.isFinite() || it !in 0.0..1_000_000.0) add("allocatedRentalCostEgp must be between 0 and 1,000,000")
             }
             input.maintenanceCostEgpPerKm?.let {
                 if (!it.isFinite() || it !in 0.0..1_000.0) add("maintenanceCostEgpPerKm must be between 0 and 1,000")
@@ -130,10 +144,12 @@ object UnifiedRideEconomicsEngine {
         val tripKm = requireNotNull(input.tripDistanceKm)
         val returnKm = requireNotNull(input.emptyReturnDistanceKm)
         val minutes = requireNotNull(input.durationMinutes)
-        val consumption = requireNotNull(input.fuelConsumptionLitersPer100Km)
-        val fuelPrice = requireNotNull(input.fuelPriceEgpPerLiter)
+        val blendedFuelCostPerKm = input.blendedFuelCostEgpPerKm
+        val consumption = input.fuelConsumptionLitersPer100Km
+        val fuelPrice = input.fuelPriceEgpPerLiter
         val maintenancePerKm = requireNotNull(input.maintenanceCostEgpPerKm)
         val otherCosts = requireNotNull(input.otherCostsEgp)
+        val rentalCost = requireNotNull(input.allocatedRentalCostEgp)
         val feePercent = if (fareBasis == RideOfferFareBasis.GROSS_BEFORE_PLATFORM_FEE) {
             requireNotNull(input.platformFeePercent)
         } else {
@@ -150,16 +166,20 @@ object UnifiedRideEconomicsEngine {
 
         val platformFee = fare * feePercent / 100.0
         val driverPayout = fare - platformFee
-        val fuelCost = totalKm * consumption / 100.0 * fuelPrice
+        val fuelCost = blendedFuelCostPerKm?.let { totalKm * it } ?: run {
+            val legacyConsumption = requireNotNull(consumption)
+            val legacyFuelPrice = requireNotNull(fuelPrice)
+            totalKm * legacyConsumption / 100.0 * legacyFuelPrice
+        }
         val maintenanceCost = totalKm * maintenancePerKm
-        val operatingCosts = fuelCost + maintenanceCost + otherCosts
+        val operatingCosts = fuelCost + maintenanceCost + rentalCost + otherCosts
         val totalDeductions = platformFee + operatingCosts
         val net = driverPayout - operatingCosts
         val netPerHour = net / (minutes / 60.0)
         val netPerKm = net / totalKm
 
         val calculated = listOf(
-            platformFee, driverPayout, fuelCost, maintenanceCost, otherCosts,
+            platformFee, driverPayout, fuelCost, rentalCost, maintenanceCost, otherCosts,
             operatingCosts, totalDeductions, net, netPerHour, netPerKm
         )
         if (calculated.any { !it.isFinite() }) {
@@ -175,6 +195,7 @@ object UnifiedRideEconomicsEngine {
             driverPayoutEgp = driverPayout,
             platformFeeEgp = platformFee,
             fuelCostEgp = fuelCost,
+            rentalCostEgp = rentalCost,
             maintenanceCostEgp = maintenanceCost,
             otherCostsEgp = otherCosts,
             operatingCostsEgp = operatingCosts,

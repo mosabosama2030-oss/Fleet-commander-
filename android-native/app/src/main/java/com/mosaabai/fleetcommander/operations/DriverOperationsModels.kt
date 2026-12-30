@@ -5,7 +5,17 @@ import java.util.UUID
 /**
  * Driver-entered local operating assumptions. Null means not configured, never zero.
  * Values are specific to the vehicle currently used by the driver.
+ *
+ * blendedFuelCostEgpPerKm is a direct combined cost override for vehicles whose
+ * fuel mix (for example CNG + petrol) cannot be represented by the legacy liquid-fuel pair.
  */
+enum class VehicleRentalMode {
+    PER_SHIFT,
+    FULL_DAY,
+    /** Driver explicitly confirms that no rental charge applies to this vehicle. */
+    NO_RENT,
+}
+
 data class VehicleOperatingProfile(
     val fuelConsumptionLitersPer100Km: Double? = null,
     val fuelPriceEgpPerLiter: Double? = null,
@@ -13,7 +23,76 @@ data class VehicleOperatingProfile(
     val minimumNetPerHourEgp: Double? = null,
     val minimumNetPerKmEgp: Double? = null,
     val updatedAtEpochMillis: Long,
+    val blendedFuelCostEgpPerKm: Double? = null,
+    val rentalPerShiftEgp: Double? = null,
+    val rentalFullDayEgp: Double? = null,
+    val rentalMode: VehicleRentalMode? = null,
+    val shiftCoverageMinutes: Double? = null,
+    val fullDayCoverageMinutes: Double? = null,
+) {
+    fun selectedRentalAmountEgp(): Double? = when (rentalMode) {
+        VehicleRentalMode.PER_SHIFT -> rentalPerShiftEgp
+        VehicleRentalMode.FULL_DAY -> rentalFullDayEgp
+        VehicleRentalMode.NO_RENT -> 0.0
+        null -> null
+    }
+
+    fun selectedRentalCoverageMinutes(): Double? = when (rentalMode) {
+        VehicleRentalMode.PER_SHIFT -> shiftCoverageMinutes
+        VehicleRentalMode.FULL_DAY -> fullDayCoverageMinutes
+        VehicleRentalMode.NO_RENT, null -> null
+    }
+}
+
+enum class RentalActivityType {
+    PICKUP_APPROACH,
+    PASSENGER_RIDE,
+    EMPTY_RETURN,
+    REPOSITION,
+    SEARCH_WAIT,
+    IDLE_OR_UNUSED,
+}
+
+enum class RentalPeriodStatus {
+    OPEN,
+    CLOSED,
+}
+
+data class RentalPeriodActivity(
+    val id: String,
+    val type: RentalActivityType,
+    val durationMinutes: Double,
+    val recordedAtEpochMillis: Long,
+    /** Optional measured interval; absent only for legacy duration-only entries. */
+    val startedAtEpochMillis: Long? = null,
+    val endedAtEpochMillis: Long? = null,
 )
+
+data class RentalPeriodLedger(
+    val id: String,
+    val mode: VehicleRentalMode,
+    val amountEgp: Double,
+    val coverageMinutes: Double,
+    val startedAtEpochMillis: Long,
+    val activities: List<RentalPeriodActivity> = emptyList(),
+    val closedAtEpochMillis: Long? = null,
+) {
+    val status: RentalPeriodStatus
+        get() = if (closedAtEpochMillis == null) RentalPeriodStatus.OPEN else RentalPeriodStatus.CLOSED
+
+    val recordedMinutes: Double
+        get() = activities.sumOf { it.durationMinutes }
+
+    val remainingMinutes: Double
+        get() = (coverageMinutes - recordedMinutes).coerceAtLeast(0.0)
+
+    val allocatedCostEgp: Double?
+        get() {
+            if (!amountEgp.isFinite() || !coverageMinutes.isFinite() || coverageMinutes <= 0.0) return null
+            val value = recordedMinutes * amountEgp / coverageMinutes
+            return value.takeIf { it.isFinite() && it in 0.0..amountEgp }
+        }
+}
 
 enum class RideLogProvider {
     UBER,
@@ -69,12 +148,16 @@ data class DriverOperationsState(
     val rideHistory: List<RideHistoryRecord> = emptyList(),
     val decisionSnapshots: List<RideDecisionSnapshot> = emptyList(),
     val zoneOperatingSamples: List<ZoneOperatingSample> = emptyList(),
+    val rentalPeriods: List<RentalPeriodLedger> = emptyList(),
 )
 
 object DriverOperationsRules {
     const val MAX_RIDE_RECORDS = 500
     const val MAX_DECISION_SNAPSHOTS = 500
     const val MAX_ZONE_OPERATING_SAMPLES = 500
+    const val MAX_RENTAL_PERIODS = 250
+    const val MAX_RENTAL_ACTIVITIES_PER_PERIOD = 64
+    private const val RENTAL_RECONCILIATION_TOLERANCE_MINUTES = 0.01
     private const val MAX_RIDE_AMOUNT_EGP = 1_000_000.0
     private const val MAX_RIDE_DISTANCE_KM = 10_000.0
     private const val MAX_RIDE_DURATION_MINUTES = 10_080.0
@@ -87,6 +170,12 @@ object DriverOperationsRules {
             profile.maintenanceCostEgpPerKm,
             profile.minimumNetPerHourEgp,
             profile.minimumNetPerKmEgp,
+            profile.blendedFuelCostEgpPerKm,
+            profile.rentalPerShiftEgp,
+            profile.rentalFullDayEgp,
+            profile.rentalMode,
+            profile.shiftCoverageMinutes,
+            profile.fullDayCoverageMinutes,
         ).any { it != null }) { "At least one vehicle setting must be provided" }
         profile.fuelConsumptionLitersPer100Km?.let {
             require(it.isFinite() && it in 1.0..50.0) { "Fuel consumption must be between 1 and 50 L/100 km" }
@@ -102,6 +191,48 @@ object DriverOperationsRules {
         }
         profile.minimumNetPerKmEgp?.let {
             require(it.isFinite() && it in 0.0..10_000.0) { "Per-km target is outside the supported range" }
+        }
+        profile.blendedFuelCostEgpPerKm?.let {
+            require(it.isFinite() && it in 0.0..10_000.0) {
+                "Blended fuel cost must be between 0 and 10,000 EGP/km"
+            }
+        }
+        profile.rentalPerShiftEgp?.let {
+            require(it.isFinite() && it in 0.0..1_000_000.0) {
+                "Per-shift rental must be between 0 and 1,000,000 EGP"
+            }
+        }
+        profile.rentalFullDayEgp?.let {
+            require(it.isFinite() && it in 0.0..1_000_000.0) {
+                "Full-day rental must be between 0 and 1,000,000 EGP"
+            }
+        }
+        profile.shiftCoverageMinutes?.let {
+            require(it.isFinite() && it in 1.0..10_080.0) {
+                "Shift rental coverage must be between 1 and 10,080 minutes"
+            }
+        }
+        profile.fullDayCoverageMinutes?.let {
+            require(it.isFinite() && it in 1.0..10_080.0) {
+                "Full-day rental coverage must be between 1 and 10,080 minutes"
+            }
+        }
+        when (profile.rentalMode) {
+            VehicleRentalMode.PER_SHIFT -> require(profile.rentalPerShiftEgp != null) {
+                "Per-shift rental mode requires a configured per-shift amount"
+            }
+            VehicleRentalMode.FULL_DAY -> require(profile.rentalFullDayEgp != null) {
+                "Full-day rental mode requires a configured full-day amount"
+            }
+            VehicleRentalMode.NO_RENT -> require(
+                profile.rentalPerShiftEgp == null &&
+                    profile.rentalFullDayEgp == null &&
+                    profile.shiftCoverageMinutes == null &&
+                    profile.fullDayCoverageMinutes == null,
+            ) {
+                "A confirmed no-rent profile cannot also contain rental amounts or coverage."
+            }
+            null -> Unit
         }
     }
 
@@ -187,6 +318,7 @@ object DriverOperationsRules {
         require(state.rideHistory.size <= MAX_RIDE_RECORDS) { "Too many ride-history records" }
         require(state.decisionSnapshots.size <= MAX_DECISION_SNAPSHOTS) { "Too many decision snapshots" }
         require(state.zoneOperatingSamples.size <= MAX_ZONE_OPERATING_SAMPLES) { "Too many zone operating samples" }
+        require(state.rentalPeriods.size <= MAX_RENTAL_PERIODS) { "Too many rental periods" }
         state.vehicleProfile?.let(::validateProfile)
         val ids = HashSet<String>(state.rideHistory.size)
         state.rideHistory.forEach {
@@ -205,6 +337,193 @@ object DriverOperationsRules {
             ZoneOperatingSampleRules.validate(it)
             require(zoneSampleIds.add(it.id)) { "Duplicate zone operating sample ID" }
         }
+        val rentalPeriodIds = HashSet<String>(state.rentalPeriods.size)
+        state.rentalPeriods.forEach {
+            validateRentalPeriod(it)
+            require(rentalPeriodIds.add(it.id)) { "Duplicate rental period ID" }
+        }
+        require(state.rentalPeriods.count { it.status == RentalPeriodStatus.OPEN } <= 1) {
+            "Only one rental period can remain open at a time"
+        }
+    }
+
+    fun validateRentalPeriod(period: RentalPeriodLedger) {
+        fun requireUuid(value: String, name: String) {
+            val parsed = try {
+                UUID.fromString(value)
+            } catch (_: IllegalArgumentException) {
+                throw IllegalArgumentException("$name must be a canonical UUID")
+            }
+            require(parsed.toString() == value) { "$name must be a canonical UUID" }
+        }
+        requireUuid(period.id, "Rental period ID")
+        require(period.mode != VehicleRentalMode.NO_RENT) {
+            "A no-rent vehicle cannot create a paid rental ledger period"
+        }
+        require(period.startedAtEpochMillis >= 0L) { "Rental period start cannot be negative" }
+        require(period.amountEgp.isFinite() && period.amountEgp in 0.0..1_000_000.0) {
+            "Rental amount is outside the supported range"
+        }
+        require(period.coverageMinutes.isFinite() && period.coverageMinutes in 1.0..10_080.0) {
+            "Rental coverage must be between 1 and 10,080 minutes"
+        }
+        require(period.activities.size <= MAX_RENTAL_ACTIVITIES_PER_PERIOD) {
+            "Too many activities in one rental period"
+        }
+        val activityIds = HashSet<String>(period.activities.size)
+        period.activities.forEach { activity ->
+            requireUuid(activity.id, "Rental activity ID")
+            require(activityIds.add(activity.id)) { "Duplicate rental activity ID" }
+            require(activity.durationMinutes.isFinite() && activity.durationMinutes in 0.01..10_080.0) {
+                "Rental activity duration must be positive and finite"
+            }
+            require(activity.recordedAtEpochMillis >= period.startedAtEpochMillis) {
+                "Rental activity cannot be recorded before its period starts"
+            }
+            period.closedAtEpochMillis?.let { closedAt ->
+                require(activity.recordedAtEpochMillis <= closedAt) {
+                    "Rental activity cannot be recorded after period close"
+                }
+            }
+            require((activity.startedAtEpochMillis == null) == (activity.endedAtEpochMillis == null)) {
+                "Rental activity start and end timestamps must be supplied together"
+            }
+            val activityStart = activity.startedAtEpochMillis
+            val activityEnd = activity.endedAtEpochMillis
+            if (activityStart != null && activityEnd != null) {
+                require(activityStart >= period.startedAtEpochMillis && activityEnd > activityStart) {
+                    "Rental activity interval is outside the valid period"
+                }
+                val intervalMinutes = (activityEnd - activityStart) / 60_000.0
+                require(kotlin.math.abs(intervalMinutes - activity.durationMinutes) <= 0.01) {
+                    "Rental activity interval does not match its duration"
+                }
+                require(activity.recordedAtEpochMillis == activityEnd) {
+                    "Timed rental activity must be recorded at its interval end"
+                }
+                val coverageMillis = (period.coverageMinutes * 60_000.0).toLong()
+                val periodEnd = Math.addExact(period.startedAtEpochMillis, coverageMillis)
+                require(activityEnd <= periodEnd) {
+                    "Rental activity interval exceeds the paid coverage window"
+                }
+            }
+        }
+        val timedActivities = period.activities
+            .filter { it.startedAtEpochMillis != null && it.endedAtEpochMillis != null }
+            .sortedBy { it.startedAtEpochMillis }
+        val hasDurationOnlyActivities = period.activities.any {
+            it.startedAtEpochMillis == null && it.endedAtEpochMillis == null
+        }
+        require(timedActivities.isEmpty() || !hasDurationOnlyActivities) {
+            "Timed and legacy duration-only activities cannot be mixed; correct legacy entries with explicit start/end offsets first"
+        }
+        timedActivities.zipWithNext().forEach { (left, right) ->
+            require(requireNotNull(left.endedAtEpochMillis) <= requireNotNull(right.startedAtEpochMillis)) {
+                "Timed rental activities overlap; the same minute cannot be charged twice"
+            }
+        }
+        val total = period.recordedMinutes
+        require(total.isFinite() && total <= period.coverageMinutes + RENTAL_RECONCILIATION_TOLERANCE_MINUTES) {
+            "Recorded activity-minute totals exceed the paid coverage"
+        }
+        period.closedAtEpochMillis?.let { closedAt ->
+            require(closedAt >= period.startedAtEpochMillis) { "Rental period close precedes start" }
+            require(kotlin.math.abs(period.coverageMinutes - total) <= RENTAL_RECONCILIATION_TOLERANCE_MINUTES) {
+                "A rental period can close only after every covered minute is allocated to an activity"
+            }
+            val allocated = period.allocatedCostEgp
+                ?: throw IllegalArgumentException("Rental allocations could not be calculated")
+            require(kotlin.math.abs(allocated - period.amountEgp) <= 0.01) {
+                "Closed rental allocations must reconcile to exactly one rental charge"
+            }
+        }
+    }
+
+    fun startRentalPeriod(
+        state: DriverOperationsState,
+        profile: VehicleOperatingProfile?,
+        startedAtEpochMillis: Long,
+        id: String = UUID.randomUUID().toString(),
+    ): DriverOperationsState {
+        validateState(state)
+        require(state.rentalPeriods.none { it.status == RentalPeriodStatus.OPEN }) {
+            "Close the current rental period before starting another"
+        }
+        val rate = VehicleRentalAllocationEngine.rate(profile)
+        require(rate.status == VehicleRentalAllocationStatus.READY) {
+            rate.reason ?: "Select a rental mode and configure its amount and coverage minutes first"
+        }
+        val mode = requireNotNull(rate.rentalMode)
+        val period = RentalPeriodLedger(
+            id = id,
+            mode = mode,
+            amountEgp = requireNotNull(rate.periodAmountEgp),
+            coverageMinutes = requireNotNull(rate.coverageMinutes),
+            startedAtEpochMillis = startedAtEpochMillis,
+        )
+        validateRentalPeriod(period)
+        check(state.rentalPeriods.size < MAX_RENTAL_PERIODS) {
+            "Rental-period history is full; archive records explicitly before adding another"
+        }
+        return state.copy(rentalPeriods = (state.rentalPeriods + period).sortedBy { it.startedAtEpochMillis })
+            .also(::validateState)
+    }
+
+    fun appendRentalActivity(
+        state: DriverOperationsState,
+        periodId: String,
+        activity: RentalPeriodActivity,
+    ): DriverOperationsState {
+        validateState(state)
+        val index = state.rentalPeriods.indexOfFirst { it.id == periodId }
+        require(index >= 0) { "Rental period was not found" }
+        val period = state.rentalPeriods[index]
+        require(period.status == RentalPeriodStatus.OPEN) { "A closed rental period cannot be changed" }
+        val existing = period.activities.firstOrNull { it.id == activity.id }
+        if (existing != null) {
+            require(existing == activity) { "Rental activity ID was replayed with different data" }
+            return state
+        }
+        check(period.activities.size < MAX_RENTAL_ACTIVITIES_PER_PERIOD) {
+            "Rental activity history is full for this period"
+        }
+        val updated = period.copy(activities = period.activities + activity)
+        validateRentalPeriod(updated)
+        return state.copy(rentalPeriods = state.rentalPeriods.toMutableList().apply { set(index, updated) })
+            .also(::validateState)
+    }
+
+    fun removeRentalActivity(
+        state: DriverOperationsState,
+        periodId: String,
+        activityId: String,
+    ): DriverOperationsState {
+        validateState(state)
+        val index = state.rentalPeriods.indexOfFirst { it.id == periodId }
+        require(index >= 0) { "Rental period was not found" }
+        val period = state.rentalPeriods[index]
+        require(period.status == RentalPeriodStatus.OPEN) { "A closed rental period cannot be changed" }
+        require(period.activities.any { it.id == activityId }) { "Rental activity was not found" }
+        val updated = period.copy(activities = period.activities.filterNot { it.id == activityId })
+        validateRentalPeriod(updated)
+        return state.copy(rentalPeriods = state.rentalPeriods.toMutableList().apply { set(index, updated) })
+            .also(::validateState)
+    }
+
+    fun closeRentalPeriod(
+        state: DriverOperationsState,
+        periodId: String,
+        closedAtEpochMillis: Long,
+    ): DriverOperationsState {
+        validateState(state)
+        val index = state.rentalPeriods.indexOfFirst { it.id == periodId }
+        require(index >= 0) { "Rental period was not found" }
+        val period = state.rentalPeriods[index]
+        require(period.status == RentalPeriodStatus.OPEN) { "Rental period is already closed" }
+        val closed = period.copy(closedAtEpochMillis = closedAtEpochMillis)
+        validateRentalPeriod(closed)
+        return state.copy(rentalPeriods = state.rentalPeriods.toMutableList().apply { set(index, closed) })
+            .also(::validateState)
     }
 
     /** Preserve all observations; refuse overflow instead of silently evicting evidence. */

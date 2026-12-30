@@ -23,6 +23,23 @@ class EmptySearchCostEngineTest {
     }
 
     @Test
+    fun blendedFuelCalculatesDirectCostWithoutInventingLitres() {
+        val result = EmptySearchCostEngine.evaluate(
+            observedEmptySearchDistanceKm = 10.0,
+            fuelConsumptionLitersPer100Km = null,
+            fuelPriceEgpPerLiter = null,
+            maintenanceCostEgpPerKm = 1.5,
+            unobservedGapCount = 0,
+            blendedFuelCostEgpPerKm = 1.50,
+        )
+        assertEquals(EmptySearchCostStatus.READY, result.status)
+        assertNull(result.fuelLiters)
+        assertEquals(15.0, result.fuelCostEgp!!, 0.0001)
+        assertEquals(15.0, result.wearCostEgp!!, 0.0001)
+        assertEquals(30.0, result.knownCostSubtotalEgp!!, 0.0001)
+    }
+
+    @Test
     fun gpsGapMakesObservedSearchCostAnExplicitLowerBound() {
         val result = EmptySearchCostEngine.evaluate(
             observedEmptySearchDistanceKm = 10.0,
