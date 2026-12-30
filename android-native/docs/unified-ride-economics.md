@@ -62,12 +62,12 @@ The kernel separately exposes the platform fee and total deductions. It rejects 
 |---|---:|---|
 | Net shift target | EGP 1,000 | VERIFIED |
 | Rental | EGP 500 / shift | VERIFIED |
-| Fuel allowance | EGP 250 / shift | VERIFIED; whether it covers both CNG and petrol is UNKNOWN |
+| Fuel allowance | EGP 300 / shift | VERIFIED; whether it covers both CNG and petrol is UNKNOWN |
 | Shift duration | 480 minutes / 8 hours | VERIFIED |
 | Maximum shift distance | 200 km | VERIFIED |
 | Minimum offer net floor | EGP 10 / operating km | VERIFIED |
 
-Derived arithmetic (not separate driver statements): EGP 1,750 before platform commission = 1,000 + 500 + 250; EGP 218.75/hour = 1,750 ÷ 8; EGP 8.75/km = 1,750 ÷ 200. These planning ratios exclude platform commission and unmeasured costs and must not be represented as net offer floors. The confirmed EGP 10/km floor is a separate net-per-operating-kilometre rule.
+Derived arithmetic (not separate driver statements): EGP 1,800 before platform commission = 1,000 + 500 + 300; EGP 225.00/hour = 1,800 ÷ 8; EGP 9.00/km = 1,800 ÷ 200. These planning ratios exclude platform commission and unmeasured costs and must not be represented as net offer floors. The confirmed EGP 10/km floor is a separate net-per-operating-kilometre rule.
 
 Platform charges:
 - Uber: EGP 100 for each 10 completed rides (**VERIFIED**); EGP 10 per completed ride is only a straight-line allocation (**DERIVED**). The settlement scope (account or vehicle) is UNKNOWN.
@@ -78,7 +78,7 @@ Unconfirmed vehicle inputs:
 - EGP 800/full-day rental: **PROPOSED**, not an approved or driver-confirmed rate.
 - EGP 1.50/blended fuel EGP/km: **PROPOSED**, not measured or approved.
 - EGP 2.26/km wear reserve and any prior per-hour/soft-floor thresholds: **PROPOSED**.
-- The EGP 250 shift fuel allowance is the currently confirmed fuel budget; whether it includes CNG as well as petrol remains UNKNOWN.
+- The EGP 300 shift fuel allowance is the currently confirmed fuel budget; whether it includes CNG as well as petrol remains UNKNOWN.
 
 Missing or stale source values stay UNKNOWN and produce NEEDS_DATA. The LLM must not calculate or invent financial values. These inputs are policy facts and the deterministic kernel is the only calculation authority.
 

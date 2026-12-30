@@ -18,17 +18,17 @@ Status: DRIVER-CONFIRMED PROFILE / V9 RENTAL INTERVAL + V7 GPS PHASE INTEGRATION
 |---|---:|---|
 | Net shift target | EGP 1,000 | VERIFIED |
 | Rental | EGP 500 / shift | VERIFIED |
-| Fuel allowance | EGP 250 / shift | VERIFIED; whether it includes CNG and petrol together is UNKNOWN |
+| Fuel allowance | EGP 300 / shift | VERIFIED; whether it includes CNG and petrol together is UNKNOWN |
 | Shift duration | 8 hours / 480 minutes | VERIFIED |
 | Maximum shift distance | 200 km | VERIFIED |
 | Offer net floor | EGP 10 / operating km | VERIFIED; applies to pickup + passenger trip + expected empty return |
 
 Derived planning figures (not independent captain statements):
-- EGP 1,750 before platform commission = EGP 1,000 net target + EGP 500 rental + EGP 250 fuel allowance.
-- EGP 218.75/hour = EGP 1,750 ÷ 8 hours.
-- EGP 8.75/km = EGP 1,750 ÷ 200 km.
+- EGP 1,800 before platform commission = EGP 1,000 net target + EGP 500 rental + EGP 300 fuel allowance.
+- EGP 225.00/hour = EGP 1,800 ÷ 8 hours.
+- EGP 9.00/km = EGP 1,800 ÷ 200 km.
 
-The derived EGP 1,750 is a pre-commission shift-revenue planning baseline, not a final gross-fare target: platform fees and unmeasured maintenance/other costs are not included. The derived EGP 8.75/km is not a substitute for the separately confirmed EGP 10/km net offer floor.
+The derived EGP 1,800 is a pre-commission shift-revenue planning baseline, not a final gross-fare target: platform fees and unmeasured maintenance/other costs are not included. The derived EGP 9.00/km is not a substitute for the separately confirmed EGP 10/km net offer floor.
 
 ### Confirmed platform charges
 
@@ -40,7 +40,7 @@ The derived EGP 1,750 is a pre-commission shift-revenue planning baseline, not a
 
 - Vehicle platform: Chery Arrizo 5, model year 2023; replacement Mitsubishi Lancer 1,800 cc engine and dual CNG + petrol operation are driver-reported.
 - Engine code, donor year, gearbox/ECU compatibility, CNG kit, exact consumption and petrol/CNG switching behavior remain UNKNOWN.
-- EGP 250/shift is the confirmed fuel allowance. Its coverage of both fuels is UNKNOWN; do not treat it as a measured per-kilometre cost.
+- EGP 300/shift is the confirmed fuel allowance. Its coverage of both fuels is UNKNOWN; do not treat it as a measured per-kilometre cost.
 - **PROPOSED:** EGP 1.50 per operating km as a blended CNG + petrol cost. It is not a confirmed or measured value and must not be prefilled as an approved vehicle cost.
 - **PROPOSED:** EGP 800 for a full-day rental. It is not a driver-confirmed rental mode and must not be treated as active.
 - **PROPOSED:** EGP 2.26/km maintenance/wear reserve until verified by complete service-cost and distance records.
@@ -49,11 +49,11 @@ No example contribution/profit calculation is presented because the unmeasured v
 
 ## Fuel measurement and fallback policy
 
-- Keep the captain's EGP 250/shift fuel allowance as a shift budget with source provenance. Whether it includes both CNG and petrol is UNKNOWN.
+- Keep the captain's EGP 300/shift fuel allowance as a shift budget with source provenance. Whether it includes both CNG and petrol is UNKNOWN.
 - CNG consumption in m³/100 km and petrol consumption in L/100 km remain UNKNOWN until measured independently on this exact engine conversion.
 - EGP 1.50/km blended fuel remains a **PROPOSED** alternative only. Do not prefill it, infer it from fuel prices, or silently turn it into an approved rate.
 - Measure CNG and petrol quantities/prices independently; never convert cubic metres to litres or substitute factory Arrizo 5 / generic Lancer consumption figures.
-- If an offer requires an unavailable fuel cost or a reliable allocation from the EGP 250 shift allowance cannot be established, return NEEDS_DATA rather than inventing a zero or a per-kilometre rate.
+- If an offer requires an unavailable fuel cost or a reliable allocation from the EGP 300 shift allowance cannot be established, return NEEDS_DATA rather than inventing a zero or a per-kilometre rate.
 
 ## Runtime implementation state — branch only
 
@@ -88,18 +88,18 @@ The Safety boundaries:
 - EGP 800/full-day rental is PROPOSED and must not appear as an approved mode/default. A full-day amount and coverage remain unconfigured until the captain confirms them.
 - The rental-period ledger stores timed, non-overlapping intervals. Manual entries require start/end offsets from rental-period start; GPS foreground-service phase changes append pickup, passenger, empty-return, reposition, and search/wait intervals with deterministic IDs. The driver still records idle/unused periods manually. Timed intervals cannot overlap, exceed paid coverage, or mismatch duration/window; legacy duration-only entries cannot be mixed with timed entries until corrected/re-entered.
 - The EGP 2.26/km maintenance reserve remains PROPOSED; this PR does not establish it as a measured cost.
-- The verified EGP 1,000 net shift target, EGP 500 shift rent, EGP 250 fuel allowance, 480-minute shift, 200-km cap and EGP 10/km net floor must be distinguished from any proposed rates.
+- The verified EGP 1,000 net shift target, EGP 500 shift rent, EGP 300 fuel allowance, 480-minute shift, 200-km cap and EGP 10/km net floor must be distinguished from any proposed rates.
 - No financial value may be invented by an LLM. The deterministic ca## Captain ride and shift decision policy — inputs verified; runtime activation still subject to tests
 
-1. Maintain the captain's shift target as **EGP 1,000 net** over an **8-hour / 480-minute** shift, with **EGP 500** rent and **EGP 250** fuel allowance. Whether the fuel allowance covers CNG plus petrol remains UNKNOWN.
-2. The derived EGP 1,750 before platform commission, EGP 218.75/hour and EGP 8.75/km are planning arithmetic only. Do not confuse them with net earnings or an offer-level net floor; commission and unmeasured vehicle costs remain additional.
+1. Maintain the captain's shift target as **EGP 1,000 net** over an **8-hour / 480-minute** shift, with **EGP 500** rent and **EGP 300** fuel allowance. Whether the fuel allowance covers CNG plus petrol remains UNKNOWN.
+2. The derived EGP 1,800 before platform commission, EGP 225.00/hour and EGP 9.00/km are planning arithmetic only. Do not confuse them with net earnings or an offer-level net floor; commission and unmeasured vehicle costs remain additional.
 3. The confirmed offer floor is **EGP 10 net per total operating kilometre**. Total operating kilometres include pickup approach + passenger trip + expected empty return. The shift distance ceiling is **200 km**; when the remaining shift budget is unknown or exceeded, do not recommend ACCEPT.
 4. Calculate payout using the explicit fare basis. Deduct the applicable platform charge once only:
    - Uber: EGP 100 per 10 completed rides; EGP 10/ride is a derived allocation, not a separate commission promise.
    - DiDi: 8% + EGP 8–16 variable charge. The fixed-fee selection rule remains UNKNOWN/PROPOSED; do not infer a time band.
    - Other platforms have no approved schedule and must return NEEDS_DATA / POLICY_UNAVAILABLE rather than a generic deduction.
 5. Allocate the EGP 500 shift rental once over the confirmed 480-minute coverage; never deduct the complete amount on every ride. Missing time or a non-standard coverage interval needs a sourced value.
-6. The EGP 250 fuel amount is a shift allowance, not a measured EGP/km rate. Do not combine it with a guessed CNG coverage split. The EGP 1.50/km blended rate remains PROPOSED; EGP 800/full-day rent remains PROPOSED. The EGP 2.26/km wear reserve remains PROPOSED.
+6. The EGP 300 fuel amount is a shift allowance, not a measured EGP/km rate. Do not combine it with a guessed CNG coverage split. The EGP 1.50/km blended rate remains PROPOSED; EGP 800/full-day rent remains PROPOSED. The EGP 2.26/km wear reserve remains PROPOSED.
 7. ACCEPT / WAIT / SKIP outputs are advice only. Use NEEDS_DATA whenever fare basis, platform fee, a required route/time leg or cost source is missing. Never substitute zero for UNKNOWN.
 8. No auto-accept, auto-reject, cancellation, navigation or vehicle control is permitted. The captain confirms all ride actions.
 
@@ -112,7 +112,7 @@ nd in-motion cost output on a physical Android device.
 1. Record the installed engine code stamped on the engine block or in valid service/registration documents; record donor model/year if known.
 2. Record the transmission, ECU, CNG conversion-kit type, and whether the system starts on petrol before switching to CNG.
 3. For a representative operating window, record odometer and CNG refill quantity in m³; record petrol litres independently over the same window.
-4. Retain the EGP 250/shift allowance as a captain-reported shift budget. Confirm whether it includes both fuels before allocating it between CNG and petrol.
+4. Retain the EGP 300/shift allowance as a captain-reported shift budget. Confirm whether it includes both fuels before allocating it between CNG and petrol.
 5. Repeat over representative windows including Cairo traffic and air-conditioning use. Save observation date, distance, quantities, prices, route mix and fuel mode.
 6. Compute measured blended EGP/km only from observed quantities and prices. Compare it with the EGP 1.50/km **PROPOSED** planning hypothesis; do not use that hypothesis as a default.
 7. Keep the EGP 500 shift rent separate from the fuel allowance and per-kilometre maintenance costs. Do not activate the EGP 800/full-day proposal until explicitly confirmed.
