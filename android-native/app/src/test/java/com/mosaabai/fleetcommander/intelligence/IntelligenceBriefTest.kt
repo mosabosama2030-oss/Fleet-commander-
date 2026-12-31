@@ -8,6 +8,11 @@ import org.junit.Test
 /**
  * The brief is the only text a language model will see, so its exact shape is
  * pinned here: one known shift, one empty shift, one mixed run, and the budget.
+ *
+ * The exact-text tests read one family (sensing) on purpose. The composer takes a
+ * signal list, not a family, so pinning the whole registry would make this suite
+ * fail every time a new family lands - which is what happened when L2 arrived.
+ * The registry-wide behaviour is covered by [theWholeRegistryStillFitsTheBudget].
  */
 class IntelligenceBriefTest {
     private val now = 1_000_000L
@@ -58,7 +63,10 @@ class IntelligenceBriefTest {
     @Test
     fun buildsTheExactBriefForAKnownShift() {
         val snapshot = snapshot()
-        val brief = IntelligenceBriefComposer.compose(IntelligenceRegistry.runAll(snapshot), snapshot)
+        val brief = IntelligenceBriefComposer.compose(
+            IntelligenceRegistry.runAll(snapshot, IntelligenceFamily.SENSING),
+            snapshot,
+        )
 
         assertEquals("إيقاع متوسط", brief.stateArabic)
         assertEquals("البريف: إيقاع متوسط (61٪) • نشط 10 من 10", brief.headerArabic)
@@ -77,7 +85,7 @@ class IntelligenceBriefTest {
     @Test
     fun everyNumberInTheBriefComesFromASignalOrTheShiftBounds() {
         val snapshot = snapshot()
-        val signals = IntelligenceRegistry.runAll(snapshot)
+        val signals = IntelligenceRegistry.runAll(snapshot, IntelligenceFamily.SENSING)
         val brief = IntelligenceBriefComposer.compose(signals, snapshot)
 
         val signalValues = signals.mapNotNull { it.valueArabic.takeIf { _ -> it.status == AlgorithmRunStatus.ACTIVE } }
@@ -93,7 +101,10 @@ class IntelligenceBriefTest {
     @Test
     fun anEmptyShiftSaysItIsWaitingInsteadOfInventingNumbers() {
         val empty = IntelligenceSnapshot(nowEpochMillis = now)
-        val brief = IntelligenceBriefComposer.compose(IntelligenceRegistry.runAll(empty), empty)
+        val brief = IntelligenceBriefComposer.compose(
+            IntelligenceRegistry.runAll(empty, IntelligenceFamily.SENSING),
+            empty,
+        )
 
         assertEquals(IntelligenceBriefComposer.STATE_WAITING, brief.stateArabic)
         assertEquals("البريف: بانتظار بيانات • نشط 0 من 10", brief.headerArabic)
@@ -122,7 +133,7 @@ class IntelligenceBriefTest {
     fun aMixedRunCountsWhatIsMissingBesideWhatIsLive() {
         // Two trips are enough for Kalman but not for the moving averages.
         val twoTrips = snapshot(nets = listOf(100.0, 120.0), zones = listOf("nasr-city", "nasr-city"))
-        val signals = IntelligenceRegistry.runAll(twoTrips)
+        val signals = IntelligenceRegistry.runAll(twoTrips, IntelligenceFamily.SENSING)
         val brief = IntelligenceBriefComposer.compose(signals, twoTrips)
 
         assertTrue(brief.activeCount in 1..9)
@@ -135,7 +146,7 @@ class IntelligenceBriefTest {
     fun theLineBudgetCapsHowMuchASmallModelSees() {
         val snapshot = snapshot()
         val brief = IntelligenceBriefComposer.compose(
-            IntelligenceRegistry.runAll(snapshot),
+            IntelligenceRegistry.runAll(snapshot, IntelligenceFamily.SENSING),
             snapshot,
             maxLines = 3,
         )
@@ -146,7 +157,7 @@ class IntelligenceBriefTest {
     fun theCharacterBudgetTruncatesInsteadOfOverflowing() {
         val snapshot = snapshot()
         val brief = IntelligenceBriefComposer.compose(
-            IntelligenceRegistry.runAll(snapshot),
+            IntelligenceRegistry.runAll(snapshot, IntelligenceFamily.SENSING),
             snapshot,
             maxCharacters = 120,
         )
@@ -185,6 +196,23 @@ class IntelligenceBriefTest {
             IntelligenceSnapshot(nowEpochMillis = now),
         )
         assertEquals(IntelligenceBriefComposer.STATE_WEAK, weak.stateArabic)
+    }
+
+    @Test
+    fun theWholeRegistryStillFitsTheBudget() {
+        val snapshot = snapshot()
+        val signals = IntelligenceRegistry.runAll(snapshot)
+        val brief = IntelligenceBriefComposer.compose(signals, snapshot)
+
+        assertEquals(
+            "every registered algorithm is accounted for",
+            signals.size,
+            brief.activeCount + brief.missingCount + brief.invalidCount,
+        )
+        assertTrue(brief.fitsBudget)
+        assertTrue(brief.characterCount <= IntelligenceBriefComposer.DEFAULT_MAX_CHARACTERS)
+        assertTrue(brief.lines.size <= 2 + IntelligenceBriefComposer.DEFAULT_MAX_LINES + 1)
+        assertTrue(brief.headerArabic.endsWith(" • نشط " + brief.activeCount + " من " + signals.size))
     }
 
     @Test
