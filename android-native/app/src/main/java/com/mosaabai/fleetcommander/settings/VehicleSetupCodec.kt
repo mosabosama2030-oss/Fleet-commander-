@@ -15,6 +15,7 @@ object VehicleSetupCodec {
     private const val KEY_PETROL_PRICE = "petrolPriceEgpPerLitre"
     private const val KEY_PETROL_KM = "petrolKmPerLitre"
     private const val KEY_GAS_SHARE = "gasSharePercent"
+    private const val KEY_IDLE_PETROL = "idlePetrolEgpPerShift"
     private const val KEY_NET_TARGET = "netTargetEgpPerShift"
     private const val KEY_RENT = "rentEgpPerShift"
     private const val KEY_SHIFT_HOURS = "shiftHours"
@@ -31,6 +32,7 @@ object VehicleSetupCodec {
             appendNumber(KEY_PETROL_PRICE, setup.petrolPriceEgpPerLitre)
             appendNumber(KEY_PETROL_KM, setup.petrolKmPerLitre)
             appendNumber(KEY_GAS_SHARE, setup.gasSharePercent)
+            appendNumber(KEY_IDLE_PETROL, setup.idlePetrolEgpPerShift)
             appendNumber(KEY_NET_TARGET, setup.netTargetEgpPerShift)
             appendNumber(KEY_RENT, setup.rentEgpPerShift)
             appendNumber(KEY_SHIFT_HOURS, setup.shiftHours)
@@ -51,6 +53,7 @@ object VehicleSetupCodec {
         var petrolPrice: Double? = null
         var petrolKm: Double? = null
         var gasShare: Double? = null
+        var idlePetrol: Double? = null
         var netTarget: Double? = null
         var rent: Double? = null
         var shiftHours: Double? = null
@@ -71,6 +74,7 @@ object VehicleSetupCodec {
                 KEY_PETROL_PRICE -> petrolPrice = value.toDoubleOrNull() ?: return null
                 KEY_PETROL_KM -> petrolKm = value.toDoubleOrNull() ?: return null
                 KEY_GAS_SHARE -> gasShare = value.toDoubleOrNull() ?: return null
+                KEY_IDLE_PETROL -> idlePetrol = value.toDoubleOrNull() ?: return null
                 KEY_NET_TARGET -> netTarget = value.toDoubleOrNull() ?: return null
                 KEY_RENT -> rent = value.toDoubleOrNull() ?: return null
                 KEY_SHIFT_HOURS -> shiftHours = value.toDoubleOrNull() ?: return null
@@ -88,6 +92,7 @@ object VehicleSetupCodec {
                 petrolPriceEgpPerLitre = petrolPrice,
                 petrolKmPerLitre = petrolKm,
                 gasSharePercent = gasShare,
+                idlePetrolEgpPerShift = idlePetrol,
                 netTargetEgpPerShift = netTarget,
                 rentEgpPerShift = rent,
                 shiftHours = shiftHours,

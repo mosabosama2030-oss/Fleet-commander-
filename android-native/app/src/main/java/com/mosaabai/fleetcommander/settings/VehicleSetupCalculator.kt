@@ -20,6 +20,13 @@ enum class VehicleSetupStatus {
  * Every figure the app derives from a [VehicleSetup]. All money is EGP, all
  * distances are kilometres and all time is hours unless a field says otherwise.
  *
+ * The fuel cost is deliberately split in two, because the car drives on gas and
+ * still burns petrol while warming up and idling:
+ * - [operatingFuelCostPerKmEgp]: what the driven fuel costs per kilometre;
+ * - [idlePetrolCostPerKmEgp]: the shift's warm-up petrol spread over the allowed
+ *   kilometres;
+ * - [fuelCostPerKmEgp]: the two added together, and the figure the engines must use.
+ *
  * [requiredGrossPerKmEgp] and [requiredGrossPerHourEgp] are gross takings before the
  * platform fee: they already carry the net target, the rent and the fuel for the
  * allowed kilometres. [netPerKmEgp] and [netPerHourEgp] are the captain's own share.
@@ -27,6 +34,9 @@ enum class VehicleSetupStatus {
 data class VehicleSetupNumbers(
     val gasCostPerKmEgp: Double? = null,
     val petrolCostPerKmEgp: Double? = null,
+    val operatingFuelCostPerKmEgp: Double,
+    val idlePetrolCostPerKmEgp: Double,
+    val idlePetrolEgpPerShift: Double,
     val fuelCostPerKmEgp: Double,
     val fuelCostPerShiftEgp: Double,
     val grossNeededPerShiftEgp: Double,
@@ -34,6 +44,8 @@ data class VehicleSetupNumbers(
     val requiredGrossPerHourEgp: Double,
     val netPerKmEgp: Double,
     val netPerHourEgp: Double,
+    /** False while the captain has not entered warm-up petrol; it is then counted as zero, visibly. */
+    val idlePetrolEntered: Boolean = false,
 )
 
 data class VehicleSetupAssessment(
@@ -51,8 +63,12 @@ data class VehicleSetupAssessment(
  * Deterministic derivation of the captain's operating numbers.
  *
  * Fuel cost per kilometre is a division of the price the captain pays by the
- * distance his car actually covers on that unit, never a remembered rate. When the
- * car runs on both fuels the two costs are blended by the entered kilometre share.
+ * distance his car actually covers on that unit, never a remembered rate:
+ *
+ *     EGP per km = (price per unit / km per unit) + (warm-up petrol per shift / allowed km)
+ *
+ * When the car runs on both fuels the two driven costs are blended by the entered
+ * kilometre share before the warm-up petrol is added.
  */
 object VehicleSetupCalculator {
     const val MIN_PRICE_EGP_PER_UNIT = 0.01
@@ -62,13 +78,14 @@ object VehicleSetupCalculator {
     const val MIN_KM_PER_LITRE = 2.0
     const val MAX_KM_PER_LITRE = 50.0
     const val MAX_TARGET_OR_RENT_EGP = 100_000.0
+    const val MAX_IDLE_PETROL_EGP_PER_SHIFT = 10_000.0
     const val MIN_SHIFT_HOURS = 0.25
     const val MAX_SHIFT_HOURS = 24.0
     const val MIN_ALLOWED_KM_PER_SHIFT = 1.0
     const val MAX_ALLOWED_KM_PER_SHIFT = 2_000.0
 
     fun assess(setup: VehicleSetup): VehicleSetupAssessment {
-        val issues = ArrayList<VehicleSetupIssue>(9)
+        val issues = ArrayList<VehicleSetupIssue>(10)
         val needsGas = setup.fuelMode == FuelMode.GAS || setup.fuelMode == FuelMode.BOTH
         val needsPetrol = setup.fuelMode == FuelMode.PETROL || setup.fuelMode == FuelMode.BOTH
 
@@ -113,6 +130,15 @@ object VehicleSetupCalculator {
                 issues,
             )
         }
+        // Optional on purpose: the captain may not know his warm-up petrol yet, and
+        // the derivation then shows an explicit zero instead of blocking the screen.
+        checkOptionalRange(
+            setup.idlePetrolEgpPerShift,
+            0.0,
+            MAX_IDLE_PETROL_EGP_PER_SHIFT,
+            VehicleSetupField.IDLE_PETROL_PER_SHIFT,
+            issues,
+        )
         checkRange(
             setup.netTargetEgpPerShift,
             0.0,
@@ -166,7 +192,7 @@ object VehicleSetupCalculator {
         } else {
             null
         }
-        val fuelCostPerKm = when (setup.fuelMode) {
+        val operatingFuelCostPerKm = when (setup.fuelMode) {
             FuelMode.GAS -> requireNotNull(gasCostPerKm)
             FuelMode.PETROL -> requireNotNull(petrolCostPerKm)
             FuelMode.BOTH -> {
@@ -175,6 +201,9 @@ object VehicleSetupCalculator {
                     requireNotNull(petrolCostPerKm) * (1.0 - gasShare)
             }
         }
+        val idlePetrolPerShift = setup.idlePetrolEgpPerShift ?: 0.0
+        val idlePetrolCostPerKm = idlePetrolPerShift / allowedKm
+        val fuelCostPerKm = operatingFuelCostPerKm + idlePetrolCostPerKm
         if (!listOfNotNull(gasCostPerKm, petrolCostPerKm, fuelCostPerKm).all(Double::isFinite)) {
             return VehicleSetupAssessment(status = VehicleSetupStatus.INVALID_INPUT)
         }
@@ -184,6 +213,9 @@ object VehicleSetupCalculator {
         val numbers = VehicleSetupNumbers(
             gasCostPerKmEgp = gasCostPerKm,
             petrolCostPerKmEgp = petrolCostPerKm,
+            operatingFuelCostPerKmEgp = operatingFuelCostPerKm,
+            idlePetrolCostPerKmEgp = idlePetrolCostPerKm,
+            idlePetrolEgpPerShift = idlePetrolPerShift,
             fuelCostPerKmEgp = fuelCostPerKm,
             fuelCostPerShiftEgp = fuelCostPerShift,
             grossNeededPerShiftEgp = grossNeededPerShift,
@@ -191,6 +223,7 @@ object VehicleSetupCalculator {
             requiredGrossPerHourEgp = grossNeededPerShift / shiftHours,
             netPerKmEgp = netTarget / allowedKm,
             netPerHourEgp = netTarget / shiftHours,
+            idlePetrolEntered = setup.idlePetrolEgpPerShift != null,
         )
         return VehicleSetupAssessment(status = VehicleSetupStatus.READY, numbers = numbers)
     }
@@ -206,6 +239,20 @@ object VehicleSetupCalculator {
             issues += VehicleSetupIssue(field, VehicleSetupIssueKind.MISSING)
             return
         }
+        if (!value.isFinite() || value < minimum || value > maximum) {
+            issues += VehicleSetupIssue(field, VehicleSetupIssueKind.OUT_OF_RANGE)
+        }
+    }
+
+    /** Accepts an absent value; only a present value is range-checked. */
+    private fun checkOptionalRange(
+        value: Double?,
+        minimum: Double,
+        maximum: Double,
+        field: VehicleSetupField,
+        issues: MutableList<VehicleSetupIssue>,
+    ) {
+        if (value == null) return
         if (!value.isFinite() || value < minimum || value > maximum) {
             issues += VehicleSetupIssue(field, VehicleSetupIssueKind.OUT_OF_RANGE)
         }

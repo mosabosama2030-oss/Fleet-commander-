@@ -23,6 +23,7 @@ enum class VehicleSetupField {
     PETROL_PRICE_PER_LITRE,
     PETROL_KM_PER_LITRE,
     GAS_SHARE_PERCENT,
+    IDLE_PETROL_PER_SHIFT,
     NET_TARGET_PER_SHIFT,
     RENT_PER_SHIFT,
     SHIFT_HOURS,
@@ -58,6 +59,13 @@ data class VehicleSetup(
     val petrolKmPerLitre: Double? = null,
     /** Share of the shift's kilometres driven on gas when [fuelMode] is [FuelMode.BOTH]. */
     val gasSharePercent: Double? = null,
+    /**
+     * Petrol the engine burns while warming up and idling across one shift, in EGP.
+     * The car drives on gas but still draws petrol, so this is a separate line and
+     * not folded into the gas burn rate. Empty means the captain has not entered it
+     * yet; the derivation then shows it as an explicit, visible zero.
+     */
+    val idlePetrolEgpPerShift: Double? = null,
     val netTargetEgpPerShift: Double? = DEFAULT_NET_TARGET_EGP_PER_SHIFT,
     val rentEgpPerShift: Double? = DEFAULT_RENT_EGP_PER_SHIFT,
     val shiftHours: Double? = DEFAULT_SHIFT_HOURS,
@@ -75,6 +83,7 @@ data class VehicleSetup(
             petrolPriceEgpPerLitre = null,
             petrolKmPerLitre = null,
             gasSharePercent = null,
+            idlePetrolEgpPerShift = null,
             netTargetEgpPerShift = null,
             rentEgpPerShift = null,
             shiftHours = null,

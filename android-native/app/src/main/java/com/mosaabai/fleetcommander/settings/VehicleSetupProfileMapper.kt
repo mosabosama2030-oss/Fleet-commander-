@@ -8,6 +8,9 @@ import com.mosaabai.fleetcommander.operations.VehicleRentalMode
  * engines already read, so the app decides with the same numbers the setup screen
  * shows.
  *
+ * The blended figure already includes the shift's warm-up petrol, so the engines
+ * decide with the same total the setup screen shows.
+ *
  * Fuel is handed over in whichever form the profile can carry exactly:
  * - petrol only: the litre pair (litres per 100 km and EGP per litre);
  * - gas, or gas and petrol together: the blended EGP-per-km figure, because a
