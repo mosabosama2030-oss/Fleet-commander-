@@ -1,0 +1,246 @@
+package com.mosaabai.fleetcommander.ui
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.mosaabai.fleetcommander.driving.DrivingPhase
+import com.mosaabai.fleetcommander.driving.DrivingTelemetryEventBus
+import com.mosaabai.fleetcommander.driving.DrivingTelemetrySnapshot
+import com.mosaabai.fleetcommander.notifications.RideDistanceMeaning
+import com.mosaabai.fleetcommander.notifications.RideOfferEvent
+import com.mosaabai.fleetcommander.notifications.RideOfferEventBus
+import com.mosaabai.fleetcommander.notifications.RideOfferParseStatus
+import com.mosaabai.fleetcommander.notifications.RideProvider
+import com.mosaabai.fleetcommander.operations.DriverOperationsStore
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.FileOutputStream
+import java.security.MessageDigest
+
+/**
+ * Renders the app's own Compose screens on the JVM (Robolectric native graphics) and writes PNGs.
+ *
+ * Every pixel comes from the production composables in this module: nothing is mocked, redrawn,
+ * or generated from a design file. The PNGs are uploaded as a CI artifact by
+ * `.github/workflows/android-native-build.yml`.
+ *
+ * Each capture also prints a size, byte count, SHA-256, colour spread and a coarse luminance
+ * map, and fails if the image is blank, so an empty render can never be reported as a screenshot.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [36], qualifiers = "w411dp-h891dp-420dpi")
+class ScreenshotCaptureTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private fun outputDir(): File =
+        File(System.getProperty("fc.screenshot.dir") ?: "build/screenshots").apply { mkdirs() }
+
+    /**
+     * Gives real background work (file IO on Dispatchers.IO) time to land and pushes frames
+     * manually. Auto-advance is off because the assistant orb runs an infinite animation.
+     */
+    private fun settle(rounds: Int = 20, pauseMillis: Long = 50L) {
+        repeat(rounds) {
+            Thread.sleep(pauseMillis)
+            composeRule.mainClock.advanceTimeBy(32L)
+            composeRule.waitForIdle()
+        }
+    }
+
+    private fun capture(name: String) {
+        val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
+        val file = File(outputDir(), name)
+        FileOutputStream(file).use { stream ->
+            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) { "PNG encode failed: $name" }
+        }
+        report(name, file, bitmap)
+    }
+
+    private fun report(name: String, file: File, bitmap: Bitmap) {
+        val digest = MessageDigest.getInstance("SHA-256")
+            .digest(file.readBytes())
+            .joinToString("") { "%02x".format(it) }
+        val colours = HashSet<Int>()
+        var minLuminance = 255
+        var maxLuminance = 0
+        var y = 0
+        while (y < bitmap.height) {
+            var x = 0
+            while (x < bitmap.width) {
+                val pixel = bitmap.getPixel(x, y)
+                if (colours.size < 4096) colours.add(pixel)
+                val luminance = luminanceOf(pixel)
+                if (luminance < minLuminance) minLuminance = luminance
+                if (luminance > maxLuminance) maxLuminance = luminance
+                x += 4
+            }
+            y += 4
+        }
+        println(
+            "FC-SCREENSHOT name=$name file=${file.absolutePath} size=${bitmap.width}x${bitmap.height} " +
+                "bytes=${file.length()} sha256=$digest distinctColours>=${colours.size} " +
+                "luminance=$minLuminance..$maxLuminance"
+        )
+        check(file.length() > 2_000L) { "suspiciously small PNG: $name (${file.length()} bytes)" }
+        check(maxLuminance - minLuminance > 40) {
+            "flat image, nothing was rendered: $name (luminance $minLuminance..$maxLuminance)"
+        }
+        println("FC-SCREENSHOT-MAP $name")
+        println(luminanceMap(bitmap))
+    }
+
+    private fun luminanceOf(pixel: Int): Int {
+        val red = (pixel shr 16) and 0xFF
+        val green = (pixel shr 8) and 0xFF
+        val blue = pixel and 0xFF
+        return (red * 299 + green * 587 + blue * 114) / 1000
+    }
+
+    private fun luminanceMap(bitmap: Bitmap): String {
+        val columns = 56
+        val rows = 28
+        val ramp = " .:-=+*#%@"
+        val builder = StringBuilder()
+        for (row in 0 until rows) {
+            for (column in 0 until columns) {
+                val startX = column * bitmap.width / columns
+                val startY = row * bitmap.height / rows
+                val endX = ((column + 1) * bitmap.width / columns).coerceAtMost(bitmap.width)
+                val endY = ((row + 1) * bitmap.height / rows).coerceAtMost(bitmap.height)
+                var total = 0L
+                var samples = 0
+                var y = startY
+                while (y < endY) {
+                    var x = startX
+                    while (x < endX) {
+                        total += luminanceOf(bitmap.getPixel(x, y))
+                        samples++
+                        x += 3
+                    }
+                    y += 3
+                }
+                val average = if (samples == 0) 0 else (total / samples).toInt()
+                builder.append(ramp[average * (ramp.length - 1) / 255])
+            }
+            builder.append('\n')
+        }
+        return builder.toString()
+    }
+
+    /** A live Uber offer plus the empty-search phase, so the decision card really evaluates one. */
+    private fun publishLiveSampleOffer() {
+        RideOfferEventBus.initializeLatestTimestamp(null)
+        val now = System.currentTimeMillis()
+        DrivingTelemetryEventBus.publish(
+            DrivingTelemetrySnapshot(
+                phase = DrivingPhase.SEARCHING_EMPTY,
+                lastFixEpochMillis = now,
+                updatedAtEpochMillis = now,
+            )
+        )
+        val published = RideOfferEventBus.publish(
+            RideOfferEvent(
+                id = "screenshot-offer-1",
+                provider = RideProvider.UBER,
+                sourcePackage = RideProvider.UBER.packageName,
+                receivedAtEpochMillis = now,
+                fareAmount = 84.0,
+                currency = "EGP",
+                distanceKm = 12.4,
+                distanceMeaning = RideDistanceMeaning.TRIP,
+                pickup = "مدينة نصر",
+                destination = "المعادي",
+                parseStatus = RideOfferParseStatus.DETECTED_WITH_DETAILS,
+            )
+        )
+        println("FC-SCREENSHOT-SETUP live offer published=$published")
+    }
+
+    @Test
+    fun commanderScreenDark() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent { FleetCommanderApp() }
+        settle()
+        capture("01-command-center-dark.png")
+    }
+
+    @Test
+    fun offersScreenWithVerdictDark() {
+        publishLiveSampleOffer()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent { FleetCommanderApp() }
+        settle(8)
+        composeRule.onNodeWithText("الرحلات").performClick()
+        settle(24)
+        capture("02-offers-verdict-dark.png")
+    }
+
+    @Test
+    fun decisionCardDark() {
+        publishLiveSampleOffer()
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            val context = LocalContext.current
+            val store = remember { DriverOperationsStore(context.applicationContext) }
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Color(0xFF42E6D0),
+                    secondary = Color(0xFF8C7CFF),
+                    background = Color(0xFF07121B),
+                    surface = Color(0xFF10212D),
+                    onPrimary = Color(0xFF07121B),
+                    onBackground = Color(0xFFEAF4F7),
+                    onSurface = Color(0xFFEAF4F7),
+                ),
+            ) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF07121B)) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .verticalScroll(rememberScrollState())
+                                .padding(12.dp),
+                        ) {
+                            LiveShiftDecisionPanel(
+                                driverOperationsStore = store,
+                                vehicleProfileRevision = 0,
+                                voiceOutputEnabled = false,
+                                onSpeak = {},
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        settle(24)
+        capture("03-decision-card-dark.png")
+    }
+}
