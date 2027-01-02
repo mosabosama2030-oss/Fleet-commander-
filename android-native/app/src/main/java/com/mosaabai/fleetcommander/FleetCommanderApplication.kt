@@ -2,9 +2,11 @@ package com.mosaabai.fleetcommander
 
 import android.app.Application
 import com.mosaabai.fleetcommander.safety.FleetCrashGuardian
+import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.settings.VehicleSetup
 import com.mosaabai.fleetcommander.settings.VehicleSetupDocument
 import com.mosaabai.fleetcommander.settings.VehicleSetupStore
+import com.mosaabai.fleetcommander.settings.toOperatingProfile
 
 /**
  * Installs the crash log before any screen is composed, so a failure during
@@ -27,8 +29,19 @@ class FleetCommanderApplication : Application() {
      * profile he already saved is never overwritten.
      */
     private fun seedVehicleProfile() {
-        val store = VehicleSetupStore(this)
-        if (store.load() != null) return
-        store.save(VehicleSetupDocument(setup = VehicleSetup.DEFAULTS, savedAtEpochMillis = System.currentTimeMillis()))
+        val setupStore = VehicleSetupStore(this)
+        val saved = setupStore.load()
+        val setup = saved?.setup ?: VehicleSetup.DEFAULTS
+        val now = System.currentTimeMillis()
+        if (saved == null) {
+            setupStore.save(VehicleSetupDocument(setup = setup, savedAtEpochMillis = now))
+        }
+        // The verdict reads the operating profile, not the setup screen's file, so the
+        // same figures have to land there too — otherwise the first offer is answered
+        // with «بيانات ناقصة» even though every number is already on the phone.
+        val operations = DriverOperationsStore(this)
+        if (operations.load().vehicleProfile == null) {
+            setup.toOperatingProfile(updatedAtEpochMillis = now)?.let(operations::saveVehicleProfile)
+        }
     }
 }
