@@ -102,6 +102,7 @@ fun LiveShiftDecisionPanel(
     var emptyReturnDistance by remember { mutableStateOf("") }
     var emptyReturnDuration by remember { mutableStateOf("") }
     var durationMinutes by remember { mutableStateOf("") }
+    var pickupMinutes by remember { mutableStateOf("") }
     var otherCosts by remember { mutableStateOf("") }
 
     LaunchedEffect(driverOperationsStore, vehicleProfileRevision) {
@@ -139,6 +140,7 @@ fun LiveShiftDecisionPanel(
                 emptyReturnDistance = ""
                 emptyReturnDuration = ""
                 durationMinutes = ""
+                pickupMinutes = ""
                 otherCosts = ""
                 processedOfferId = null
                 decisionState = ShiftDecisionSessionState()
@@ -182,7 +184,7 @@ fun LiveShiftDecisionPanel(
     LaunchedEffect(
         currentOffer, isLiveSignal, vehicleProfile, fareOverride, fareBasis,
         commissionPercent, pickupDistance, tripDistance, emptyReturnDistance,
-        emptyReturnDuration, durationMinutes, otherCosts, telemetry.phase, telemetry.lastFixEpochMillis,
+        emptyReturnDuration, durationMinutes, pickupMinutes, otherCosts, telemetry.phase, telemetry.lastFixEpochMillis,
         telemetry.zoneCellId, telemetry.zoneEnteredAtEpochMillis, telemetry.zoneResolution,
     ) {
         val offer = currentOffer ?: return@LaunchedEffect
@@ -210,6 +212,7 @@ fun LiveShiftDecisionPanel(
             emptyReturnDistanceKm = manualNumber(emptyReturnDistance),
             emptyReturnDurationMinutes = manualNumber(emptyReturnDuration),
             durationManualMinutes = manualNumber(durationMinutes),
+            pickupApproachDurationMinutes = manualNumber(pickupMinutes),
             fuelConsumptionLitersPer100Km = profileNumber(vehicleProfile?.fuelConsumptionLitersPer100Km),
             fuelPriceEgpPerLiter = profileNumber(vehicleProfile?.fuelPriceEgpPerLiter),
             maintenanceCostEgpPerKm = profileNumber(vehicleProfile?.maintenanceCostEgpPerKm),
@@ -578,6 +581,12 @@ fun LiveShiftDecisionPanel(
                     Modifier.fillMaxWidth(),
                 )
                 DecisionNumberField(
+                    "دقايق الاستلام (٤ في العرض مثلًا)",
+                    pickupMinutes,
+                    { pickupMinutes = it },
+                    Modifier.fillMaxWidth(),
+                )
+                DecisionNumberField(
                     "تكاليف أخرى (ج.م؛ اكتب 0 إن لم توجد)",
                     otherCosts,
                     { otherCosts = it },
@@ -642,6 +651,7 @@ private fun fieldArabicName(field: String): String = when (field) {
     "emptyReturnDistanceKm" -> "مسافة الرجوع الفارغ"
     "emptyReturnDurationMinutes" -> "زمن الرجوع الفارغ"
     "rideDurationMinutes" -> "زمن الرحلة بالراكب"
+    "pickupApproachDurationMinutes" -> "دقايق الاستلام"
     "totalDurationMinutes" -> "زمن دورة التشغيل"
     "fuelConsumptionLitersPer100Km" -> "استهلاك الوقود"
     "fuelPriceEgpPerLiter" -> "سعر الوقود"
