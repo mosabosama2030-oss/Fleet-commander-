@@ -87,7 +87,7 @@ jobs:
       # Temporary review copy: the artifact needs a GitHub login to download, these PNGs do not.
       # Remove the screenshots/ folder (and this step) once review is done.
       - name: Commit screenshots for review
-        if: always() && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/agent/')
+        if: always() && startsWith(github.ref, 'refs/heads/agent/')
         run: |
           set -e
           if [ ! -d app/build/screenshots ]; then
