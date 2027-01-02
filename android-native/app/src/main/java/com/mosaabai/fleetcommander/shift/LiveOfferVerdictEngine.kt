@@ -196,6 +196,11 @@ object LiveOfferVerdictEngine {
                 if (applied.labelsArabic.isNotEmpty()) {
                     append(" ").append(applied.labelsArabic.joinToString(" · ")).append(".")
                 }
+                // Zero is the captain's own assumption, not a measured figure. Say so
+                // on the card instead of letting it pass as a real cost.
+                if (context.maintenanceCostEgpPerKm == 0.0) {
+                    append(" الصيانة ٠ — مش محسوبة، عدّلها لو عايز.")
+                }
             },
             netEgp = round(net),
             netPerHourEgp = round(netPerHour),
