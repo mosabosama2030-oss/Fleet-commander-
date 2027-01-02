@@ -347,13 +347,9 @@ fun LiveShiftDecisionPanel(
                 val distanceText = offer.distanceKm?.let {
                     String.format(Locale.US, "%.1f كم", it)
                 } ?: "غير متاحة"
-                Text(
-                    offer.provider.displayName + " · " +
-                        (offer.pickup ?: "مكان الانطلاق غير ظاهر") + " ← " +
-                        (offer.destination ?: "الوجهة غير ظاهرة"),
-                    color = DecisionText,
-                    fontSize = 10.sp,
-                )
+                // The rider's pickup and destination are shown on the provider's own
+                // screen; this app keeps no copy of them, not even on its panels.
+                Text(offer.provider.displayName, color = DecisionText, fontSize = 10.sp)
                 Text("السعر المستخرج: " + fareText + " · المسافة: " + distanceText, color = DecisionMuted, fontSize = 10.sp)
                 Text("معرّف العرض للربط بسجل النتيجة: ${offer.id}", color = DecisionMuted, fontSize = 8.sp)
             }

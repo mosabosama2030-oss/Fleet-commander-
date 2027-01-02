@@ -158,11 +158,6 @@ private fun LatestOffer(event: RideOfferEvent) {
             fontSize = 10.sp,
         )
         Text(
-            "من: ${event.pickup ?: "غير ظاهر"}   ←   إلى: ${event.destination ?: "غير ظاهر"}",
-            color = Color(0xFFEAF4F7),
-            fontSize = 10.sp,
-        )
-        Text(
             "يجب مراجعة تفاصيل العرض داخل تطبيق السائق؛ هذه القراءة لا تنفذ أي إجراء.",
             color = Color(0xFFFFD38A),
             fontSize = 9.sp,
