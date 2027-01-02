@@ -153,23 +153,36 @@ private fun RoomHeader(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                ThemeChip(palette, "نهاري", theme == CommandCenterTheme.LIGHT) {
-                    onThemeChange(CommandCenterTheme.LIGHT)
-                }
-                ThemeChip(palette, "داكن", theme == CommandCenterTheme.DARK) {
-                    onThemeChange(CommandCenterTheme.DARK)
-                }
+                ThemeChip(
+                    palette = palette,
+                    label = "نهاري",
+                    selected = theme == CommandCenterTheme.LIGHT,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onThemeChange(CommandCenterTheme.LIGHT) },
+                )
+                ThemeChip(
+                    palette = palette,
+                    label = "داكن",
+                    selected = theme == CommandCenterTheme.DARK,
+                    modifier = Modifier.weight(1f),
+                    onClick = { onThemeChange(CommandCenterTheme.DARK) },
+                )
             }
         }
     }
 }
 
 @Composable
-private fun ThemeChip(palette: RoomPalette, label: String, selected: Boolean, onClick: () -> Unit) {
+private fun ThemeChip(
+    palette: RoomPalette,
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
     TextButton(
         onClick = onClick,
-        modifier = Modifier
-            .weight(1f)
+        modifier = modifier
             .background(
                 color = if (selected) palette.accent else palette.surfaceSoft,
                 shape = RoundedCornerShape(12.dp),
