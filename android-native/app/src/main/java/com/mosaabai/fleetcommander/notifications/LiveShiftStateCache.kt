@@ -7,6 +7,7 @@ import com.mosaabai.fleetcommander.driving.DrivingTelemetryStore
 import com.mosaabai.fleetcommander.driving.ShiftDistanceBudgetPolicy
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import java.util.Calendar
+import com.mosaabai.fleetcommander.settings.DEFAULT_MAINTENANCE_EGP_PER_KM
 
 /**
  * Serves the shift snapshot the verdict needs, from memory.
@@ -68,7 +69,7 @@ internal class LiveShiftStateCache(
             blendedFuelCostEgpPerKm = profile?.blendedFuelCostEgpPerKm,
             fuelConsumptionLitersPer100Km = profile?.fuelConsumptionLitersPer100Km,
             fuelPriceEgpPerLiter = profile?.fuelPriceEgpPerLiter,
-            maintenanceCostEgpPerKm = profile?.maintenanceCostEgpPerKm,
+            maintenanceCostEgpPerKm = profile?.maintenanceCostEgpPerKm ?: DEFAULT_MAINTENANCE_EGP_PER_KM,
             targetNetPerKmEgp = profile?.minimumNetPerKmEgp,
             targetNetPerHourEgp = profile?.minimumNetPerHourEgp,
             minuteOfDay = minuteOfDay(nowEpochMillis),
