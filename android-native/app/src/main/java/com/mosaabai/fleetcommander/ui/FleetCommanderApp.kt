@@ -94,7 +94,6 @@ private enum class CommanderDestination(val label: String, val glyph: String) {
     DRIVING("القيادة", "⌖"),
     SHIFT("الشيفت", "◷"),
     INTELLIGENCE("الذكاء", "✧"),
-    DIAGNOSTICS("التشخيص", "⚠"),
 }
 
 private val Night = FleetDesignTokens.Canvas
@@ -400,6 +399,7 @@ fun FleetCommanderApp() {
                                 RideOfferNotificationPanel()
                                 ScreenReadingAccessPanel()
                                 OfferCalibrationScreen()
+                                DiagnosticsScreen()
                                 androidx.compose.runtime.key(localDataResetToken) {
                                     LiveShiftDecisionPanel(
                                         driverOperationsStore = driverOperationsStore,
@@ -518,10 +518,6 @@ fun FleetCommanderApp() {
                                 )
                             }
 
-                            CommanderDestination.DIAGNOSTICS -> {
-                                DiagnosticsPanel()
-                            }
-
                             CommanderDestination.INTELLIGENCE -> {
                                 StatusNotice()
                                 ProviderSettingsPanel(
@@ -580,7 +576,6 @@ private fun DestinationHeading(destination: CommanderDestination) {
         CommanderDestination.DRIVING -> "متابعة الحركة وحالة التشغيل"
         CommanderDestination.SHIFT -> "أداء الوردية وتكاليف السيارة"
         CommanderDestination.INTELLIGENCE -> "موصلات النماذج وإعدادات الذكاء"
-        CommanderDestination.DIAGNOSTICS -> "آخر الأعطال المسجّلة على الموبايل"
     }
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
         Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
