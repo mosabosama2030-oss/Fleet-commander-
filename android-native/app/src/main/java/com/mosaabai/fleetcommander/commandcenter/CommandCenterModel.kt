@@ -51,8 +51,12 @@ object CairoDemandDemo {
     /** The map draws a district by its id, never by its position in a filtered list. */
     fun zone(id: String): DemandZone? = zones.firstOrNull { it.id == id }
 
+    /** The district the wave card speaks about; null only if the demo list is empty. */
+    val topZone: DemandZone? = zones.maxByOrNull { it.surge }
+
     /** The wave headline names the district it is actually showing. */
-    fun waveTitleArabic(zone: DemandZone): String = "الموجة في ${zone.name}"
+    fun waveTitleArabic(zone: DemandZone?): String =
+        if (zone == null) "الموجة" else "الموجة في ${zone.name}"
 
     val totalCars: Int = zones.sumOf { it.cars }
 
@@ -68,7 +72,7 @@ object CairoDemandDemo {
         )
         DemandFilter.TOP_SURGE -> ZoneFilterResult(
             zones.sortedByDescending { it.surge },
-            "مرتبة بأعلى Surge — الأعلى ${zones.maxOf { it.surge }}x",
+            "مرتبة بأعلى Surge — الأعلى ${zones.maxOfOrNull { it.surge } ?: 0.0}x",
         )
     }
 }
