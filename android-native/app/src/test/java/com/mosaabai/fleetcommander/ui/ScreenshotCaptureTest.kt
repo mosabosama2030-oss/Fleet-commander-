@@ -1,6 +1,8 @@
 package com.mosaabai.fleetcommander.ui
 
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -9,17 +11,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.darkColorScheme
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -60,7 +60,7 @@ import java.security.MessageDigest
 class ScreenshotCaptureTest {
 
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private fun outputDir(): File =
         File(System.getProperty("fc.screenshot.dir") ?: "build/screenshots").apply { mkdirs() }
@@ -77,8 +77,27 @@ class ScreenshotCaptureTest {
         }
     }
 
+    /**
+     * Draws the activity's real view hierarchy into a bitmap.
+     *
+     * Compose's own `captureToImage()` waits for a window draw callback that never fires under
+     * Robolectric, so the capture is done the way the view system itself paints: measure, layout,
+     * then `View.draw(Canvas)`. This is the same pixels the device would show.
+     */
     private fun capture(name: String) {
-        val bitmap = composeRule.onRoot().captureToImage().asAndroidBitmap()
+        composeRule.waitForIdle()
+        val activity = composeRule.activity
+        val view = activity.window.decorView
+        if (view.width <= 0 || view.height <= 0) {
+            val metrics = activity.resources.displayMetrics
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(metrics.widthPixels, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(metrics.heightPixels, View.MeasureSpec.EXACTLY),
+            )
+            view.layout(0, 0, metrics.widthPixels, metrics.heightPixels)
+        }
+        val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
         val file = File(outputDir(), name)
         FileOutputStream(file).use { stream ->
             check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) { "PNG encode failed: $name" }
