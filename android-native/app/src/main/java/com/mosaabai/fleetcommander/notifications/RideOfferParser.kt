@@ -200,7 +200,11 @@ object RideOfferParser {
 
         val explicitOffer = offerPatterns.any { it.containsMatchIn(card) }
         val hasActionMarker = offerActionPattern.containsMatchIn(card)
-        val screenOfferSignal = screenContext && fareAmount != null &&
+        // A card that shows the legs and the buttons is an offer even before its
+        // price paints. Dropping it here is what made a real offer look like a
+        // dead app, so it parses as a price-less offer and the verdict says
+        // «مفيش حكم» instead of saying nothing.
+        val screenOfferSignal = screenContext &&
             (legs.tripDistanceKm != null || singleDistance != null) &&
             (hasActionMarker || legs.pickupDistanceKm != null || pickup != null || destination != null)
         if (!explicitOffer && !screenOfferSignal) return null
