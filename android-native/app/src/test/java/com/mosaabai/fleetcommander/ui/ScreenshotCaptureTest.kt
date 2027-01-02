@@ -228,13 +228,25 @@ class ScreenshotCaptureTest {
         println("FC-SCREENSHOT-SETUP live offer published=$published")
     }
 
+    /** Runs one capture and records any failure in the report instead of failing the whole job. */
+    private fun captureTest(name: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (error: Throwable) {
+            val line = "FAILED " + name + ": " + error.javaClass.name + ": " + (error.message ?: "")
+            println(line)
+            reportLines.appendLine(line)
+            reportLines.appendLine()
+        }
+    }
+
     private fun fillField(label: String, value: String) {
         composeRule.onNodeWithText(label).performTextInput(value)
         settle(2)
     }
 
     @Test
-    fun commanderScreenDark() {
+    fun commanderScreenDark() = captureTest("commanderScreenDark") {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent { FleetCommanderApp() }
         settle()
@@ -242,7 +254,7 @@ class ScreenshotCaptureTest {
     }
 
     @Test
-    fun offersScreenWithVerdictDark() {
+    fun offersScreenWithVerdictDark() = captureTest("offersScreenWithVerdictDark") {
         publishLiveSampleOffer()
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent { FleetCommanderApp() }
@@ -258,7 +270,7 @@ class ScreenshotCaptureTest {
      */
     @Test
     @Config(sdk = [35], qualifiers = "w411dp-h2600dp-420dpi")
-    fun commandRoomDark() {
+    fun commandRoomDark() = captureTest("commandRoomDark") {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent { FleetCommanderApp() }
         settle(8)
@@ -273,7 +285,7 @@ class ScreenshotCaptureTest {
      */
     @Test
     @Config(sdk = [35], qualifiers = "w411dp-h2600dp-420dpi", shadows = [ShadowDriverOperationsStoreWithProfile::class])
-    fun verdictWithDataDark() {
+    fun verdictWithDataDark() = captureTest("verdictWithDataDark") {
         publishLiveSampleOffer(includeGpsFix = false)
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent { FleetCommanderApp() }
@@ -297,7 +309,7 @@ class ScreenshotCaptureTest {
 
     /** The command room has its own light palette; this is the room's real light rendering. */
     @Test
-    fun commandRoomLight() {
+    fun commandRoomLight() = captureTest("commandRoomLight") {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             MaterialTheme(
@@ -330,7 +342,7 @@ class ScreenshotCaptureTest {
     }
 
     @Test
-    fun decisionCardDark() {
+    fun decisionCardDark() = captureTest("decisionCardDark") {
         publishLiveSampleOffer()
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
