@@ -81,6 +81,7 @@ object RideOfferParser {
     private val systemTokens = listOf(
         Regex("""\bflex\b""", RegexOption.IGNORE_CASE) to RideProviderSystem.FLEX,
         Regex("""\bwasalny\b""", RegexOption.IGNORE_CASE) to RideProviderSystem.WASALNY,
+        Regex("""واصلني|واصلنى""") to RideProviderSystem.WASALNY,
         Regex("""\bdidi\b""", RegexOption.IGNORE_CASE) to RideProviderSystem.DIDI,
         Regex("""ديدي""") to RideProviderSystem.DIDI,
         Regex("""\buber\b""", RegexOption.IGNORE_CASE) to RideProviderSystem.UBER,
