@@ -3,13 +3,18 @@ package com.mosaabai.fleetcommander.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -19,7 +24,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -39,9 +44,12 @@ import com.mosaabai.fleetcommander.commandcenter.CommandCenterDemoRides
 import com.mosaabai.fleetcommander.commandcenter.CommandCenterTheme
 import com.mosaabai.fleetcommander.commandcenter.DayGoalDemo
 import com.mosaabai.fleetcommander.commandcenter.DemandFilter
+import com.mosaabai.fleetcommander.commandcenter.DemandPlatform
 import com.mosaabai.fleetcommander.commandcenter.DemandZone
 import com.mosaabai.fleetcommander.commandcenter.DrivingHoursDemo
+import com.mosaabai.fleetcommander.commandcenter.ExpectedNetDemo
 import com.mosaabai.fleetcommander.commandcenter.NetCalculator
+import com.mosaabai.fleetcommander.commandcenter.demoBadge
 import java.util.Locale
 
 /**
@@ -49,7 +57,8 @@ import java.util.Locale
  *
  * Layout follows the approved reference. Every reading on it is a demo until a
  * licensed source exists, and each block says «توضيحي» next to itself rather
- * than in a footnote nobody reads.
+ * than in a footnote nobody reads. A number that cannot be reconciled with the
+ * one beside it does not belong on this screen.
  */
 private data class RoomPalette(
     val canvas: Color,
@@ -59,6 +68,7 @@ private data class RoomPalette(
     val textPrimary: Color,
     val textMuted: Color,
     val accent: Color,
+    val onAccent: Color,
     val warning: Color,
     val danger: Color,
     val success: Color,
@@ -69,10 +79,11 @@ private fun paletteFor(theme: CommandCenterTheme): RoomPalette = when (theme) {
         canvas = Color(0xFF120B1A),
         surface = Color(0xFF1B1024),
         surfaceSoft = Color(0xFF241532),
-        border = Color(0xFF3A2450),
+        border = Color(0xFF4A2F63),
         textPrimary = Color(0xFFF6F0FA),
-        textMuted = Color(0xFFB9A6C9),
+        textMuted = Color(0xFFC6B4D6),
         accent = Color(0xFFFF4D6D),
+        onAccent = Color(0xFF24060C),
         warning = Color(0xFFFFB020),
         danger = Color(0xFFFF5C7A),
         success = Color(0xFF43D6A6),
@@ -81,13 +92,14 @@ private fun paletteFor(theme: CommandCenterTheme): RoomPalette = when (theme) {
         canvas = Color(0xFFF7F2FB),
         surface = Color(0xFFFFFFFF),
         surfaceSoft = Color(0xFFF1E9F8),
-        border = Color(0xFFDCCDEA),
+        border = Color(0xFFCBB8DD),
         textPrimary = Color(0xFF241A2E),
-        textMuted = Color(0xFF6F6280),
-        accent = Color(0xFFD62850),
-        warning = Color(0xFFB26A00),
-        danger = Color(0xFFB3243C),
-        success = Color(0xFF1C7A5B),
+        textMuted = Color(0xFF5B4F6B),
+        accent = Color(0xFFB3123A),
+        onAccent = Color(0xFFFFFFFF),
+        warning = Color(0xFF8A5200),
+        danger = Color(0xFF9C1F34),
+        success = Color(0xFF14614A),
     )
 }
 
@@ -101,7 +113,7 @@ fun CommandCenterScreen(
     modifier: Modifier = Modifier,
 ) {
     val palette = paletteFor(theme)
-    var filter by remember { mutableStateOf(DemandFilter.ALL) }
+    var filter by rememberSaveable { mutableStateOf(DemandFilter.ALL) }
     val filtered = CairoDemandDemo.filter(filter)
 
     Column(
@@ -112,7 +124,7 @@ fun CommandCenterScreen(
         DayGoalCard(palette)
         WaveCard(palette, CairoDemandDemo.zones.first())
         FilterRow(palette, filter) { filter = it }
-        DemandMapCard(palette, filtered.zones)
+        DemandMapCard(palette, CairoDemandDemo.zones, filter)
         TopDemandCard(palette, filtered.zones, filtered.captionArabic)
         ZoneCards(palette, filtered.zones)
         NetCalculatorCard(palette)
@@ -144,10 +156,10 @@ private fun RoomHeader(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Column {
-                    Text("غرفة القيادة", color = palette.textPrimary, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text("Fleet Commander · الكابتن", color = palette.textMuted, fontSize = 10.sp)
+                    Text("غرفة القيادة", color = palette.textPrimary, fontSize = 19.sp, fontWeight = FontWeight.Bold)
+                    Text("Fleet Commander · الكابتن", color = palette.textMuted, fontSize = 11.sp)
                 }
-                DemoChip(palette, "عرض توضيحي")
+                DemoChip(palette, "عرض")
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -182,16 +194,15 @@ private fun ThemeChip(
 ) {
     TextButton(
         onClick = onClick,
-        modifier = modifier
-            .background(
-                color = if (selected) palette.accent else palette.surfaceSoft,
-                shape = RoundedCornerShape(12.dp),
-            ),
+        modifier = modifier.background(
+            color = if (selected) palette.accent else palette.surfaceSoft,
+            shape = RoundedCornerShape(12.dp),
+        ),
     ) {
         Text(
             label,
-            color = if (selected) Color.White else palette.textMuted,
-            fontSize = 11.sp,
+            color = if (selected) palette.onAccent else palette.textMuted,
+            fontSize = 13.sp,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
         )
     }
@@ -202,9 +213,9 @@ private fun DemoChip(palette: RoomPalette, label: String) {
     Box(
         modifier = Modifier
             .background(palette.surfaceSoft, RoundedCornerShape(50))
-            .padding(horizontal = 8.dp, vertical = 3.dp),
+            .padding(horizontal = 9.dp, vertical = 3.dp),
     ) {
-        Text("$label · توضيحي", color = palette.warning, fontSize = 9.sp, fontWeight = FontWeight.Bold)
+        Text(demoBadge(label), color = palette.warning, fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
 }
 
@@ -225,8 +236,8 @@ private fun DayGoalCard(palette: RoomPalette) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("هدف اليوم", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("[مثال] ${number(goal.progress * 100)}%", color = palette.warning, fontSize = 10.sp)
+                Text("هدف اليوم", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("[مثال] ${number(goal.progress * 100)}%", color = palette.warning, fontSize = 12.sp)
             }
             Box(
                 modifier = Modifier
@@ -243,13 +254,13 @@ private fun DayGoalCard(palette: RoomPalette) {
             }
             Text(
                 "${number(goal.netSoFarEgp)} / ${number(goal.targetEgp)} ج · فاضل ${goal.ridesLeft} رحلة",
-                color = palette.textMuted,
-                fontSize = 10.sp,
+                color = palette.textPrimary,
+                fontSize = 12.sp,
             )
             Text(
                 "القيمة مثال لعرض الشكل فقط، وليست من حساب مؤكد.",
                 color = palette.textMuted,
-                fontSize = 9.sp,
+                fontSize = 11.sp,
             )
         }
     }
@@ -271,25 +282,32 @@ private fun WaveCard(palette: RoomPalette, top: DemandZone) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("الموجة في وسط البلد", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    CairoDemandDemo.waveTitleArabic(top),
+                    color = palette.textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                )
                 Box(
                     modifier = Modifier
-                        .background(palette.danger, RoundedCornerShape(50))
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .background(palette.accent, RoundedCornerShape(50))
+                        .padding(horizontal = 10.dp, vertical = 3.dp),
                 ) {
-                    Text("${oneDecimal(top.surge)}x", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "${oneDecimal(top.surge)}x",
+                        color = palette.onAccent,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
                 }
             }
             Text(
                 "${top.name} أعلى طلبًا في العرض (مثال توضيحي)",
                 color = palette.textMuted,
-                fontSize = 10.sp,
+                fontSize = 11.sp,
             )
-            Button(
-                onClick = {},
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text("روح دلوقتي", fontSize = 12.sp, fontWeight = FontWeight.Bold)
+            Button(onClick = {}, modifier = Modifier.fillMaxWidth()) {
+                Text("روح دلوقتي", fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
         }
     }
@@ -297,26 +315,26 @@ private fun WaveCard(palette: RoomPalette, top: DemandZone) {
 
 @Composable
 private fun FilterRow(palette: RoomPalette, selected: DemandFilter, onSelect: (DemandFilter) -> Unit) {
+    // Scrolls instead of squeezing: a long Arabic label must never be clipped.
     Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
     ) {
         DemandFilter.entries.forEach { filter ->
             val active = filter == selected
             TextButton(
                 onClick = { onSelect(filter) },
-                modifier = Modifier
-                    .weight(1f)
-                    .background(
-                        color = if (active) palette.accent else palette.surfaceSoft,
-                        shape = RoundedCornerShape(10.dp),
-                    ),
+                modifier = Modifier.background(
+                    color = if (active) palette.accent else palette.surfaceSoft,
+                    shape = RoundedCornerShape(12.dp),
+                ),
             ) {
                 Text(
                     filter.labelArabic,
-                    color = if (active) Color.White else palette.textMuted,
-                    fontSize = 9.sp,
+                    color = if (active) palette.onAccent else palette.textPrimary,
+                    fontSize = 13.sp,
                     textAlign = TextAlign.Center,
+                    fontWeight = if (active) FontWeight.Bold else FontWeight.Normal,
                 )
             }
         }
@@ -324,7 +342,7 @@ private fun FilterRow(palette: RoomPalette, selected: DemandFilter, onSelect: (D
 }
 
 @Composable
-private fun DemandMapCard(palette: RoomPalette, zones: List<DemandZone>) {
+private fun DemandMapCard(palette: RoomPalette, zones: List<DemandZone>, filter: DemandFilter) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = FleetDesignTokens.CardShape,
@@ -339,79 +357,105 @@ private fun DemandMapCard(palette: RoomPalette, zones: List<DemandZone>) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("القاهرة الكبرى — قوة الطلب", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text(
+                    "القاهرة الكبرى — قوة الطلب",
+                    color = palette.textPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                )
                 DemoChip(palette, "")
             }
-            Canvas(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(210.dp)
+                    .height(230.dp)
                     .semantics { contentDescription = "خريطة توضيحية لقوة الطلب في مناطق القاهرة الكبرى" },
             ) {
-                val w = size.width
-                val h = size.height
-                // Grid
-                var x = 0f
-                while (x < w) {
-                    drawLine(palette.border.copy(alpha = 0.25f), Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
-                    x += w / 8f
+                val boxWidth = maxWidth
+                val boxHeight = maxHeight
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val w = size.width
+                    val h = size.height
+                    var x = 0f
+                    while (x < w) {
+                        drawLine(palette.border.copy(alpha = 0.28f), Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
+                        x += w / 8f
+                    }
+                    var y = 0f
+                    while (y < h) {
+                        drawLine(palette.border.copy(alpha = 0.28f), Offset(0f, y), Offset(w, y), strokeWidth = 1f)
+                        y += h / 6f
+                    }
+                    val ringRadius = minOf(w, h) * 0.42f
+                    drawCircle(
+                        color = palette.border,
+                        radius = ringRadius,
+                        center = Offset(w * 0.5f, h * 0.52f),
+                        style = Stroke(
+                            width = 2f,
+                            pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 12f), 0f),
+                        ),
+                    )
+                    val nile = listOf(
+                        Offset(w * 0.46f, 0f),
+                        Offset(w * 0.42f, h * 0.3f),
+                        Offset(w * 0.5f, h * 0.55f),
+                        Offset(w * 0.44f, h),
+                    )
+                    for (i in 0 until nile.size - 1) {
+                        drawLine(palette.success.copy(alpha = 0.6f), nile[i], nile[i + 1], strokeWidth = 4f)
+                    }
+                    // Every district keeps its own place: the dot follows the zone, not
+                    // its position in whatever list the filter produced.
+                    zones.forEach { zone ->
+                        val intensity = ((zone.surge - 1.6) / 1.8).coerceIn(0.15, 1.0).toFloat()
+                        val center = Offset(w * zone.mapX, h * zone.mapY)
+                        val core = 7f + 11f * intensity
+                        val tone = if (zone.surge >= 2.5) palette.danger else palette.warning
+                        drawCircle(tone.copy(alpha = 0.20f * intensity + 0.10f), radius = core * 3.0f, center = center)
+                        drawCircle(tone.copy(alpha = 0.85f), radius = core * 1.5f, center = center)
+                        drawCircle(palette.border, radius = core * 0.6f, center = center)
+                    }
                 }
-                var y = 0f
-                while (y < h) {
-                    drawLine(palette.border.copy(alpha = 0.25f), Offset(0f, y), Offset(w, y), strokeWidth = 1f)
-                    y += h / 6f
-                }
-                // Ring road (approximate, dashed)
-                drawCircle(
-                    color = palette.border,
-                    radius = h * 0.42f,
-                    center = Offset(w * 0.5f, h * 0.52f),
-                    style = Stroke(
-                        width = 2f,
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 12f), 0f),
-                    ),
-                )
-                // The Nile, drawn as a bent line from top to bottom
-                val nile = listOf(
-                    Offset(w * 0.46f, 0f),
-                    Offset(w * 0.42f, h * 0.3f),
-                    Offset(w * 0.5f, h * 0.55f),
-                    Offset(w * 0.44f, h),
-                )
-                for (i in 0 until nile.size - 1) {
-                    drawLine(palette.success.copy(alpha = 0.55f), nile[i], nile[i + 1], strokeWidth = 4f)
-                }
-                // Districts as glow points, sized and coloured by surge
-                val spots = listOf(
-                    Triple(0.62f, 0.30f, 0),
-                    Triple(0.80f, 0.22f, 1),
-                    Triple(0.78f, 0.48f, 2),
-                    Triple(0.30f, 0.40f, 3),
-                    Triple(0.40f, 0.62f, 4),
-                    Triple(0.66f, 0.72f, 5),
-                )
-                spots.forEach { (fx, fy, index) ->
-                    val zone = zones.getOrNull(index) ?: return@forEach
-                    val intensity = ((zone.surge - 1.6) / 1.8).coerceIn(0.15, 1.0).toFloat()
-                    val center = Offset(w * fx, h * fy)
-                    val core = 6f + 10f * intensity
-                    drawCircle(palette.warning.copy(alpha = 0.18f * intensity + 0.08f), radius = core * 3.2f, center = center)
-                    drawCircle(palette.accent.copy(alpha = 0.55f), radius = core * 1.6f, center = center)
-                    drawCircle(palette.surface, radius = core * 0.55f, center = center)
+                zones.forEach { zone ->
+                    val tone = if (zone.surge >= 2.5) palette.danger else palette.warning
+                    val left = minOf(boxWidth * zone.mapX + 10.dp, boxWidth - 96.dp)
+                    val top = maxOf(boxHeight * zone.mapY - 26.dp, 0.dp)
+                    Column(
+                        modifier = Modifier
+                            .offset(x = left, y = top)
+                            .background(palette.surface.copy(alpha = 0.82f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 5.dp, vertical = 2.dp),
+                    ) {
+                        Text(zone.name, color = palette.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Medium)
+                        Text(
+                            "${oneDecimal(zone.surge)}x",
+                            color = tone,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                    }
                 }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("طلب منخفض", color = palette.textMuted, fontSize = 9.sp)
-                Text("طلب مرتفع", color = palette.warning, fontSize = 9.sp)
+                Text("● طلب منخفض", color = palette.warning, fontSize = 10.sp)
+                Text("● طلب مرتفع", color = palette.danger, fontSize = 10.sp)
             }
             Text(
                 "قوة الطلب بالألوان والحجم. الأرقام والمواقع توضيحية؛ لا يوجد مصدر طلب حي مرخص بعد، ولا هي مواقع جغرافية دقيقة.",
                 color = palette.textMuted,
-                fontSize = 9.sp,
+                fontSize = 11.sp,
             )
+            if (filter != DemandFilter.ALL) {
+                Text(
+                    "الخريطة ثابتة على مواقع المناطق؛ الفلتر بيأثر على القائمة والكروت تحتها.",
+                    color = palette.textMuted,
+                    fontSize = 10.sp,
+                )
+            }
         }
     }
 }
@@ -428,19 +472,19 @@ private fun TopDemandCard(palette: RoomPalette, zones: List<DemandZone>, caption
             modifier = Modifier.fillMaxWidth().padding(12.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("الأكثر طلبًا الآن", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-            Text(caption, color = palette.textMuted, fontSize = 9.sp)
+            Text("الأكثر طلبًا الآن", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(caption, color = palette.textMuted, fontSize = 11.sp)
             zones.forEach { zone ->
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text(zone.name, color = palette.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+                        Text(zone.name, color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                         Text(
                             "${oneDecimal(zone.surge)}x",
                             color = palette.accent,
-                            fontSize = 11.sp,
+                            fontSize = 12.sp,
                             fontWeight = FontWeight.Bold,
                         )
                     }
@@ -455,7 +499,7 @@ private fun TopDemandCard(palette: RoomPalette, zones: List<DemandZone>, caption
                                 .fillMaxWidth((zone.demandPercent / 100f).coerceIn(0.05f, 1f))
                                 .height(7.dp)
                                 .background(
-                                    if (zone.surge >= 2.5) palette.accent else palette.warning,
+                                    if (zone.surge >= 2.5) palette.danger else palette.warning,
                                     RoundedCornerShape(50),
                                 ),
                         )
@@ -465,7 +509,7 @@ private fun TopDemandCard(palette: RoomPalette, zones: List<DemandZone>, caption
             Text(
                 "الأرقام والتوزيع توضيحيان، وليست مواقع جغرافية حية.",
                 color = palette.textMuted,
-                fontSize = 9.sp,
+                fontSize = 11.sp,
             )
         }
     }
@@ -486,11 +530,11 @@ private fun ZoneCards(palette: RoomPalette, zones: List<DemandZone>) {
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(zone.name, color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(zone.name, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         Text(
-                            "${zone.cars} عربيات · ${zone.demandPercent}% · ${zone.lean.name.lowercase().replaceFirstChar { it.uppercase() }}",
+                            "${zone.cars} عربيات · ${zone.demandPercent}% · ${platformLabel(zone.lean)}",
                             color = palette.textMuted,
-                            fontSize = 9.sp,
+                            fontSize = 11.sp,
                         )
                     }
                     Box(
@@ -500,8 +544,8 @@ private fun ZoneCards(palette: RoomPalette, zones: List<DemandZone>) {
                     ) {
                         Text(
                             "${oneDecimal(zone.surge)}x",
-                            color = Color.White,
-                            fontSize = 12.sp,
+                            color = palette.onAccent,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                         )
                     }
@@ -511,11 +555,25 @@ private fun ZoneCards(palette: RoomPalette, zones: List<DemandZone>) {
     }
 }
 
+private fun platformLabel(lean: DemandPlatform): String = when (lean) {
+    DemandPlatform.DIDI -> "DiDi"
+    DemandPlatform.UBER -> "Uber"
+    DemandPlatform.BOTH -> "المنصتين"
+}
+
 @Composable
 private fun NetCalculatorCard(palette: RoomPalette) {
-    var distance by remember { mutableStateOf(NetCalculator.DEFAULT_DISTANCE_KM) }
-    var surge by remember { mutableStateOf(NetCalculator.DEFAULT_SURGE) }
-    val breakdown = NetCalculator.breakdown(distanceKm = distance, surge = surge)
+    var platform by rememberSaveable { mutableStateOf(DemandPlatform.DIDI) }
+    var distance by rememberSaveable { mutableStateOf(NetCalculator.DEFAULT_DISTANCE_KM) }
+    var surge by rememberSaveable { mutableStateOf(NetCalculator.DEFAULT_SURGE) }
+    var baseFare by rememberSaveable { mutableStateOf(NetCalculator.DEFAULT_BASE_FARE_EGP) }
+    val commission = NetCalculator.commissionPercentFor(platform)
+    val breakdown = NetCalculator.breakdown(
+        distanceKm = distance,
+        surge = surge,
+        baseFareEgp = baseFare,
+        commissionPercent = commission,
+    )
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -531,9 +589,35 @@ private fun NetCalculatorCard(palette: RoomPalette) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("حاسبة الصافي", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("حاسبة الصافي", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 DemoChip(palette, "مثال")
             }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                PlatformChip(
+                    palette = palette,
+                    label = "DiDi",
+                    selected = platform == DemandPlatform.DIDI,
+                    modifier = Modifier.weight(1f),
+                    onClick = { platform = DemandPlatform.DIDI },
+                )
+                PlatformChip(
+                    palette = palette,
+                    label = "Uber",
+                    selected = platform == DemandPlatform.UBER,
+                    modifier = Modifier.weight(1f),
+                    onClick = { platform = DemandPlatform.UBER },
+                )
+            }
+            StepperRow(
+                palette = palette,
+                label = "الأجرة المعروضة",
+                value = "${number(baseFare)} ج",
+                decrement = { baseFare = (baseFare - 5.0).coerceAtLeast(5.0) },
+                increment = { baseFare = (baseFare + 5.0).coerceAtMost(2000.0) },
+            )
             StepperRow(
                 palette = palette,
                 label = "المسافة",
@@ -550,8 +634,8 @@ private fun NetCalculatorCard(palette: RoomPalette) {
             )
             Text(
                 "الأجرة ${number(breakdown.effectiveFareEgp)} ج · بنزين ${number(breakdown.fuelEgp)} ج · عمولة ${number(breakdown.commissionEgp)} ج",
-                color = palette.textMuted,
-                fontSize = 10.sp,
+                color = palette.textPrimary,
+                fontSize = 11.sp,
             )
             Box(
                 modifier = Modifier
@@ -563,21 +647,47 @@ private fun NetCalculatorCard(palette: RoomPalette) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("الصافي", color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("الصافي", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                     Text(
                         "${number(breakdown.netEgp)} ج",
                         color = if (breakdown.netEgp >= 0) palette.success else palette.danger,
-                        fontSize = 16.sp,
+                        fontSize = 18.sp,
                         fontWeight = FontWeight.Bold,
                     )
                 }
             }
+            Text(NetCalculator.basisArabic(platform), color = palette.textMuted, fontSize = 11.sp)
             Text(
                 "قيم تجريبية قابلة للتعديل. قواعد الدخل والعمولة والبنزين لم تُعتمد بعد، فلا تُعد هذه الأرقام حسابًا مؤكدًا.",
                 color = palette.textMuted,
-                fontSize = 9.sp,
+                fontSize = 10.sp,
             )
         }
+    }
+}
+
+@Composable
+private fun PlatformChip(
+    palette: RoomPalette,
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit,
+) {
+    TextButton(
+        onClick = onClick,
+        modifier = modifier
+            .background(
+                color = if (selected) palette.accent else palette.surfaceSoft,
+                shape = RoundedCornerShape(10.dp),
+            ),
+    ) {
+        Text(
+            label,
+            color = if (selected) palette.onAccent else palette.textPrimary,
+            fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+        )
     }
 }
 
@@ -593,18 +703,18 @@ private fun StepperRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(label, color = palette.textMuted, fontSize = 10.sp)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            TextButton(onClick = decrement) { Text("−", color = palette.accent, fontSize = 14.sp) }
-            Text(value, color = palette.textPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            TextButton(onClick = increment) { Text("+", color = palette.accent, fontSize = 14.sp) }
+        Text(label, color = palette.textMuted, fontSize = 11.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            TextButton(onClick = decrement) { Text("−", color = palette.accent, fontSize = 16.sp) }
+            Text(value, color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = increment) { Text("+", color = palette.accent, fontSize = 16.sp) }
         }
     }
 }
 
 @Composable
 private fun ExpectedNetCard(palette: RoomPalette) {
-    val goal = DayGoalDemo()
+    val expected = ExpectedNetDemo()
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = FleetDesignTokens.CardShape,
@@ -615,17 +725,22 @@ private fun ExpectedNetCard(palette: RoomPalette) {
             modifier = Modifier.fillMaxWidth().padding(14.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Text("الصافي المتوقع", color = palette.textMuted, fontSize = 10.sp)
+            Text("الصافي المتوقع", color = palette.textMuted, fontSize = 11.sp)
             Text(
-                "${number(goal.netSoFarEgp)} ج",
+                "${number(expected.netEgp)} ج",
                 color = palette.textPrimary,
-                fontSize = 26.sp,
+                fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
             )
             Text(
-                "إجمالي 521 ج · بنزين 243 ج — مثال توضيحي، مش من حساب حقيقي.",
+                "إجمالي ${number(expected.grossEgp)} ج − بنزين ${number(expected.fuelEgp)} ج − عمولة ${number(expected.commissionEgp)} ج = ${number(expected.netEgp)} ج",
+                color = palette.textPrimary,
+                fontSize = 11.sp,
+            )
+            Text(
+                "مثال توضيحي، مش من حساب حقيقي.",
                 color = palette.textMuted,
-                fontSize = 9.sp,
+                fontSize = 10.sp,
             )
         }
     }
@@ -647,7 +762,7 @@ private fun RecentRidesCard(palette: RoomPalette) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("آخر ٣ رحلات", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                Text("آخر ٣ رحلات", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 DemoChip(palette, "أمثلة")
             }
             CommandCenterDemoRides.rides.forEach { ride ->
@@ -655,22 +770,18 @@ private fun RecentRidesCard(palette: RoomPalette) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text(
-                        "${ride.provider} · ${ride.area}",
-                        color = palette.textPrimary,
-                        fontSize = 10.sp,
-                    )
+                    Text("${ride.provider} · ${ride.area}", color = palette.textPrimary, fontSize = 12.sp)
                     Text(
                         "${number(ride.grossEgp)} ج · صافي ≈ ${number(ride.netEgp)} ج",
                         color = palette.textMuted,
-                        fontSize = 10.sp,
+                        fontSize = 12.sp,
                     )
                 }
             }
             Text(
                 "الرحلات تُسجَّل يدويًا بعد التوقف في مكان آمن، ولا يُعلن الحفظ قبل تأكيده.",
                 color = palette.textMuted,
-                fontSize = 9.sp,
+                fontSize = 11.sp,
             )
         }
     }
@@ -693,8 +804,8 @@ private fun DrivingHoursCard(palette: RoomPalette) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("ساعات القيادة اليوم", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                Text("${oneDecimal(hours.hoursToday)} س", color = palette.accent, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text("ساعات القيادة اليوم", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                Text("${oneDecimal(hours.hoursToday)} س", color = palette.accent, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             }
             Box(
                 modifier = Modifier
@@ -709,11 +820,11 @@ private fun DrivingHoursCard(palette: RoomPalette) {
                         .background(palette.warning, RoundedCornerShape(50)),
                 )
             }
-            Text(hours.breakReminderArabic, color = palette.textMuted, fontSize = 10.sp)
+            Text(hours.breakReminderArabic, color = palette.textPrimary, fontSize = 12.sp)
             Text(
                 "التذكير داخل التطبيق فقط، والقيمة توضيحية لحد ما الشيفت يتفتح.",
                 color = palette.textMuted,
-                fontSize = 9.sp,
+                fontSize = 11.sp,
             )
         }
     }
@@ -729,23 +840,18 @@ private fun AlgorithmsCard(palette: RoomPalette) {
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("قدرات الذكاء وحالتها", color = palette.textPrimary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            Text("قدرات الذكاء وحالتها", color = palette.textPrimary, fontSize = 14.sp, fontWeight = FontWeight.Bold)
             Text(
                 "كل خوارزمية بتقول حالتها بصراحة: شغالة بقواعد حتمية، أو مستنية بيانات، أو مقفولة لحد ما قواعد المال تتعتمد.",
                 color = palette.textMuted,
-                fontSize = 9.sp,
+                fontSize = 11.sp,
             )
             CommandCenterAlgorithms.rows.forEach { row ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(row.titleArabic, color = palette.textPrimary, fontSize = 10.sp, fontWeight = FontWeight.Medium)
-                        Text("${row.id} · ${row.descriptionArabic}", color = palette.textMuted, fontSize = 8.sp)
-                    }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(row.titleArabic, color = palette.textPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text("${row.id} · ${row.descriptionArabic}", color = palette.textMuted, fontSize = 10.sp)
                     StateChip(palette, row.state)
                 }
             }
@@ -764,8 +870,8 @@ private fun StateChip(palette: RoomPalette, state: AlgState) {
     Box(
         modifier = Modifier
             .background(palette.surfaceSoft, RoundedCornerShape(50))
-            .padding(horizontal = 7.dp, vertical = 2.dp),
+            .padding(horizontal = 8.dp, vertical = 3.dp),
     ) {
-        Text(state.labelArabic, color = color, fontSize = 8.sp, fontWeight = FontWeight.Bold)
+        Text(state.labelArabic, color = color, fontSize = 10.sp, fontWeight = FontWeight.Bold)
     }
 }
