@@ -20,7 +20,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mosaabai.fleetcommander.driving.DrivingPhase
@@ -238,6 +241,21 @@ class ScreenshotCaptureTest {
         composeRule.onNodeWithText("الرحلات").performClick()
         settle(24)
         capture("02-offers-verdict-dark.png")
+    }
+
+    @Test
+    fun commandRoomDark() {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent { FleetCommanderApp() }
+        settle(8)
+        composeRule.onNodeWithText("القيادة").performClick()
+        settle(24)
+        capture("04a-command-room-top-dark.png")
+        repeat(6) {
+            composeRule.onRoot().performTouchInput { swipeUp() }
+            settle(6)
+        }
+        capture("04b-command-room-bottom-dark.png")
     }
 
     @Test
