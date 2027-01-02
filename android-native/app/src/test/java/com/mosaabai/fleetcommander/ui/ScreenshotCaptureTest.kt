@@ -225,6 +225,11 @@ class ScreenshotCaptureTest {
                 pickup = "مدينة نصر",
                 destination = "المعادي",
                 parseStatus = RideOfferParseStatus.DETECTED_WITH_DETAILS,
+                pickupEtaMinutes = 3.0,
+                pickupDistanceKm = 2.5,
+                tripDurationMinutes = 25.0,
+                tripDistanceKm = 12.4,
+                commissionPercentOnScreen = 0.0,
             )
         )
         println("FC-SCREENSHOT-SETUP live offer published=$published")
