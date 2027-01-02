@@ -24,6 +24,14 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+
+    testOptions {
+        unitTests {
+            // Robolectric needs the debug variant's merged resources and manifest so the
+            // JVM screenshot tests can render the real Compose screens.
+            isIncludeAndroidResources = true
+        }
+    }
 }
 
 kotlin {
@@ -43,4 +51,19 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
 
     testImplementation("junit:junit:4.13.2")
+
+    // JVM screenshot tests: Robolectric renders the real Compose UI, the Compose test rule
+    // captures it to a bitmap. Test-only dependencies; no application code is changed.
+    testImplementation("org.robolectric:robolectric:4.19")
+    testImplementation("androidx.test:core:1.7.0")
+    testImplementation("androidx.compose.ui:ui-test-junit4:1.11.3")
+    testImplementation("androidx.compose.ui:ui-test-manifest:1.11.3")
+    debugImplementation("androidx.compose.ui:ui-test-manifest:1.11.3")
+}
+
+// Robolectric captures real pixels only through the hardware PixelCopy path; without this
+// the screenshot comes out empty.
+tasks.withType<Test>().configureEach {
+    systemProperty("robolectric.pixelCopyRenderMode", "hardware")
+    maxHeapSize = "2g"
 }
