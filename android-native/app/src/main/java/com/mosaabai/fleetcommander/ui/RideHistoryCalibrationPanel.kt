@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
@@ -18,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,10 +38,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
 
-private val CalibrationPanelBackground = Color(0xFF10212D)
-private val CalibrationText = Color(0xFFEAF4F7)
-private val CalibrationMuted = Color(0xFF9CB0BC)
-private val CalibrationAccent = Color(0xFF42E6D0)
+private val CalibrationPanelBackground = FleetDesignTokens.Surface
+private val CalibrationText = FleetDesignTokens.TextPrimary
+private val CalibrationMuted = FleetDesignTokens.TextMuted
+private val CalibrationAccent = FleetDesignTokens.Accent
 
 /**
  * Retrospective estimate-vs-actual feedback.
@@ -90,7 +88,7 @@ fun RideHistoryCalibrationPanel(driverOperationsStore: DriverOperationsStore) {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
+        shape = FleetDesignTokens.PanelShape,
         colors = CardDefaults.cardColors(containerColor = CalibrationPanelBackground),
     ) {
         Column(
@@ -137,7 +135,7 @@ fun RideHistoryCalibrationPanel(driverOperationsStore: DriverOperationsStore) {
                 }
                 Text(
                     "هذا تحليل رجعي. التصحيح المقترح لا يغيّر المحرك ولا أهدافك؛ اعتماده يحتاج قرارًا صريحًا منك.",
-                    color = Color(0xFFFFD38A),
+                    color = FleetDesignTokens.Warning,
                     fontSize = 9.sp,
                 )
             }
@@ -193,7 +191,7 @@ private fun ProviderCalibrationRow(calibration: ProviderEstimateCalibration) {
         )
         Text(
             "التصحيح الإرشادي غير المطبق: $suggested",
-            color = Color(0xFFFFD38A),
+            color = FleetDesignTokens.Warning,
             fontSize = 9.sp,
         )
     }
@@ -238,7 +236,7 @@ private fun SnapshotLinkedCalibrationSection(report: SnapshotCalibrationReport) 
         }
         Text(
             "هذا القياس يستخدم لقطة التوصية الأصلية المطابقة لمعرّف العرض، ولا يغيّر قرارات القبول أو إعدادات السيارة تلقائيًا.",
-            color = Color(0xFFFFD38A),
+            color = FleetDesignTokens.Warning,
             fontSize = 9.sp,
         )
     }
@@ -293,7 +291,7 @@ private fun DecisionOutcomeIntelligenceSection(report: DecisionOutcomeIntelligen
         }
         Text(
             "مستوى العينة وصفي فقط وليس فاصل ثقة إحصائيًا. لا تُحتسب الرحلات المتروكة كدخل صفري، ولا تتغير سياسة القبول تلقائيًا.",
-            color = Color(0xFFFFD38A),
+            color = FleetDesignTokens.Warning,
             fontSize = 8.sp,
         )
     }

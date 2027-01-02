@@ -1,5 +1,6 @@
 package com.mosaabai.fleetcommander.ui
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -44,10 +45,10 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 
-private val OperationsText = Color(0xFFEAF4F7)
-private val OperationsMuted = Color(0xFF9CB0BC)
-private val OperationsAccent = Color(0xFF42E6D0)
-private val OperationsWarning = Color(0xFFFFD38A)
+private val OperationsText = FleetDesignTokens.TextPrimary
+private val OperationsMuted = FleetDesignTokens.TextMuted
+private val OperationsAccent = FleetDesignTokens.Accent
+private val OperationsWarning = FleetDesignTokens.Warning
 
 @Composable
 fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: () -> Unit) {
@@ -77,8 +78,9 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF10212D)),
+        shape = FleetDesignTokens.PanelShape,
+        border = BorderStroke(1.dp, FleetDesignTokens.Border),
+        colors = CardDefaults.cardColors(containerColor = FleetDesignTokens.SurfaceSoft),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
@@ -182,8 +184,9 @@ fun RideJournalPanel(store: DriverOperationsStore) {
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = Color(0xFF10212D)),
+        shape = FleetDesignTokens.PanelShape,
+        border = BorderStroke(1.dp, FleetDesignTokens.Border),
+        colors = CardDefaults.cardColors(containerColor = FleetDesignTokens.SurfaceSoft),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(12.dp),
