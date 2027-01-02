@@ -23,6 +23,9 @@ import com.mosaabai.fleetcommander.operations.VehicleRentalMode
  * Returns null while the setup is not ready, so an incomplete setup can never be
  * written over a good profile.
  */
+/** The captain's assumption: maintenance is not part of his maths, and it is shown as zero. */
+const val DEFAULT_MAINTENANCE_EGP_PER_KM = 0.0
+
 fun VehicleSetup.toOperatingProfile(
     updatedAtEpochMillis: Long,
     existing: VehicleOperatingProfile? = null,
@@ -47,7 +50,7 @@ fun VehicleSetup.toOperatingProfile(
     return VehicleOperatingProfile(
         fuelConsumptionLitersPer100Km = fuelConsumption,
         fuelPriceEgpPerLiter = fuelPrice,
-        maintenanceCostEgpPerKm = existing?.maintenanceCostEgpPerKm,
+        maintenanceCostEgpPerKm = existing?.maintenanceCostEgpPerKm ?: DEFAULT_MAINTENANCE_EGP_PER_KM,
         minimumNetPerHourEgp = numbers.netPerHourEgp,
         minimumNetPerKmEgp = existing?.minimumNetPerKmEgp,
         updatedAtEpochMillis = updatedAtEpochMillis,
