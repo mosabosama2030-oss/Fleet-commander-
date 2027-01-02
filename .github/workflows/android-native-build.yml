@@ -114,3 +114,5 @@ jobs:
           fi
           git commit -m "chore(ci): refresh screenshots [skip ci]"
           git push
+
+# Screenshot review pipeline (temporary; remove screenshots/ and the commit step before merge).
