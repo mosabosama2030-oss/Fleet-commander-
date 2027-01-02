@@ -391,6 +391,7 @@ fun FleetCommanderApp() {
                                 )
                                 RideOfferNotificationPanel()
                                 ScreenReadingAccessPanel()
+                                OfferCalibrationScreen()
                                 androidx.compose.runtime.key(localDataResetToken) {
                                     LiveShiftDecisionPanel(
                                         driverOperationsStore = driverOperationsStore,
