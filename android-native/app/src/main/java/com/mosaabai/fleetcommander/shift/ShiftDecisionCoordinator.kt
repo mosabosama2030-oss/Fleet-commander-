@@ -128,7 +128,7 @@ class ShiftDecisionCoordinator(
             notification.estimatedDurationMinutes
         )
         val returnDuration = operations.emptyReturnDurationMinutes
-        val pickupDuration = preferExplicit(operations.pickupApproachDurationMinutes, notification.pickupEtaMinutes)
+        val pickupDuration = resolvePickupDuration(operations, notification)
 
         val missingDurationFields = buildList {
             if (pickupDuration.value == null || pickupDuration.source == null) {
@@ -216,7 +216,9 @@ class ShiftDecisionCoordinator(
             notification.estimatedDurationMinutes
         )
         val returnDuration = operations.emptyReturnDurationMinutes
-        val pickupDuration = operations.pickupApproachDurationMinutes
+        // The card shows «استلام ٤ د»; without this line that minute count never
+        // reached the total, so a complete offer still came back as missing data.
+        val pickupDuration = resolvePickupDuration(operations, notification)
         val totalDuration: SourcedValue<Double> = if (
             pickupDuration.value != null && pickupDuration.source != null &&
             duration.value != null && duration.source != null &&
@@ -263,6 +265,26 @@ class ShiftDecisionCoordinator(
         }
 
         return distance
+    }
+
+    /**
+     * Pickup minutes, in the order the captain expects them: what he typed, then
+     * what the offer card showed («استلام ٤ د»), then a distance-based estimate at
+     * a declared city speed that is marked DERIVED so it never passes as measured.
+     */
+    private fun resolvePickupDuration(
+        operations: ShiftOperationalFacts,
+        notification: NotificationRideOfferFacts,
+    ): SourcedValue<Double> {
+        val explicit = preferExplicit(operations.pickupApproachDurationMinutes, notification.pickupEtaMinutes)
+        if (explicit.value != null && explicit.source != null) return explicit
+        val distance = preferExplicit(
+            operations.pickupDistanceManualKm,
+            preferExplicit(notification.pickupDistanceKm, notificationDistanceFor(notification, OfferDistanceMeaning.PICKUP_APPROACH)),
+        )
+        val km = distance.value
+        if (km == null || distance.source == null || !km.isFinite() || km < 0.0) return explicit
+        return SourcedValue(km / CITY_APPROACH_KM_PER_HOUR * 60.0, ShiftInputSource.DERIVED)
     }
 
     /**
@@ -314,5 +336,10 @@ class ShiftDecisionCoordinator(
             invalidFields = invalidFields,
             provenance = provenance
         )
+    }
+
+    private companion object {
+        /** Declared, not measured: how fast a captain actually crosses the city to a pickup. */
+        const val CITY_APPROACH_KM_PER_HOUR = 18.0
     }
 }
