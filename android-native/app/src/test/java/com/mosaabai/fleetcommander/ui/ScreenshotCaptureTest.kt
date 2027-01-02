@@ -18,9 +18,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -292,9 +294,9 @@ class ScreenshotCaptureTest {
         settle(8)
         composeRule.onNodeWithText("الرحلات").performClick()
         settle(20)
-        composeRule.onNodeWithText("إعداد بيانات التقييم").performClick()
+        composeRule.onNodeWithText("إعداد بيانات التقييم").performSemanticsAction(SemanticsActions.OnClick)
         settle(10)
-        composeRule.onNodeWithText("صافي السائق بعد العمولة").performClick()
+        composeRule.onNodeWithText("صافي السائق بعد العمولة").performSemanticsAction(SemanticsActions.OnClick)
         settle(4)
         fillField("سعر بديل (ج.م)", "84")
         fillField("الوصول كم", "2.5")
