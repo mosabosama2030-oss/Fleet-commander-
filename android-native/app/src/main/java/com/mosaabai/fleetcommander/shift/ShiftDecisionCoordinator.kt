@@ -22,7 +22,11 @@ data class NotificationRideOfferFacts(
     val fareEgp: SourcedValue<Double>,
     val singleDistanceKm: SourcedValue<Double>,
     val distanceMeaning: SourcedValue<OfferDistanceMeaning>,
-    val estimatedDurationMinutes: SourcedValue<Double>
+    val estimatedDurationMinutes: SourcedValue<Double>,
+    /** Approach leg, read from the card; null when the card does not show it. */
+    val pickupEtaMinutes: SourcedValue<Double> = SourcedValue(null, null),
+    val pickupDistanceKm: SourcedValue<Double> = SourcedValue(null, null),
+    val tripDistanceKm: SourcedValue<Double> = SourcedValue(null, null),
 )
 
 /**
@@ -124,7 +128,7 @@ class ShiftDecisionCoordinator(
             notification.estimatedDurationMinutes
         )
         val returnDuration = operations.emptyReturnDurationMinutes
-        val pickupDuration = operations.pickupApproachDurationMinutes
+        val pickupDuration = preferExplicit(operations.pickupApproachDurationMinutes, notification.pickupEtaMinutes)
 
         val missingDurationFields = buildList {
             if (pickupDuration.value == null || pickupDuration.source == null) {
@@ -199,10 +203,14 @@ class ShiftDecisionCoordinator(
             operations.fareManualOverrideEgp,
             notification.fareEgp
         )
-        val pickupFromNotification =
-            notificationDistanceFor(notification, OfferDistanceMeaning.PICKUP_APPROACH)
-        val tripFromNotification =
-            notificationDistanceFor(notification, OfferDistanceMeaning.PAID_TRIP)
+        val pickupFromNotification = preferExplicit(
+            notification.pickupDistanceKm,
+            notificationDistanceFor(notification, OfferDistanceMeaning.PICKUP_APPROACH),
+        )
+        val tripFromNotification = preferExplicit(
+            notification.tripDistanceKm,
+            notificationDistanceFor(notification, OfferDistanceMeaning.PAID_TRIP),
+        )
         val duration = preferExplicit(
             operations.durationManualMinutes,
             notification.estimatedDurationMinutes

@@ -33,8 +33,19 @@ object RideOfferShiftFactMapper {
             fareEgp = fare,
             singleDistanceKm = distance,
             distanceMeaning = SourcedValue(meaning, ShiftInputSource.NOTIFICATION),
-            // The existing notification model/parser does not provide duration.
-            estimatedDurationMinutes = SourcedValue(null, null)
+            // The parser now reads the trip duration from the offer card itself.
+            estimatedDurationMinutes = event.tripDurationMinutes
+                ?.let { SourcedValue(it, ShiftInputSource.NOTIFICATION) }
+                ?: SourcedValue(null, null),
+            pickupEtaMinutes = event.pickupEtaMinutes
+                ?.let { SourcedValue(it, ShiftInputSource.NOTIFICATION) }
+                ?: SourcedValue(null, null),
+            tripDistanceKm = event.tripDistanceKm
+                ?.let { SourcedValue(it, ShiftInputSource.NOTIFICATION) }
+                ?: SourcedValue(null, null),
+            pickupDistanceKm = event.pickupDistanceKm
+                ?.let { SourcedValue(it, ShiftInputSource.NOTIFICATION) }
+                ?: SourcedValue(null, null),
         )
     }
 }
