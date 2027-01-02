@@ -276,6 +276,28 @@ class RideOfferScreenCorpusTest {
     }
 
     @Test
+    fun anArabicWasalnyBadgeIsStillWasalny() {
+        val text = """
+            واصلني · نقدًا
+            54.30 ج.م.
+            عمولة 8.00%
+            4.70
+            4 د (1.2 كم)
+            11 د (5.4 كم)
+        """.trimIndent()
+        val offer = RideOfferParser.parseAll(
+            provider = RideProvider.DIDI,
+            title = null,
+            body = text,
+            receivedAtEpochMillis = 6_000L,
+            stableId = "arabic-wasalny",
+            screenContext = true,
+        ).single()
+        assertEquals(RideProviderSystem.WASALNY, offer.system)
+        assertEquals(54.30, offer.fareAmount!!, 0.001)
+    }
+
+    @Test
     fun walletBalanceAndPromoOnAnUberCardAreNotBids() {
         val text = """
             UberX Saver
