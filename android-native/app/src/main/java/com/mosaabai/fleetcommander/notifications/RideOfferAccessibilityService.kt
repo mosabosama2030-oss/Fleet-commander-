@@ -10,22 +10,43 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.security.MessageDigest
 import java.util.ArrayDeque
+import com.mosaabai.fleetcommander.diagnostics.OfferReaderErrorLog
 
 /**
  * Explicitly enabled Android accessibility source.
  *
- * The service reads a bounded text snapshot only while Uber Driver or DiDi Captain is the
- * active package. It does not take screenshots, retain raw text, inspect other apps, or click
- * controls. Only structured RideOfferEvent fields are persisted by RideOfferEventIngestor.
+ * The service reads a bounded text snapshot only while a driver app the user
+ * allowed is the active package. The allowlist is a setting, not a constant, so
+ * a newly confirmed app (Wasalny) needs no new build.
+ *
+ * It does not take screenshots, retain raw text, inspect other apps, or click
+ * controls. The screen text is held in memory only; [RideOfferEventIngestor]
+ * persists structured fields, and only after [RideOfferPrivacyPolicy] has
+ * dropped every rider place name.
  */
 class RideOfferAccessibilityService : AccessibilityService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var ingestor: RideOfferEventIngestor
-    private var lastOfferFingerprint: String? = null
+    private var lastOfferFingerprints: Set<String> = emptySet()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
         ingestor = RideOfferEventIngestor(applicationContext)
+        applyIntakeFilter()
+    }
+
+    /**
+     * Android filters events by the package list in the service info. Replacing it
+     * from settings keeps the platform-side filter and the settings in one place.
+     */
+    fun refreshIntakeFilter() {
+        applyIntakeFilter()
+    }
+
+    private fun applyIntakeFilter() {
+        val info = serviceInfo ?: return
+        info.packageNames = RideIntakeSettings.allowedPackages().toTypedArray()
+        serviceInfo = info
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -35,37 +56,56 @@ class RideOfferAccessibilityService : AccessibilityService() {
         ) return
 
         val sourcePackage = event.packageName?.toString() ?: return
-        val provider = RideProvider.fromPackageName(sourcePackage) ?: return
+        val provider = RideIntakeSettings.providerFor(sourcePackage) ?: return
         val root = rootInActiveWindow ?: return
-        if (root.packageName?.toString() != provider.packageName) return
+        if (root.packageName?.toString() != sourcePackage) return
 
+        val arrivedAtMillis = System.currentTimeMillis()
         val visibleText = collectBoundedText(root)
+        val treeReadAtMillis = System.currentTimeMillis()
         if (visibleText.isBlank()) return
 
         val now = System.currentTimeMillis()
-        val parsed = RideOfferParser.parse(
-            sourcePackage = provider.packageName,
+        val parsedOffers = RideOfferParser.parseAll(
+            provider = provider,
+            sourcePackage = sourcePackage,
             title = null,
             body = visibleText,
             receivedAtEpochMillis = now,
-            stableId = "screen-pending",
+            stableId = "screen",
             screenContext = true,
         )
-        if (parsed == null) {
+        if (parsedOffers.isEmpty()) {
             // Leaving an offer-like screen permits the same route/fare to be seen again later.
-            lastOfferFingerprint = null
+            lastOfferFingerprints = emptySet()
             return
         }
+        // The tree read and the parse happen on the accessibility thread, before
+        // anything is persisted; this is the part of the budget that is not I/O.
+        OfferVerdictLatency.record(
+            offerId = "screen-${semanticFingerprint(parsedOffers.first()).take(112)}",
+            arrivalMillis = arrivedAtMillis,
+            marks = mapOf(
+                OfferVerdictStage.TREE_READ to treeReadAtMillis,
+                OfferVerdictStage.PARSED to System.currentTimeMillis(),
+            ),
+        )
 
-        // Hash normalized offer fields, not volatile animation/countdown text in the view tree.
-        val offerFingerprint = semanticFingerprint(parsed)
-        if (offerFingerprint == lastOfferFingerprint) return
-        lastOfferFingerprint = offerFingerprint
-
+        // A list screen shows several offers; each card is fingerprinted on its own
+        // fields so animation and countdown text cannot re-publish the same offer.
+        val current = parsedOffers.map { parsed -> semanticFingerprint(parsed) to parsed }
+        val seen = lastOfferFingerprints
+        lastOfferFingerprints = current.map { it.first }.toSet()
         if (!::ingestor.isInitialized) return
-        serviceScope.launch {
-            runCatching {
-                ingestor.appendAndPublish(parsed.copy(id = "screen-${offerFingerprint.take(112)}"))
+
+        current.filter { (fingerprint, _) -> fingerprint !in seen }.forEach { (fingerprint, parsed) ->
+            serviceScope.launch {
+                runCatching {
+                    ingestor.appendAndPublish(parsed.copy(id = "screen-${fingerprint.take(112)}"))
+                }.onFailure { error ->
+                    // A silent failure looks exactly like a screen with no offer.
+                    OfferReaderErrorLog.record("screen-read", error.toString())
+                }
             }
         }
     }
@@ -113,15 +153,9 @@ class RideOfferAccessibilityService : AccessibilityService() {
     }
 
     private fun semanticFingerprint(event: RideOfferEvent): String {
-        val canonical = listOf(
-            event.provider.name,
-            event.fareAmount?.let { java.lang.Double.toString(it) }.orEmpty(),
-            event.currency.orEmpty(),
-            event.distanceKm?.let { java.lang.Double.toString(it) }.orEmpty(),
-            event.distanceMeaning.name,
-            event.pickup.orEmpty().trim().lowercase(),
-            event.destination.orEmpty().trim().lowercase(),
-        ).joinToString("|")
+        // Price, legs and durations only: a stored offer id must never be a hash
+        // of the rider's pickup or drop-off place.
+        val canonical = RideOfferPrivacyPolicy.fingerprintInput(event)
         return MessageDigest.getInstance("SHA-256")
             .digest(canonical.toByteArray(Charsets.UTF_8))
             .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }

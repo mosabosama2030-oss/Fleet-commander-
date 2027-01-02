@@ -133,4 +133,26 @@ class RideOfferParserTest {
         assertFalse(event.sourcePackage.isBlank())
         assertTrue(event.id.isNotBlank())
     }
+
+    @Test
+    fun aScreenOfferThatHasNotPaintedItsPriceStillParses() {
+        val text = """
+            4 د (1.2 كم)
+            11 د (5.4 كم)
+            قبول
+        """.trimIndent()
+        val offers = RideOfferParser.parseAll(
+            provider = RideProvider.UBER,
+            title = null,
+            body = text,
+            receivedAtEpochMillis = 900L,
+            stableId = "price-less-screen",
+            screenContext = true,
+        )
+        val offer = offers.single()
+        assertNull(offer.fareAmount)
+        assertEquals(1.2, offer.pickupDistanceKm!!, 0.001)
+        assertEquals(5.4, offer.tripDistanceKm!!, 0.001)
+        assertEquals(RideOfferParseStatus.DETECTED_WITH_DETAILS, offer.parseStatus)
+    }
 }

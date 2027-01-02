@@ -9,10 +9,14 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.security.MessageDigest
+import com.mosaabai.fleetcommander.diagnostics.OfferReaderErrorLog
 
 /**
  * Reads notifications only from the explicitly allowlisted driver apps.
  * It persists parsed fields before publishing and never clicks or acts on the notification.
+ *
+ * The id it writes carries the surface ([NotificationOfferSource.ID_PREFIX]), so the
+ * verdict that comes from a notification can say so while the driver is in another app.
  */
 class RideOfferNotificationListenerService : NotificationListenerService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -45,11 +49,16 @@ class RideOfferNotificationListenerService : NotificationListenerService() {
             title = title,
             body = body,
             receivedAtEpochMillis = sbn.postTime,
-            stableId = fingerprint(sbn.key, sbn.postTime),
+            stableId = NotificationOfferSource.idFor(fingerprint(sbn.key, sbn.postTime)),
         ) ?: return
 
+        // A notification prints its minutes without a distance; the hourly verdict
+        // needs them, so they are read here and travel with the offer.
+        val offer = NotificationOfferTimeFacts.enrich(parsed, title, body)
+
         serviceScope.launch {
-            runCatching { ingestor.appendAndPublish(parsed) }
+            runCatching { ingestor.appendAndPublish(offer) }
+                .onFailure { error -> OfferReaderErrorLog.record("notification", error.toString()) }
         }
     }
 

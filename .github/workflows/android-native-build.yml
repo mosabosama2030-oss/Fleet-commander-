@@ -58,8 +58,18 @@ jobs:
       - name: Assemble debug APK
         run: gradle --no-daemon :app:assembleDebug
 
-      - name: Verify debug APK
-        run: test -s app/build/outputs/apk/debug/app-debug.apk
+      # The gate below is what makes this job trustworthy: an APK that cannot
+      # start on the phone now fails the build instead of reaching a device.
+      # It also prints the APK summary to the run log and the job summary.
+      - name: APK gate (dex, ABIs, signature, launcher, minSdk, resources)
+        env:
+          FC_APK_PATH: app/build/outputs/apk/debug/app-debug.apk
+          # The ABIs this app must ship. Mosaab's phone is arm64-v8a (vivo Y28,
+          # Android 12); armeabi-v7a is kept because h3-android ships it.
+          FC_REQUIRED_ABIS: arm64-v8a,armeabi-v7a
+          # Oldest API level the APK must still install on (Android 12 = 31).
+          FC_MAX_MIN_SDK: "31"
+        run: python3 scripts/verify_apk.py
 
       - name: Upload debug APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

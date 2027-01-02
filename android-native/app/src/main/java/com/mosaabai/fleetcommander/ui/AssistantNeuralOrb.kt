@@ -13,6 +13,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -23,12 +24,6 @@ import com.mosaabai.fleetcommander.core.AssistantOrbMode
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
-
-private val OrbIdle = Color(0xFF42E6D0)
-private val OrbListening = Color(0xFF6FE3AE)
-private val OrbThinking = Color(0xFF9B8CFF)
-private val OrbSpeaking = Color(0xFF69B8FF)
-private val OrbError = Color(0xFFFFB06E)
 
 fun assistantOrbTitle(mode: AssistantOrbMode, liveModelEnabled: Boolean = false): String = when (mode) {
     AssistantOrbMode.IDLE -> if (liveModelEnabled) "نموذج حي جاهز" else "مساعد محلي"
@@ -54,13 +49,13 @@ fun AssistantNeuralOrb(
     modifier: Modifier = Modifier,
     orbSize: Dp = 80.dp,
 ) {
-    val color = when (mode) {
-        AssistantOrbMode.IDLE -> OrbIdle
-        AssistantOrbMode.LISTENING -> OrbListening
+    val stateColor = when (mode) {
+        AssistantOrbMode.IDLE -> FleetDesignTokens.Accent
+        AssistantOrbMode.LISTENING -> FleetDesignTokens.Success
         AssistantOrbMode.TRANSCRIBING,
-        AssistantOrbMode.THINKING -> OrbThinking
-        AssistantOrbMode.SPEAKING -> OrbSpeaking
-        AssistantOrbMode.ERROR -> OrbError
+        AssistantOrbMode.THINKING -> FleetDesignTokens.Intelligence
+        AssistantOrbMode.SPEAKING -> FleetDesignTokens.Info
+        AssistantOrbMode.ERROR -> FleetDesignTokens.Danger
     }
     val active = mode == AssistantOrbMode.LISTENING ||
         mode == AssistantOrbMode.TRANSCRIBING ||
@@ -73,7 +68,10 @@ fun AssistantNeuralOrb(
             initialValue = 0f,
             targetValue = 360f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = if (mode == AssistantOrbMode.THINKING) 2_600 else 3_600, easing = LinearEasing),
+                animation = tween(
+                    durationMillis = if (mode == AssistantOrbMode.THINKING) 3_200 else 5_200,
+                    easing = LinearEasing,
+                ),
                 repeatMode = RepeatMode.Restart,
             ),
             label = "assistant-orb-rotation",
@@ -82,61 +80,87 @@ fun AssistantNeuralOrb(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = if (mode == AssistantOrbMode.THINKING) 620 else 900),
+                animation = tween(
+                    durationMillis = if (mode == AssistantOrbMode.THINKING) 1_300 else 1_800,
+                ),
                 repeatMode = RepeatMode.Reverse,
             ),
             label = "assistant-orb-pulse",
         )
-        OrbCanvas(mode, color, rotation, pulse, modifier, orbSize)
+        OrbCanvas(stateColor, rotation, pulse, modifier, orbSize)
     } else {
-        OrbCanvas(mode, color, 0f, 0f, modifier, orbSize)
+        OrbCanvas(stateColor, 0f, 0f, modifier, orbSize)
     }
 }
 
 @Composable
 private fun OrbCanvas(
-    mode: AssistantOrbMode,
-    color: Color,
+    stateColor: Color,
     rotation: Float,
     pulse: Float,
     modifier: Modifier,
     orbSize: Dp,
 ) {
-    val active = mode == AssistantOrbMode.LISTENING ||
-        mode == AssistantOrbMode.TRANSCRIBING ||
-        mode == AssistantOrbMode.THINKING ||
-        mode == AssistantOrbMode.SPEAKING
-
     Canvas(
         modifier = modifier
             .size(orbSize)
             .clearAndSetSemantics { },
     ) {
         val center = Offset(size.width / 2f, size.height / 2f)
-        val orbitRadius = size.minDimension * 0.40f
-        val coreRadius = size.minDimension * (0.23f + pulse * 0.025f)
-        val haloRadius = size.minDimension * (0.30f + pulse * 0.035f)
+        val baseRadius = size.minDimension * 0.34f
+        val orbitRadius = size.minDimension * 0.405f
+        val coreRadius = size.minDimension * (0.205f + pulse * 0.018f)
+        val glowRadius = size.minDimension * (0.35f + pulse * 0.018f)
+
         drawCircle(
-            color = color.copy(alpha = if (active) 0.12f + pulse * 0.10f else 0.12f),
-            radius = haloRadius * 1.55f,
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    stateColor.copy(alpha = 0.25f + pulse * 0.06f),
+                    stateColor.copy(alpha = 0.075f),
+                    Color.Transparent,
+                ),
+                center = center,
+                radius = size.minDimension * 0.49f,
+            ),
+            radius = size.minDimension * 0.49f,
             center = center,
         )
-        drawCircle(color = color.copy(alpha = 0.20f), radius = haloRadius, center = center)
         drawCircle(
-            color = color.copy(alpha = 0.72f),
+            color = stateColor.copy(alpha = if (pulse > 0f) 0.10f + pulse * 0.055f else 0.10f),
+            radius = glowRadius,
+            center = center,
+        )
+        drawCircle(
+            color = FleetDesignTokens.BorderStrong.copy(alpha = 0.82f),
             radius = orbitRadius,
             center = center,
-            style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round),
+            style = Stroke(width = 1.dp.toPx()),
+        )
+        drawCircle(
+            color = stateColor.copy(alpha = 0.30f),
+            radius = baseRadius,
+            center = center,
+            style = Stroke(width = 1.dp.toPx()),
         )
         drawArc(
-            color = Color(0xFFDAFFFF),
-            startAngle = rotation,
-            sweepAngle = 74f,
+            color = stateColor.copy(alpha = 0.96f),
+            startAngle = rotation - 42f,
+            sweepAngle = 82f,
             useCenter = false,
             topLeft = Offset(center.x - orbitRadius, center.y - orbitRadius),
             size = Size(orbitRadius * 2f, orbitRadius * 2f),
-            style = Stroke(width = 2.5.dp.toPx(), cap = StrokeCap.Round),
+            style = Stroke(width = 2.3.dp.toPx(), cap = StrokeCap.Round),
         )
+        drawArc(
+            color = FleetDesignTokens.Intelligence.copy(alpha = 0.78f),
+            startAngle = rotation + 145f,
+            sweepAngle = 38f,
+            useCenter = false,
+            topLeft = Offset(center.x - baseRadius, center.y - baseRadius),
+            size = Size(baseRadius * 2f, baseRadius * 2f),
+            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round),
+        )
+
         val rotationRadians = rotation * (PI.toFloat() / 180f)
         for (index in 0..2) {
             val angle = rotationRadians + index * (2f * PI.toFloat() / 3f)
@@ -144,10 +168,29 @@ private fun OrbCanvas(
                 x = center.x + cos(angle) * orbitRadius,
                 y = center.y + sin(angle) * orbitRadius,
             )
-            drawCircle(color = color, radius = 3.dp.toPx(), center = point)
+            drawCircle(
+                color = stateColor.copy(alpha = 0.96f),
+                radius = if (index == 0) 2.9.dp.toPx() else 2.2.dp.toPx(),
+                center = point,
+            )
         }
-        drawCircle(color = Color(0xFF102633), radius = coreRadius * 1.18f, center = center)
-        drawCircle(color = color, radius = coreRadius, center = center)
-        drawCircle(color = Color(0xFFE8FFFF), radius = coreRadius * 0.32f, center = center)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    stateColor.copy(alpha = 0.96f),
+                    stateColor.copy(alpha = 0.72f),
+                    FleetDesignTokens.Surface.copy(alpha = 0.96f),
+                ),
+                center = Offset(center.x * 0.88f, center.y * 0.83f),
+                radius = coreRadius * 1.85f,
+            ),
+            radius = coreRadius * 1.18f,
+            center = center,
+        )
+        drawCircle(
+            color = FleetDesignTokens.TextPrimary.copy(alpha = 0.92f),
+            radius = coreRadius * 0.17f,
+            center = Offset(center.x - coreRadius * 0.20f, center.y - coreRadius * 0.22f),
+        )
     }
 }

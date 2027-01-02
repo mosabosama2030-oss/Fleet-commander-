@@ -24,9 +24,13 @@ internal class RideOfferEventIngestor(context: Context) {
             publisherInitialized = true
         }
 
+        OfferVerdictLatency.mark(event.id, OfferVerdictStage.QUEUED)
         withContext(Dispatchers.IO) {
             inboxStore.append(event)
         }
+        // The durable write is the only disk work on the live path; its cost is
+        // measured separately from the verdict arithmetic.
+        OfferVerdictLatency.mark(event.id, OfferVerdictStage.PERSISTED)
         RideOfferEventBus.publish(event)
     }
 }

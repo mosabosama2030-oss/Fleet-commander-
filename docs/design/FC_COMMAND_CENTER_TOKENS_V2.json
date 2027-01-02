@@ -1,0 +1,127 @@
+{
+  "name": "Fleet Commander / Premium Command Center",
+  "version": "2.0.0",
+  "status": "PROPOSED — visual system implementation candidate; not yet merged or field-validated",
+  "direction": "rtl",
+  "locale": "ar-EG",
+  "density": "comfortable-operational",
+  "platforms": [
+    "web-pwa",
+    "android-native"
+  ],
+  "color": {
+    "canvas": "#071018",
+    "canvasRaised": "#0A1721",
+    "surface": "#0D1B25",
+    "surfaceSoft": "#10232E",
+    "surfaceRaised": "#142A36",
+    "surfaceGlass": "rgba(14,31,42,0.82)",
+    "ink": "#EDF5F6",
+    "inkSoft": "#C7D7DC",
+    "muted": "#9DB1BA",
+    "line": "#253D49",
+    "lineStrong": "#34525F",
+    "primary": "#58E7D1",
+    "primaryStrong": "#2AC9B4",
+    "primarySoft": "rgba(88,231,209,0.12)",
+    "ai": "#A995FF",
+    "aiSoft": "rgba(169,149,255,0.13)",
+    "success": "#8FE0B8",
+    "successSoft": "rgba(143,224,184,0.12)",
+    "warning": "#FFC777",
+    "warningSoft": "rgba(255,199,119,0.12)",
+    "danger": "#FF929F",
+    "dangerSoft": "rgba(255,146,159,0.12)",
+    "info": "#8FC8FF",
+    "infoSoft": "rgba(143,200,255,0.12)"
+  },
+  "typography": {
+    "fontFamily": "\"IBM Plex Sans Arabic\", \"Noto Sans Arabic\", Tahoma, Arial, sans-serif",
+    "latinFallback": "\"Segoe UI\", Arial, sans-serif",
+    "sizesPx": {
+      "caption": 11,
+      "small": 12,
+      "body": 14,
+      "bodyLarge": 16,
+      "titleSmall": 18,
+      "title": 23,
+      "display": 38
+    },
+    "weights": {
+      "regular": 400,
+      "medium": 500,
+      "semibold": 600,
+      "bold": 700,
+      "heavy": 850
+    },
+    "lineHeight": {
+      "compact": 1.35,
+      "body": 1.7,
+      "reading": 1.9
+    }
+  },
+  "spacingPx": {
+    "0": 0,
+    "1": 4,
+    "2": 8,
+    "3": 12,
+    "4": 16,
+    "5": 20,
+    "6": 24,
+    "8": 32,
+    "10": 40,
+    "12": 48,
+    "16": 64
+  },
+  "radiusPx": {
+    "sm": 10,
+    "md": 14,
+    "lg": 18,
+    "xl": 24,
+    "2xl": 30,
+    "pill": 999
+  },
+  "elevation": {
+    "soft": "0 12px 32px rgba(0,0,0,0.20)",
+    "raised": "0 22px 55px rgba(0,0,0,0.30)",
+    "focus": "0 0 0 3px rgba(88,231,209,0.20)"
+  },
+  "layout": {
+    "desktopSidebarPx": 270,
+    "topbarPx": 82,
+    "contentMaxWidthPx": 1360,
+    "pagePaddingDesktopPx": 34,
+    "pagePaddingMobilePx": 15,
+    "tabletBreakpointPx": 1120,
+    "mobileBreakpointPx": 760,
+    "compactBreakpointPx": 440,
+    "minimumTouchTargetPx": 44
+  },
+  "component": {
+    "primaryButtonMinHeightPx": 46,
+    "inputMinHeightPx": 48,
+    "navItemMinHeightPx": 48,
+    "cardPaddingPx": 20,
+    "dialogRadiusPx": 26,
+    "statusPillHeightPx": 28
+  },
+  "motion": {
+    "fastMs": 140,
+    "standardMs": 180,
+    "slowMs": 240,
+    "easing": "cubic-bezier(0.2,0.7,0.2,1)",
+    "respectReducedMotion": true
+  },
+  "semantics": {
+    "doNotUseColorAloneForStatus": true,
+    "doNotInventUnavailableMetrics": true,
+    "differentiateDeviceConnectivityFromBackendConnectivity": true,
+    "distinguishConfirmedFromInferredFromUnknown": true,
+    "noDriveDistractingAnimation": true
+  },
+  "rtl": {
+    "cssLogicalProperties": true,
+    "preserveKeyboardFocusOrder": true,
+    "numbersMayUseLtrIsolation": true
+  }
+}

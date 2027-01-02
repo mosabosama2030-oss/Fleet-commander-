@@ -26,6 +26,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mosaabai.fleetcommander.notifications.RideOfferAccessibilityService
+import com.mosaabai.fleetcommander.notifications.RideOfferPrivacyPolicy
 
 @Composable
 fun ScreenReadingAccessPanel() {
@@ -63,6 +64,12 @@ fun ScreenReadingAccessPanel() {
             Text(
                 "خدمة اختيارية تستخدم AccessibilityService لقراءة النص الظاهر فقط أثناء وجود Uber Driver أو DiDi Captain في الواجهة. لا تلتقط صورًا، ولا تراقب التطبيقات الأخرى، ولا تضغط أزرارًا أو تقبل/ترفض رحلات. يُحلل النص مؤقتًا وتُحفظ الحقول المنظمة فقط.",
                 color = Color(0xFFB7C8D1),
+                fontSize = 10.sp,
+                lineHeight = 16.sp,
+            )
+            Text(
+                "اللي بيتحفظ: ${RideOfferPrivacyPolicy.STORED_FIELDS_AR} — مش اسم الراكب ولا رقمه ولا عنوان الاستلام أو الوجهة. الملف مشفّر بمفتاح داخل الجهاز، وبيمسح أي عرض أقدم من ٢٤ ساعة.",
+                color = Color(0xFF9CB0BC),
                 fontSize = 10.sp,
                 lineHeight = 16.sp,
             )

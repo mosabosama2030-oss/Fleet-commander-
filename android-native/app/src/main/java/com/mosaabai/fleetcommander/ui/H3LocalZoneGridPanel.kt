@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Text
@@ -14,7 +13,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
@@ -27,12 +25,12 @@ import com.mosaabai.fleetcommander.operations.ZoneOperatingSample
 import java.util.Locale
 import kotlin.math.cos
 
-private val GridBackground = Color(0xFF142738)
-private val GridNeutral = Color(0xFF203846)
-private val GridPositive = Color(0xFF315C65)
-private val GridNegative = Color(0xFF603C4A)
-private val GridCurrent = Color(0xFF42E6D0)
-private val GridMuted = Color(0xFF9CB0BC)
+private val GridBackground = FleetDesignTokens.SurfaceRaised
+private val GridNeutral = FleetDesignTokens.SurfaceSoft
+private val GridPositive = FleetDesignTokens.Success.copy(alpha = 0.28f)
+private val GridNegative = FleetDesignTokens.DangerSoft
+private val GridCurrent = FleetDesignTokens.Accent
+private val GridMuted = FleetDesignTokens.TextMuted
 
 /** A local H3 neighborhood view, not a street map or live-demand heatmap. */
 @Composable
@@ -50,14 +48,14 @@ fun H3LocalZoneGridPanel(
 
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = FleetDesignTokens.CardShape,
         colors = CardDefaults.cardColors(containerColor = GridBackground),
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(13.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            Text("الخريطة العصبية المحلية · شبكة H3", color = Color(0xFFEAF4F7), fontSize = 12.sp)
+            Text("الخريطة العصبية المحلية · شبكة H3", color = FleetDesignTokens.TextPrimary, fontSize = 12.sp)
             Text("الخلايا حول آخر موقع GPS مؤكد · الدقة R" + resolution, color = GridMuted, fontSize = 9.sp)
 
             if (cells.isEmpty()) {
@@ -67,7 +65,7 @@ fun H3LocalZoneGridPanel(
                     } else {
                         "تعذر توليد شبكة H3 أو أن دقة الخلية لا تطابق الإعداد الحالي."
                     },
-                    color = Color(0xFFFFD38A),
+                    color = FleetDesignTokens.Warning,
                     fontSize = 10.sp,
                 )
             } else {
@@ -122,7 +120,7 @@ fun H3LocalZoneGridPanel(
                             drawPath(polygon, fill)
                             drawPath(
                                 polygon,
-                                if (cell.isCurrent) GridCurrent else Color(0xFF557180),
+                                if (cell.isCurrent) GridCurrent else FleetDesignTokens.BorderStrong,
                                 style = Stroke(width = 1.5.dp.toPx()),
                             )
                             val center = Offset(
@@ -130,7 +128,7 @@ fun H3LocalZoneGridPanel(
                                 y = (size.height - offsetY - (cell.center.latitude - minY) * scale).toFloat(),
                             )
                             drawCircle(
-                                if (cell.isCurrent) GridCurrent else Color(0xFF9CB0BC),
+                                if (cell.isCurrent) GridCurrent else FleetDesignTokens.TextMuted,
                                 radius = if (cell.isCurrent) 4.dp.toPx() else 2.dp.toPx(),
                                 center = center,
                             )
@@ -152,7 +150,7 @@ fun H3LocalZoneGridPanel(
                             " ج.م · وسيط صافي الكيلومتر: " +
                             (currentEvidence.medianNetPerKmEgp?.let { String.format(Locale.US, "%.2f", it) } ?: "—") +
                             " ج.م",
-                        color = Color(0xFFEAF4F7),
+                        color = FleetDesignTokens.TextPrimary,
                         fontSize = 9.sp,
                     )
                 } else {

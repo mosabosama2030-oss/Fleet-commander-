@@ -23,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -156,13 +155,14 @@ fun ConversationBackupPanel(
         if (expanded) {
             Card(
                 modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF10212D)),
+                shape = FleetDesignTokens.PanelShape,
+                colors = CardDefaults.cardColors(containerColor = FleetDesignTokens.Surface),
             ) {
                 Column(
                     modifier = Modifier.padding(13.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Text("المحادثة وسجل الشيفتات محفوظان محليًا داخل التطبيق ومشفّران بمفتاح Android Keystore.", color = Color(0xFFEAF4F7), fontSize = 11.sp)
+                    Text("المحادثة وسجل الشيفتات محفوظان محليًا داخل التطبيق ومشفّران بمفتاح Android Keystore.", color = FleetDesignTokens.TextPrimary, fontSize = 11.sp)
                     OutlinedTextField(
                         value = passphrase,
                         onValueChange = { passphrase = it.take(ConversationBackupCrypto.MAX_PASSPHRASE_LENGTH) },
@@ -204,7 +204,7 @@ fun ConversationBackupPanel(
                     }
                     Text(
                         "النسخة قابلة للنقل ومشفرة بكلمة مرور تختارها. لا نحفظ كلمة المرور ولا نستخدم مزامنة أو تخزينًا سحابيًا. فقدان كلمة المرور يمنع استعادة الملف.",
-                        color = Color(0xFF9CB0BC),
+                        color = FleetDesignTokens.TextMuted,
                         fontSize = 10.sp,
                         lineHeight = 15.sp,
                     )
@@ -213,7 +213,7 @@ fun ConversationBackupPanel(
                         enabled = enabled && !working && (state.messages.isNotEmpty() || state.shiftSessions.isNotEmpty()),
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("حذف كل البيانات المحلية من هذا الهاتف", color = Color(0xFFFF9A9A), fontSize = 11.sp)
+                        Text("حذف كل البيانات المحلية من هذا الهاتف", color = FleetDesignTokens.Danger, fontSize = 11.sp)
                     }
                 }
             }
@@ -238,7 +238,7 @@ fun ConversationBackupPanel(
                         onDeleteLocalData()
                     },
                 ) {
-                    Text("حذف نهائي", color = Color(0xFFFF9A9A))
+                    Text("حذف نهائي", color = FleetDesignTokens.Danger)
                 }
             },
             dismissButton = {
