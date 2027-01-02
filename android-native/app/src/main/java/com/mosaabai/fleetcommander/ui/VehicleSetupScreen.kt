@@ -86,6 +86,7 @@ fun VehicleSetupScreen(
     var petrolPrice by remember { mutableStateOf(VehicleSetupFormat.input(defaults.petrolPriceEgpPerLitre)) }
     var petrolKm by remember { mutableStateOf(VehicleSetupFormat.input(defaults.petrolKmPerLitre)) }
     var gasShare by remember { mutableStateOf(VehicleSetupFormat.input(defaults.gasSharePercent)) }
+    var idlePetrol by remember { mutableStateOf(VehicleSetupFormat.input(defaults.idlePetrolEgpPerShift)) }
     var netTarget by remember { mutableStateOf(VehicleSetupFormat.input(defaults.netTargetEgpPerShift)) }
     var rent by remember { mutableStateOf(VehicleSetupFormat.input(defaults.rentEgpPerShift)) }
     var shiftHours by remember { mutableStateOf(VehicleSetupFormat.input(defaults.shiftHours)) }
@@ -98,6 +99,7 @@ fun VehicleSetupScreen(
         petrolPrice = VehicleSetupFormat.input(setup.petrolPriceEgpPerLitre)
         petrolKm = VehicleSetupFormat.input(setup.petrolKmPerLitre)
         gasShare = VehicleSetupFormat.input(setup.gasSharePercent)
+        idlePetrol = VehicleSetupFormat.input(setup.idlePetrolEgpPerShift)
         netTarget = VehicleSetupFormat.input(setup.netTargetEgpPerShift)
         rent = VehicleSetupFormat.input(setup.rentEgpPerShift)
         shiftHours = VehicleSetupFormat.input(setup.shiftHours)
@@ -125,6 +127,7 @@ fun VehicleSetupScreen(
         petrolPriceEgpPerLitre = LocalizedDecimalInput.parse(petrolPrice),
         petrolKmPerLitre = LocalizedDecimalInput.parse(petrolKm),
         gasSharePercent = LocalizedDecimalInput.parse(gasShare),
+        idlePetrolEgpPerShift = LocalizedDecimalInput.parse(idlePetrol),
         netTargetEgpPerShift = LocalizedDecimalInput.parse(netTarget),
         rentEgpPerShift = LocalizedDecimalInput.parse(rent),
         shiftHours = LocalizedDecimalInput.parse(shiftHours),
@@ -191,6 +194,18 @@ fun VehicleSetupScreen(
                         onValueChange = { gasShare = it },
                     )
                 }
+                SetupNumberField(
+                    label = "بنزين الدوارة لكل شيفت (جنيه) — اختياري",
+                    value = idlePetrol,
+                    isError = assessment.hasIssue(VehicleSetupField.IDLE_PETROL_PER_SHIFT),
+                    onValueChange = { idlePetrol = it },
+                )
+                Text(
+                    "بنزين التسخين والدوارة بيتسحب فعلًا حتى لو العربية غاز. سيبه فاضي لو مش عارفه، وبعدها الرقم بيتحسب صفر وهتلاقيه مكتوب تحت.",
+                    color = SetupMuted,
+                    fontSize = 9.sp,
+                    lineHeight = 13.sp,
+                )
             }
 
             SetupCard(title = "الشيفت والهدف") {
@@ -232,8 +247,46 @@ fun VehicleSetupScreen(
                     }
                 } else {
                     val numbers = assessment.numbers
-                    DerivedRow("تكلفة الوقود لكل كم", "${VehicleSetupFormat.money(numbers.fuelCostPerKmEgp)} جنيه")
+                    DerivedRow(
+                        "وقود التشغيل لكل كم",
+                        "${VehicleSetupFormat.money(numbers.operatingFuelCostPerKmEgp)} جنيه",
+                    )
                     fuelFormula(setup)?.let { FormulaLine(it) }
+                    DerivedRow(
+                        "بنزين الدوارة للشيفت",
+                        if (numbers.idlePetrolEntered) {
+                            "${VehicleSetupFormat.money(numbers.idlePetrolEgpPerShift)} جنيه"
+                        } else {
+                            "مش محدد — اتحسب صفر"
+                        },
+                    )
+                    DerivedRow(
+                        "بنزين الدوارة لكل كم",
+                        "${VehicleSetupFormat.money(numbers.idlePetrolCostPerKmEgp)} جنيه",
+                    )
+                    FormulaLine(
+                        "${VehicleSetupFormat.money(numbers.idlePetrolEgpPerShift)} ÷ " +
+                            "${VehicleSetupFormat.input(setup.allowedKmPerShift)} = " +
+                            VehicleSetupFormat.money(numbers.idlePetrolCostPerKmEgp),
+                    )
+                    DerivedRow(
+                        "إجمالي الوقود لكل كم",
+                        "${VehicleSetupFormat.money(numbers.fuelCostPerKmEgp)} جنيه",
+                        emphasis = true,
+                    )
+                    FormulaLine(
+                        "${VehicleSetupFormat.rate(numbers.operatingFuelCostPerKmEgp)} + " +
+                            "${VehicleSetupFormat.rate(numbers.idlePetrolCostPerKmEgp)} = " +
+                            VehicleSetupFormat.rate(numbers.fuelCostPerKmEgp),
+                    )
+                    if (!numbers.idlePetrolEntered) {
+                        Text(
+                            "بنزين الدوارة مش محدد، فالمطلوب تحت ناقص بمقداره. دخّله عشان الرقم يطلع مضبوط.",
+                            color = SetupWarning,
+                            fontSize = 9.sp,
+                            lineHeight = 13.sp,
+                        )
+                    }
                     DerivedRow(
                         "وقود الشيفت (${VehicleSetupFormat.input(setup.allowedKmPerShift)} كم)",
                         "${VehicleSetupFormat.money(numbers.fuelCostPerShiftEgp)} جنيه",
@@ -466,6 +519,7 @@ private fun VehicleSetupField.label(): String = when (this) {
     VehicleSetupField.PETROL_PRICE_PER_LITRE -> "سعر لتر البنزين"
     VehicleSetupField.PETROL_KM_PER_LITRE -> "كم لكل لتر بنزين"
     VehicleSetupField.GAS_SHARE_PERCENT -> "نسبة الكيلومترات على الغاز"
+    VehicleSetupField.IDLE_PETROL_PER_SHIFT -> "بنزين الدوارة"
     VehicleSetupField.NET_TARGET_PER_SHIFT -> "هدف الصافي للشيفت"
     VehicleSetupField.RENT_PER_SHIFT -> "الإيجار للشيفت"
     VehicleSetupField.SHIFT_HOURS -> "ساعات الشيفت"
