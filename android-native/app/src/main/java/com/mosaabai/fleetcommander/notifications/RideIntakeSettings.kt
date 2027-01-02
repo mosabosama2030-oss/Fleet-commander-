@@ -1,35 +1,14 @@
 package com.mosaabai.fleetcommander.notifications
 
-import android.content.Context
-
 /**
- * Persisted intake configuration: any extra driver app the user adds, without a
- * new build. Uber and DiDi are always included.
+ * The intake allowlist: Uber and DiDi, and nothing else.
+ *
+ * Wasalny and Flex ride inside the DiDi app, so no extra package is needed, and the
+ * screen-reading surface stays closed to anything the app cannot resolve to a
+ * provider. Keeping it a fixed set also means a settings write can never widen it.
  */
-class RideIntakeSettings(context: Context) {
-    private val prefs = context.applicationContext
-        .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-
-    fun extraPackages(): Set<String> =
-        prefs.getStringSet(KEY_EXTRA_PACKAGES, emptySet())
-            .orEmpty()
-            .mapNotNull(RideIntakePolicy::normalizePackage)
-            .toSet()
-
-    fun addExtraPackage(raw: String?): Boolean {
-        val normalized = RideIntakePolicy.normalizePackage(raw) ?: return false
-        prefs.edit()
-            .putStringSet(KEY_EXTRA_PACKAGES, extraPackages() + normalized)
-            .apply()
-        return true
-    }
-
-    fun allowedPackages(): Set<String> = RideIntakePolicy.allowedPackages(extraPackages())
+object RideIntakeSettings {
+    fun allowedPackages(): Set<String> = RideIntakePolicy.allowedPackages()
 
     fun providerFor(packageName: String?): RideProvider? = RideIntakePolicy.providerFor(packageName)
-
-    companion object {
-        private const val PREFS_NAME = "fleet_commander_ride_intake"
-        private const val KEY_EXTRA_PACKAGES = "extra_packages"
-    }
 }

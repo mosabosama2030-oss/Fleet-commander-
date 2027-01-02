@@ -12,10 +12,15 @@ import java.io.IOException
  * Kept free of Android types so the round trip can be exercised by a plain JVM
  * test. Version 2 adds the split legs, the on-screen commission, the card
  * system and the bid chips that the parser now reads.
+ *
+ * Version 3 removes the rider place names from the format altogether: a stored
+ * offer is the numbers the verdict needs and nothing that identifies the rider
+ * (see [RideOfferPrivacyPolicy]). A version 2 file is unreadable by design and
+ * is discarded on load rather than migrated.
  */
 object RideOfferInboxCodec {
-    const val FORMAT_VERSION = 2
-    private const val MAX_EVENTS = 30
+    const val FORMAT_VERSION = 3
+    private const val MAX_EVENTS = RideOfferRetentionPolicy.MAX_EVENTS
     private const val MAX_FIELD_CHARS = 100
     private const val MAX_BIDS = 6
 
@@ -35,8 +40,6 @@ object RideOfferInboxCodec {
                     data.writeBoolean(event.distanceKm != null)
                     event.distanceKm?.let(data::writeDouble)
                     data.writeUTF(event.distanceMeaning.name)
-                    writeNullable(data, event.pickup)
-                    writeNullable(data, event.destination)
                     data.writeUTF(event.parseStatus.name)
                     data.writeUTF(event.system.name)
                     writeOptionalDouble(data, event.pickupEtaMinutes)
@@ -71,8 +74,6 @@ object RideOfferInboxCodec {
                     val currency = readNullable(data)
                     val distance = if (data.readBoolean()) data.readDouble() else null
                     val distanceMeaning = enumValue<RideDistanceMeaning>(data.readUTF())
-                    val pickup = readNullable(data)
-                    val destination = readNullable(data)
                     val parseStatus = enumValue<RideOfferParseStatus>(data.readUTF())
                     val system = enumValue<RideProviderSystem>(data.readUTF())
                     val pickupEta = readOptionalDouble(data)
@@ -100,8 +101,8 @@ object RideOfferInboxCodec {
                             currency = currency,
                             distanceKm = distance,
                             distanceMeaning = distanceMeaning,
-                            pickup = pickup,
-                            destination = destination,
+                            pickup = null,
+                            destination = null,
                             parseStatus = parseStatus,
                             system = system,
                             pickupEtaMinutes = pickupEta,

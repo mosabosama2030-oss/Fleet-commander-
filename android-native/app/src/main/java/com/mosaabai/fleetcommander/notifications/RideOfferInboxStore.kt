@@ -37,7 +37,9 @@ class RideOfferInboxStore(context: Context) {
             return@withLock emptyList()
         }
         try {
-            RideOfferInboxCodec.decode(plain)
+            // The rule is re-applied on read, so a file written before this policy
+            // existed cannot hand a place name back to a caller either.
+            RideOfferInboxCodec.decode(plain).map(RideOfferPrivacyPolicy::forStorage)
         } catch (_: IOException) {
             // Same rule for a payload the current codec cannot read.
             emptyList()
@@ -48,9 +50,11 @@ class RideOfferInboxStore(context: Context) {
     }
 
     fun append(event: RideOfferEvent) = RideOfferInboxFileLock.withLock {
-        val updated = (load().filterNot { it.id == event.id } + event)
-            .sortedBy { it.receivedAtEpochMillis }
-            .takeLast(MAX_EVENTS)
+        val stored = RideOfferPrivacyPolicy.forStorage(event)
+        val updated = RideOfferRetentionPolicy.retain(
+            load().filterNot { it.id == stored.id } + stored,
+            System.currentTimeMillis(),
+        )
         write(updated)
     }
 
@@ -165,8 +169,7 @@ class RideOfferInboxStore(context: Context) {
         private const val KEY_ALIAS = "fleet_commander_ride_offers_aes_v1"
         private const val NONCE_BYTES = 12
         private const val TAG_BITS = 128
-        private const val MAX_EVENTS = 30
         private const val MAX_FILE_BYTES = 64 * 1024
-        private val HEADER = byteArrayOf(0x46, 0x43, 0x52, 0x49, 0x02) // FCRI v2
+        private val HEADER = byteArrayOf(0x46, 0x43, 0x52, 0x49, 0x03) // FCRI v3
     }
 }

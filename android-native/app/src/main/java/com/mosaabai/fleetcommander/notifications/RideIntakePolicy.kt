@@ -15,19 +15,23 @@ object RideIntakePolicy {
         RideProvider.DIDI.packageName,
     )
 
-    /** A package name is accepted only when it is a plain, well-formed identifier. */
+    /**
+     * Normalizes a configured package name, but only one the app can actually read:
+     * anything outside [defaultPackages] is rejected, never added.
+     */
     fun normalizePackage(raw: String?): String? {
         val trimmed = raw?.trim()?.lowercase() ?: return null
         if (trimmed.isEmpty() || trimmed.length > 120) return null
         if (!packagePattern.matches(trimmed)) return null
-        if (trimmed in defaultPackages) return null
-        return trimmed
+        return trimmed.takeIf { it in defaultPackages }
     }
 
-    fun allowedPackages(extraPackages: Set<String> = emptySet()): Set<String> = buildSet {
-        addAll(defaultPackages)
-        extraPackages.mapNotNullTo(this) { normalizePackage(it) }
-    }
+    /**
+     * The readable set is closed: Uber and DiDi, and nothing else. A wider set
+     * would widen the screen-reading surface for no gain, because a package the
+     * app cannot resolve to a provider yields no offer anyway.
+     */
+    fun allowedPackages(): Set<String> = defaultPackages
 
     /** Resolves the source app for a package; the card badge decides the system. */
     fun providerFor(packageName: String?): RideProvider? {

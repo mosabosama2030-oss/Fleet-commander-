@@ -18,6 +18,8 @@ import java.util.Locale
 object RideOfferParser {
     private const val MAX_INPUT_CHARS = 1_200
     private const val MAX_METERS = 5_000.0
+    private const val MIN_BID_RAISE_RATIO = 0.02
+    private const val MAX_BID_MULTIPLE = 3.0
 
     private val offerPatterns = listOf(
         Regex("""\bnew\s+(?:ride|trip|request|booking)\b""", RegexOption.IGNORE_CASE),
@@ -43,6 +45,9 @@ object RideOfferParser {
 
     /** `7.70 ج.م./كم تقريبًا` is a displayed unit rate, not the offer fare. */
     private val perKilometerTail = Regex("""^\s*/\s*(?:كم|كيلومتر|km)""", RegexOption.IGNORE_CASE)
+
+    /** A visible bid chip or counter-offer control on the card. */
+    private val bidChipMarker = Regex("""(?i)زايد|مزايدة|bid|offer\s+your""")
 
     private val commissionPattern = Regex("""عمولة\s*([0-9]+(?:[.,][0-9]+)?)\s*%""")
 
@@ -206,7 +211,8 @@ object RideOfferParser {
             else -> singleDistanceMeaning
         }
 
-        val bids = extractBidOptions(card, fareAmount, fareIndex)
+        val system = extractSystem(card, provider)
+        val bids = extractBidOptions(card, fareAmount, fareIndex, system)
 
         val hasUsefulDetails = fareAmount != null || paidLegKm != null ||
             !pickup.isNullOrBlank() || !destination.isNullOrBlank()
@@ -227,7 +233,7 @@ object RideOfferParser {
             } else {
                 RideOfferParseStatus.DETECTED_PARTIAL
             },
-            system = extractSystem(card, provider),
+            system = system,
             pickupEtaMinutes = legs.pickupEtaMinutes,
             pickupDistanceKm = legs.pickupDistanceKm,
             tripDurationMinutes = legs.tripDurationMinutes,
@@ -318,15 +324,30 @@ object RideOfferParser {
         return perKilometerTail.containsMatchIn(tail)
     }
 
-    /** Numbers that follow the fare on a bidding card are the platform's suggested bids. */
-    private fun extractBidOptions(text: String, fare: Double?, fareIndex: Int): List<Double> {
+    /**
+     * Numbers that follow the fare on a bidding card are the platform's suggested bids.
+     *
+     * Only a bidding system carries them, and a real bid is a raise on the shown fare:
+     * a wallet balance or a promo credit on the same screen is neither. Both guards
+     * matter — an Uber card carries a balance and a discount, and reading those as
+     * bids produced a suggested bid of 1,234 EGP.
+     */
+    private fun extractBidOptions(
+        text: String,
+        fare: Double?,
+        fareIndex: Int,
+        system: RideProviderSystem,
+    ): List<Double> {
         if (fare == null || fareIndex < 0) return emptyList()
+        if (!system.isBiddingSystem && !bidChipMarker.containsMatchIn(text)) return emptyList()
+        val lowerBound = fare * (1.0 + MIN_BID_RAISE_RATIO)
+        val upperBound = fare * MAX_BID_MULTIPLE
         val bids = mutableListOf<Double>()
         fareSuffix.findAll(text).forEach { match ->
             if (match.range.first <= fareIndex) return@forEach
             val amount = parseAmount(match.groupValues[1]) ?: return@forEach
             if (isPerKilometer(text, match.range.last + 1)) return@forEach
-            if (kotlin.math.abs(amount - fare) < 0.01) return@forEach
+            if (amount < lowerBound || amount > upperBound) return@forEach
             if (bids.none { kotlin.math.abs(it - amount) < 0.01 }) bids += amount
         }
         return bids.sorted()

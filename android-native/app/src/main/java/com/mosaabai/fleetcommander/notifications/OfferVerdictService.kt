@@ -17,6 +17,7 @@ import com.mosaabai.fleetcommander.driving.DrivingTelemetryStore
 import com.mosaabai.fleetcommander.driving.ShiftDistanceBudgetPolicy
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.shift.LiveOfferVerdictEngine
+import com.mosaabai.fleetcommander.shift.LiveVerdictContext
 import com.mosaabai.fleetcommander.shift.LiveVerdictContextBuilder
 import com.mosaabai.fleetcommander.shift.OfferVerdictCard
 import com.mosaabai.fleetcommander.shift.OfferVerdictFormatter
@@ -78,7 +79,17 @@ class OfferVerdictService : Service() {
     private fun observeOffers() {
         serviceScope.launch {
             RideOfferEventBus.events.collectLatest { event ->
-                val card = runCatching { verdictFor(event) }.getOrNull() ?: return@collectLatest
+                val card = try {
+                    verdictFor(event)
+                } catch (_: Exception) {
+                    // No verdict for this offer; the card already on screen stays as it is.
+                    return@collectLatest
+                }
+                if (card == null) {
+                    OfferVerdictBus.clear(event.id)
+                    withContext(Dispatchers.Main) { overlay.hide() }
+                    return@collectLatest
+                }
                 OfferVerdictBus.publish(card)
                 withContext(Dispatchers.Main) {
                     if (overlay.canDraw()) overlay.show(card) else overlay.hide()
@@ -87,8 +98,23 @@ class OfferVerdictService : Service() {
         }
     }
 
-    private fun verdictFor(event: RideOfferEvent): OfferVerdictCard {
+    /**
+     * A notification offer is judged by the notification path, which states where the
+     * verdict came from and never fills a gap; a screen offer keeps the full-data
+     * verdict. A notification that is no longer an offer gets no card at all.
+     */
+    private fun verdictFor(event: RideOfferEvent): OfferVerdictCard? {
         val now = System.currentTimeMillis()
+        val context = liveContext(event, now)
+        return when (val outcome = NotificationOfferFallback.evaluate(event, context, now)) {
+            NotificationVerdictOutcome.NotFromNotification ->
+                OfferVerdictFormatter.format(LiveOfferVerdictEngine.evaluate(event, context), offerId = event.id)
+            NotificationVerdictOutcome.Expired -> null
+            is NotificationVerdictOutcome.Verdict -> outcome.verdict.card
+        }
+    }
+
+    private fun liveContext(event: RideOfferEvent, now: Long): LiveVerdictContext {
         val profile = DriverOperationsStore(applicationContext).load().vehicleProfile
         val telemetry = DrivingTelemetryStore(applicationContext).load()
         val budget = telemetry.shiftBudget
@@ -121,11 +147,7 @@ class OfferVerdictService : Service() {
             tripsDoneInShift = null,
         )
 
-        val verdict = LiveOfferVerdictEngine.evaluate(
-            event,
-            LiveVerdictContextBuilder.build(inputs),
-        )
-        return OfferVerdictFormatter.format(verdict, offerId = event.id)
+        return LiveVerdictContextBuilder.build(inputs)
     }
 
     private fun activeShiftElapsedMinutes(nowEpochMillis: Long): Double? {

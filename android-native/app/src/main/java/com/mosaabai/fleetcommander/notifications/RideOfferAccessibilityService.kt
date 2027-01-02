@@ -19,18 +19,17 @@ import java.util.ArrayDeque
  * a newly confirmed app (Wasalny) needs no new build.
  *
  * It does not take screenshots, retain raw text, inspect other apps, or click
- * controls. Only structured RideOfferEvent fields are persisted by
- * RideOfferEventIngestor.
+ * controls. The screen text is held in memory only; [RideOfferEventIngestor]
+ * persists structured fields, and only after [RideOfferPrivacyPolicy] has
+ * dropped every rider place name.
  */
 class RideOfferAccessibilityService : AccessibilityService() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private lateinit var ingestor: RideOfferEventIngestor
-    private lateinit var intakeSettings: RideIntakeSettings
     private var lastOfferFingerprints: Set<String> = emptySet()
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        intakeSettings = RideIntakeSettings(applicationContext)
         ingestor = RideOfferEventIngestor(applicationContext)
         applyIntakeFilter()
     }
@@ -40,12 +39,12 @@ class RideOfferAccessibilityService : AccessibilityService() {
      * from settings keeps the platform-side filter and the settings in one place.
      */
     fun refreshIntakeFilter() {
-        if (::intakeSettings.isInitialized) applyIntakeFilter()
+        applyIntakeFilter()
     }
 
     private fun applyIntakeFilter() {
         val info = serviceInfo ?: return
-        info.packageNames = intakeSettings.allowedPackages().toTypedArray()
+        info.packageNames = RideIntakeSettings.allowedPackages().toTypedArray()
         serviceInfo = info
     }
 
@@ -56,8 +55,7 @@ class RideOfferAccessibilityService : AccessibilityService() {
         ) return
 
         val sourcePackage = event.packageName?.toString() ?: return
-        if (!::intakeSettings.isInitialized) return
-        val provider = intakeSettings.providerFor(sourcePackage) ?: return
+        val provider = RideIntakeSettings.providerFor(sourcePackage) ?: return
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != sourcePackage) return
 
@@ -139,19 +137,9 @@ class RideOfferAccessibilityService : AccessibilityService() {
     }
 
     private fun semanticFingerprint(event: RideOfferEvent): String {
-        val canonical = listOf(
-            event.provider.name,
-            event.system.name,
-            event.fareAmount?.let { java.lang.Double.toString(it) }.orEmpty(),
-            event.currency.orEmpty(),
-            event.pickupDistanceKm?.let { java.lang.Double.toString(it) }.orEmpty(),
-            event.tripDistanceKm?.let { java.lang.Double.toString(it) }.orEmpty(),
-            event.pickupEtaMinutes?.let { java.lang.Double.toString(it) }.orEmpty(),
-            event.tripDurationMinutes?.let { java.lang.Double.toString(it) }.orEmpty(),
-            event.distanceMeaning.name,
-            event.pickup.orEmpty().trim().lowercase(),
-            event.destination.orEmpty().trim().lowercase(),
-        ).joinToString("|")
+        // Price, legs and durations only: a stored offer id must never be a hash
+        // of the rider's pickup or drop-off place.
+        val canonical = RideOfferPrivacyPolicy.fingerprintInput(event)
         return MessageDigest.getInstance("SHA-256")
             .digest(canonical.toByteArray(Charsets.UTF_8))
             .joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
