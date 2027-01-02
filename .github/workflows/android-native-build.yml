@@ -18,7 +18,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 concurrency:
   group: android-native-${{ github.event.pull_request.number || github.ref }}
@@ -83,3 +83,26 @@ jobs:
           path: android-native/app/build/screenshots
           if-no-files-found: error
           retention-days: 7
+
+      # Temporary review copy: the artifact needs a GitHub login to download, these PNGs do not.
+      # Remove the screenshots/ folder (and this step) once review is done.
+      - name: Commit screenshots for review
+        if: always() && github.event_name == 'push'
+        run: |
+          set -e
+          if [ ! -d app/build/screenshots ]; then
+            echo "no screenshots to commit"
+            exit 0
+          fi
+          mkdir -p "$GITHUB_WORKSPACE/screenshots"
+          cp app/build/screenshots/*.png "$GITHUB_WORKSPACE/screenshots/"
+          cd "$GITHUB_WORKSPACE"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add screenshots
+          if git diff --cached --quiet; then
+            echo "screenshots unchanged"
+            exit 0
+          fi
+          git commit -m "chore(ci): refresh screenshots [skip ci]"
+          git push
