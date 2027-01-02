@@ -73,4 +73,45 @@ class CommandCenterModelTest {
         assertTrue(CommandCenterDemoRides.rides.all { it.demo })
         assertTrue(CommandCenterDemoRides.rides.all { it.netEgp < it.grossEgp })
     }
+
+    @Test
+    fun everyDistrictKeepsItsOwnSpotOnTheMap() {
+        val zones = CairoDemandDemo.zones
+        assertEquals(zones.size, zones.map { it.id }.distinct().size)
+        assertTrue(zones.all { it.mapX in 0f..1f && it.mapY in 0f..1f })
+        assertEquals(zones.size, zones.map { it.mapX to it.mapY }.distinct().size)
+        assertEquals("nasr", CairoDemandDemo.zone("nasr")?.id)
+        assertEquals(null, CairoDemandDemo.zone("nowhere"))
+    }
+
+    @Test
+    fun theWaveHeadlineNamesTheZoneItActuallyShows() {
+        val top = CairoDemandDemo.zones.first()
+        assertEquals("الموجة في مدينة نصر", CairoDemandDemo.waveTitleArabic(top))
+    }
+
+    @Test
+    fun uberShowsThePayoutSoNoFeeIsTakenTwice() {
+        assertEquals(0.0, NetCalculator.commissionPercentFor(DemandPlatform.UBER), 0.0001)
+        assertEquals(8.0, NetCalculator.commissionPercentFor(DemandPlatform.DIDI), 0.0001)
+        val uber = NetCalculator.breakdown(
+            commissionPercent = NetCalculator.commissionPercentFor(DemandPlatform.UBER),
+        )
+        assertEquals(332.2 - 19.8, uber.netEgp, 0.01)
+        assertTrue(NetCalculator.basisArabic(DemandPlatform.UBER).contains("صافي"))
+    }
+
+    @Test
+    fun theExpectedNetCardAddsUp() {
+        val expected = ExpectedNetDemo()
+        assertEquals(236.0, expected.netEgp, 0.5)
+        assertEquals(41.68, expected.commissionEgp, 0.01)
+        assertEquals(expected.grossEgp - expected.fuelEgp - expected.commissionEgp, expected.netEgp, 0.0001)
+    }
+
+    @Test
+    fun theDemoBadgeHasNoDanglingSeparator() {
+        assertEquals("توضيحي", demoBadge(""))
+        assertEquals("مثال · توضيحي", demoBadge("مثال"))
+    }
 }
