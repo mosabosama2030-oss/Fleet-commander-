@@ -42,6 +42,7 @@ class OfferVerdictService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var overlay: OfferVerdictOverlay
+    private var lastPriceLessCardAtMillis: Long? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -90,6 +91,14 @@ class OfferVerdictService : Service() {
                     withContext(Dispatchers.Main) { overlay.hide() }
                     return@collectLatest
                 }
+                val priceLess = event.fareAmount == null
+                val now = System.currentTimeMillis()
+                if (!NotificationCardThrottle.shouldShow(now, lastPriceLessCardAtMillis, priceLess)) {
+                    // A price-less card inside the window is held back; the offer is still
+                    // in the inbox, and the next real card replaces this one.
+                    return@collectLatest
+                }
+                lastPriceLessCardAtMillis = if (priceLess) now else null
                 OfferVerdictBus.publish(card)
                 withContext(Dispatchers.Main) {
                     if (overlay.canDraw()) overlay.show(card) else overlay.hide()
