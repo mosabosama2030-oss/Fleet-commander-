@@ -32,6 +32,7 @@ import com.mosaabai.fleetcommander.notifications.RideOfferEventBus
 import com.mosaabai.fleetcommander.notifications.RideOfferParseStatus
 import com.mosaabai.fleetcommander.notifications.RideProvider
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
+import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -61,6 +62,14 @@ class ScreenshotCaptureTest {
 
     @get:Rule
     val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    /** Human-readable record of every capture; uploaded with the PNGs and printed by CI. */
+    private val reportLines = StringBuilder()
+
+    @After
+    fun writeReportFile() {
+        File(outputDir(), "REPORT.txt").writeText(reportLines.toString())
+    }
 
     private fun outputDir(): File =
         File(System.getProperty("fc.screenshot.dir") ?: "build/screenshots").apply { mkdirs() }
@@ -134,8 +143,14 @@ class ScreenshotCaptureTest {
         check(maxLuminance - minLuminance > 40) {
             "flat image, nothing was rendered: $name (luminance $minLuminance..$maxLuminance)"
         }
+        val map = luminanceMap(bitmap)
         println("FC-SCREENSHOT-MAP $name")
-        println(luminanceMap(bitmap))
+        println(map)
+        reportLines.appendLine(
+            "name=$name size=${bitmap.width}x${bitmap.height} bytes=${file.length()} " +
+                "sha256=$digest distinctColours>=${colours.size} luminance=$minLuminance..$maxLuminance"
+        )
+        reportLines.appendLine(map)
     }
 
     private fun luminanceOf(pixel: Int): Int {
