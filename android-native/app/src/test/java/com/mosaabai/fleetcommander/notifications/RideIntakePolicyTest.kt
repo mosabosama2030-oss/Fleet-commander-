@@ -16,16 +16,13 @@ class RideIntakePolicyTest {
     }
 
     @Test
-    fun anExtraAppCanBeAddedWithoutABuildAndBadInputIsRejected() {
+    fun theAllowlistIsClosedAndBadInputIsRejected() {
         assertNull(RideIntakePolicy.normalizePackage(""))
         assertNull(RideIntakePolicy.normalizePackage("not a package"))
-        assertNull(RideIntakePolicy.normalizePackage("com.ubercab.driver"))
-        assertEquals("com.example.driver", RideIntakePolicy.normalizePackage("  COM.Example.Driver "))
-
-        val allowed = RideIntakePolicy.allowedPackages(extraPackages = setOf("com.example.driver", "bad value"))
-        assertTrue(allowed.contains("com.example.driver"))
-        assertTrue(allowed.contains("com.didiglobal.driver"))
-        assertEquals(3, allowed.size)
+        // A well-formed package the app cannot resolve to a provider is refused, not added.
+        assertNull(RideIntakePolicy.normalizePackage("com.example.driver"))
+        assertEquals("com.didiglobal.driver", RideIntakePolicy.normalizePackage("  COM.DidiGlobal.Driver "))
+        assertEquals(2, RideIntakePolicy.allowedPackages().size)
     }
 
     @Test

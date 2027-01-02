@@ -276,6 +276,30 @@ class RideOfferScreenCorpusTest {
     }
 
     @Test
+    fun walletBalanceAndPromoOnAnUberCardAreNotBids() {
+        val text = """
+            UberX Saver
+            الرصيد 1,234.50 ج.م.
+            خصم ترويجي 50 ج.م.
+            ١٠٠,١٦ ج.م.
+            7.70 ج.م./كم تقريبًا
+            على بعد 6 د (3.1 كم)
+            مشوار لمدة 17 د (لمسافة 9.9 كم)
+            تطابق
+        """.trimIndent()
+        val offer = RideOfferParser.parse(
+            provider = RideProvider.UBER,
+            title = null,
+            body = text,
+            receivedAtEpochMillis = 5_000L,
+            stableId = "uber-balance",
+            screenContext = true,
+        )
+        requireNotNull(offer)
+        assertTrue("balance and promo must not become bids: ${offer.bidOptionsEgp}", offer.bidOptionsEgp.isEmpty())
+    }
+
+    @Test
     fun decimalCommaIsReadAsDecimalsAndThousandsSeparatorStaysAThousand() {
         assertEquals(100.16, RideOfferParser.parseAmount("100,16")!!, 0.001)
         assertEquals(1_800.0, RideOfferParser.parseAmount("1,800")!!, 0.001)
