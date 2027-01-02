@@ -12,14 +12,8 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import com.mosaabai.fleetcommander.MainActivity
-import com.mosaabai.fleetcommander.core.ShiftSessionPolicy
-import com.mosaabai.fleetcommander.data.LocalConversationRepository
-import com.mosaabai.fleetcommander.driving.DrivingTelemetryStore
-import com.mosaabai.fleetcommander.driving.ShiftDistanceBudgetPolicy
-import com.mosaabai.fleetcommander.operations.DriverOperationsStore
 import com.mosaabai.fleetcommander.shift.LiveOfferVerdictEngine
 import com.mosaabai.fleetcommander.shift.LiveVerdictContext
-import com.mosaabai.fleetcommander.shift.LiveVerdictContextBuilder
 import com.mosaabai.fleetcommander.shift.OfferVerdictCard
 import com.mosaabai.fleetcommander.shift.OfferVerdictFormatter
 import com.mosaabai.fleetcommander.shift.OfferVerdictInputsFactory
@@ -30,7 +24,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.util.Calendar
 
 /**
  * Turns every parsed offer into a verdict with no driver input.
@@ -43,6 +36,9 @@ class OfferVerdictService : Service() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var overlay: OfferVerdictOverlay
+    private val shiftState by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        LiveShiftStateCache(applicationContext)
+    }
     private var lastPriceLessCardAtMillis: Long? = null
 
     override fun onCreate() {
@@ -50,6 +46,9 @@ class OfferVerdictService : Service() {
         isRunning = true
         overlay = OfferVerdictOverlay(applicationContext)
         createNotificationChannel()
+        // Read the vehicle profile and the shift state before the first offer, so
+        // the offer itself never waits on three encrypted store reads.
+        serviceScope.launch { runCatching { shiftState.warmUp() } }
         observeOffers()
         logReadiness("service-on-create")
     }
@@ -105,7 +104,9 @@ class OfferVerdictService : Service() {
         serviceScope.launch {
             RideOfferEventBus.events.collectLatest { event ->
                 val card = try {
-                    verdictFor(event)
+                    verdictFor(event).also {
+                        OfferVerdictLatency.mark(event.id, OfferVerdictStage.VERDICT_READY)
+                    }
                 } catch (_: Exception) {
                     // No verdict for this offer; the card already on screen stays as it is.
                     return@collectLatest
@@ -125,7 +126,12 @@ class OfferVerdictService : Service() {
                 lastPriceLessCardAtMillis = if (priceLess) now else null
                 OfferVerdictBus.publish(card)
                 withContext(Dispatchers.Main) {
-                    if (overlay.canDraw()) overlay.show(card) else overlay.hide()
+                    if (overlay.canDraw()) {
+                        overlay.show(card)
+                        OfferVerdictLatency.mark(event.id, OfferVerdictStage.BAR_SHOWN)
+                    } else {
+                        overlay.hide()
+                    }
                 }
             }
         }
@@ -147,53 +153,8 @@ class OfferVerdictService : Service() {
         }
     }
 
-    private fun liveContext(event: RideOfferEvent, now: Long): LiveVerdictContext {
-        val profile = DriverOperationsStore(applicationContext).load().vehicleProfile
-        val telemetry = DrivingTelemetryStore(applicationContext).load()
-        val budget = telemetry.shiftBudget
-
-        val elapsedMinutes = activeShiftElapsedMinutes(now)
-        val distanceBudget = ShiftDistanceBudgetPolicy.evaluate(
-            maximumShiftKilometers = budget.maximumShiftKilometers,
-            distanceBeforeTrackingKm = budget.distanceBeforeTrackingKm,
-            observedDistanceKm = telemetry.accumulatedDistanceKm,
-            unobservedGapCount = telemetry.unobservedGapCount,
-            gpsGapDistanceCorrectionKm = budget.gpsGapDistanceCorrectionKm,
-        )
-
-        val inputs = OfferVerdictInputsFactory.build(
-            targetNetEgp = budget.targetNetEgp,
-            actualNetEgp = budget.actualNetOverrideEgp,
-            plannedMinutes = budget.plannedMinutes,
-            elapsedMinutes = elapsedMinutes,
-            maximumShiftKilometers = budget.maximumShiftKilometers,
-            accountedKilometers = distanceBudget.accountedDistanceKm,
-            rentPerShiftEgp = profile?.selectedRentalAmountEgp(),
-            blendedFuelCostEgpPerKm = profile?.blendedFuelCostEgpPerKm,
-            fuelConsumptionLitersPer100Km = profile?.fuelConsumptionLitersPer100Km,
-            fuelPriceEgpPerLiter = profile?.fuelPriceEgpPerLiter,
-            maintenanceCostEgpPerKm = profile?.maintenanceCostEgpPerKm,
-            targetNetPerKmEgp = profile?.minimumNetPerKmEgp,
-            targetNetPerHourEgp = profile?.minimumNetPerHourEgp,
-            minuteOfDay = minuteOfDay(now),
-            serviceClass = OfferVerdictInputsFactory.serviceClassOf(event.system),
-            tripsDoneInShift = null,
-        )
-
-        return LiveVerdictContextBuilder.build(inputs)
-    }
-
-    private fun activeShiftElapsedMinutes(nowEpochMillis: Long): Double? {
-        val state = runCatching { LocalConversationRepository(applicationContext).loadState() }.getOrNull()
-        val active = state?.shiftSessions?.lastOrNull { it.endedAtEpochMillis == null } ?: return null
-        val elapsedMillis = ShiftSessionPolicy.activeElapsedMillis(active, nowEpochMillis)
-        return elapsedMillis / 60_000.0
-    }
-
-    private fun minuteOfDay(nowEpochMillis: Long): Int {
-        val calendar = Calendar.getInstance().apply { timeInMillis = nowEpochMillis }
-        return calendar.get(Calendar.HOUR_OF_DAY) * 60 + calendar.get(Calendar.MINUTE)
-    }
+    private fun liveContext(event: RideOfferEvent, now: Long): LiveVerdictContext =
+        shiftState.state(now).toVerdictContext(OfferVerdictInputsFactory.serviceClassOf(event.system))
 
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {

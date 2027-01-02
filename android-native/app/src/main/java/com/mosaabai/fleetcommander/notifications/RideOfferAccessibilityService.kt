@@ -59,7 +59,9 @@ class RideOfferAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != sourcePackage) return
 
+        val arrivedAtMillis = System.currentTimeMillis()
         val visibleText = collectBoundedText(root)
+        val treeReadAtMillis = System.currentTimeMillis()
         if (visibleText.isBlank()) return
 
         val now = System.currentTimeMillis()
@@ -77,6 +79,16 @@ class RideOfferAccessibilityService : AccessibilityService() {
             lastOfferFingerprints = emptySet()
             return
         }
+        // The tree read and the parse happen on the accessibility thread, before
+        // anything is persisted; this is the part of the budget that is not I/O.
+        OfferVerdictLatency.record(
+            offerId = "screen-${semanticFingerprint(parsedOffers.first()).take(112)}",
+            arrivalMillis = arrivedAtMillis,
+            marks = mapOf(
+                OfferVerdictStage.TREE_READ to treeReadAtMillis,
+                OfferVerdictStage.PARSED to System.currentTimeMillis(),
+            ),
+        )
 
         // A list screen shows several offers; each card is fingerprinted on its own
         // fields so animation and countdown text cannot re-publish the same offer.
