@@ -76,6 +76,7 @@ import com.mosaabai.fleetcommander.data.ProviderCredentialsVault
 import com.mosaabai.fleetcommander.driving.DrivingTelemetryEventBus
 import com.mosaabai.fleetcommander.driving.LocationForegroundService
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
+import com.mosaabai.fleetcommander.safety.CrashScreenTracker
 import com.mosaabai.fleetcommander.notifications.RideOfferInboxStore
 import com.mosaabai.fleetcommander.voice.OnDeviceVoiceController
 import kotlinx.coroutines.CoroutineStart
@@ -93,6 +94,7 @@ private enum class CommanderDestination(val label: String, val glyph: String) {
     DRIVING("القيادة", "⌖"),
     SHIFT("الشيفت", "◷"),
     INTELLIGENCE("الذكاء", "✧"),
+    DIAGNOSTICS("التشخيص", "⚠"),
 }
 
 private val Night = FleetDesignTokens.Canvas
@@ -327,6 +329,8 @@ fun FleetCommanderApp() {
                     ) {
                         Header(onSettingsClick = { settingsVisible = true })
                         DestinationHeading(selectedDestination)
+                        // Names the screen the captain is on, for the crash log and the failure panel.
+                        CrashScreenTracker.enter("screen:" + selectedDestination.name.lowercase())
                         when (selectedDestination) {
                             CommanderDestination.COMMANDER -> {
                                 CommandCenterScreen(
@@ -512,6 +516,10 @@ fun FleetCommanderApp() {
                                         }
                                     },
                                 )
+                            }
+
+                            CommanderDestination.DIAGNOSTICS -> {
+                                DiagnosticsPanel()
                             }
 
                             CommanderDestination.INTELLIGENCE -> {

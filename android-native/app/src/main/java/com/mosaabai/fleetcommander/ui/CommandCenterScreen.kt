@@ -122,7 +122,7 @@ fun CommandCenterScreen(
     ) {
         RoomHeader(palette, theme, onThemeChange)
         DayGoalCard(palette)
-        WaveCard(palette, CairoDemandDemo.zones.first())
+        CairoDemandDemo.topZone?.let { WaveCard(palette, it) }
         FilterRow(palette, filter) { filter = it }
         DemandMapCard(palette, CairoDemandDemo.zones, filter)
         TopDemandCard(palette, filtered.zones, filtered.captionArabic)
