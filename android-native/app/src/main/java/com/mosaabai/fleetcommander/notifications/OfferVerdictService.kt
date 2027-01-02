@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.util.Log
 import com.mosaabai.fleetcommander.MainActivity
 import com.mosaabai.fleetcommander.core.ShiftSessionPolicy
 import com.mosaabai.fleetcommander.data.LocalConversationRepository
@@ -46,19 +47,24 @@ class OfferVerdictService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        isRunning = true
         overlay = OfferVerdictOverlay(applicationContext)
         createNotificationChannel()
         observeOffers()
+        logReadiness("service-on-create")
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            Log.i(OfferReaderReadinessPolicy.DIAGNOSTIC_TAG, "service-stop requested")
+            isRunning = false
             OfferVerdictBus.clear()
             overlay.hide()
             stopForeground(true)
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        logReadiness("service-started")
         val notification = buildNotification()
         // The special-use type exists from Android 14; older releases take the plain form.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -72,9 +78,27 @@ class OfferVerdictService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onDestroy() {
+        isRunning = false
+        Log.i(OfferReaderReadinessPolicy.DIAGNOSTIC_TAG, "service-destroyed")
         serviceScope.cancel()
         runCatching { overlay.hide() }
         super.onDestroy()
+    }
+
+    /**
+     * One line per start, in the app's own log, so the chain from the button to a
+     * drawn verdict can be proven on the phone instead of guessed at.
+     */
+    private fun logReadiness(reason: String) {
+        val readiness = runCatching {
+            OfferReaderReadinessPolicy.evaluate(OfferReaderStatus.snapshot(this))
+        }.getOrNull() ?: return
+        Log.i(OfferReaderReadinessPolicy.DIAGNOSTIC_TAG, "$reason ${readiness.diagnosticLine}")
+        if (!readiness.ready) {
+            readiness.detailLinesArabic.forEach {
+                Log.w(OfferReaderReadinessPolicy.DIAGNOSTIC_TAG, "$reason missing: $it")
+            }
+        }
     }
 
     private fun observeOffers() {
@@ -212,6 +236,11 @@ class OfferVerdictService : Service() {
         private const val NOTIFICATION_ID = 4201
         private const val OPEN_REQUEST_CODE = 4202
         const val ACTION_STOP = "com.mosaabai.fleetcommander.action.STOP_OFFER_VERDICT"
+
+        /** True while the foreground service is alive; the launcher card reads it. */
+        @Volatile
+        var isRunning: Boolean = false
+            private set
 
         fun start(context: Context) {
             val intent = Intent(context, OfferVerdictService::class.java)
