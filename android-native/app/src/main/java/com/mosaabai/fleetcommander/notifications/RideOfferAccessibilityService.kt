@@ -101,6 +101,9 @@ class RideOfferAccessibilityService : AccessibilityService() {
             serviceScope.launch {
                 runCatching {
                     ingestor.appendAndPublish(parsed.copy(id = "screen-${fingerprint.take(112)}"))
+                }.onFailure { error ->
+                    // A silent failure looks exactly like a screen with no offer.
+                    OfferReaderErrorLog.record("screen-read", error.toString())
                 }
             }
         }

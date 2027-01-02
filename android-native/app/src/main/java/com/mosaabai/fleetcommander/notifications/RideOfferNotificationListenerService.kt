@@ -57,6 +57,7 @@ class RideOfferNotificationListenerService : NotificationListenerService() {
 
         serviceScope.launch {
             runCatching { ingestor.appendAndPublish(offer) }
+                .onFailure { error -> OfferReaderErrorLog.record("notification", error.toString()) }
         }
     }
 

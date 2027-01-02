@@ -107,8 +107,10 @@ class OfferVerdictService : Service() {
                     verdictFor(event).also {
                         OfferVerdictLatency.mark(event.id, OfferVerdictStage.VERDICT_READY)
                     }
-                } catch (_: Exception) {
-                    // No verdict for this offer; the card already on screen stays as it is.
+                } catch (error: Exception) {
+                    // No verdict for this offer; the card already on screen stays as it is,
+                    // but the reason is now recorded instead of vanishing.
+                    OfferReaderErrorLog.record("verdict", error.toString())
                     return@collectLatest
                 }
                 if (card == null) {
