@@ -20,12 +20,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mosaabai.fleetcommander.commandcenter.CommandCenterTheme
@@ -233,7 +229,7 @@ class ScreenshotCaptureTest {
     }
 
     private fun fillField(label: String, value: String) {
-        composeRule.onNodeWithText(label).performScrollTo().performTextInput(value)
+        composeRule.onNodeWithText(label).performTextInput(value)
         settle(2)
     }
 
@@ -256,19 +252,19 @@ class ScreenshotCaptureTest {
         capture("02-offers-verdict-dark.png")
     }
 
+    /**
+     * The driving tab rendered in one tall window, so the whole panel is visible without any
+     * scrolling gesture (touch injection needs clock frames and deadlocks with auto-advance off).
+     */
     @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h2600dp-420dpi")
     fun commandRoomDark() {
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent { FleetCommanderApp() }
         settle(8)
         composeRule.onNodeWithText("القيادة").performClick()
         settle(24)
-        capture("04a-command-room-top-dark.png")
-        repeat(6) {
-            composeRule.onRoot().performTouchInput { swipeUp() }
-            settle(6)
-        }
-        capture("04b-command-room-bottom-dark.png")
+        capture("04-command-room-dark.png")
     }
 
     /**
@@ -276,7 +272,7 @@ class ScreenshotCaptureTest {
      * every manual input the engine asks for, so the card shows a real accept/skip decision.
      */
     @Test
-    @Config(shadows = [ShadowDriverOperationsStoreWithProfile::class])
+    @Config(sdk = [35], qualifiers = "w411dp-h2600dp-420dpi", shadows = [ShadowDriverOperationsStoreWithProfile::class])
     fun verdictWithDataDark() {
         publishLiveSampleOffer(includeGpsFix = false)
         composeRule.mainClock.autoAdvance = false
@@ -284,9 +280,9 @@ class ScreenshotCaptureTest {
         settle(8)
         composeRule.onNodeWithText("الرحلات").performClick()
         settle(20)
-        composeRule.onNodeWithText("إعداد بيانات التقييم").performScrollTo().performClick()
+        composeRule.onNodeWithText("إعداد بيانات التقييم").performClick()
         settle(10)
-        composeRule.onNodeWithText("صافي السائق بعد العمولة").performScrollTo().performClick()
+        composeRule.onNodeWithText("صافي السائق بعد العمولة").performClick()
         settle(4)
         fillField("سعر بديل (ج.م)", "84")
         fillField("الوصول كم", "2.5")
