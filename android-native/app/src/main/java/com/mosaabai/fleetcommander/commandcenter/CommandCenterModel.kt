@@ -19,6 +19,9 @@ data class DemandZone(
     val demandPercent: Int,
     val cars: Int,
     val lean: DemandPlatform,
+    /** Where the district sits on the room's map, as a fraction of its box. */
+    val mapX: Float,
+    val mapY: Float,
     val demo: Boolean = true,
 )
 
@@ -37,13 +40,19 @@ data class ZoneFilterResult(
 /** The six districts the reference screen shows, in its order. */
 object CairoDemandDemo {
     val zones: List<DemandZone> = listOf(
-        DemandZone("nasr", "مدينة نصر", 3.2, 32, 9, DemandPlatform.DIDI),
-        DemandZone("tagamoa", "التجمع الخامس", 2.8, 25, 7, DemandPlatform.UBER),
-        DemandZone("heliopolis", "مصر الجديدة", 2.5, 18, 5, DemandPlatform.DIDI),
-        DemandZone("mohandessin", "المهندسين", 2.2, 11, 3, DemandPlatform.BOTH),
-        DemandZone("zamalek", "الزمالك", 1.9, 7, 2, DemandPlatform.BOTH),
-        DemandZone("maadi", "المعادي", 1.8, 7, 2, DemandPlatform.BOTH),
+        DemandZone("nasr", "مدينة نصر", 3.2, 32, 9, DemandPlatform.DIDI, 0.62f, 0.30f),
+        DemandZone("tagamoa", "التجمع الخامس", 2.8, 25, 7, DemandPlatform.UBER, 0.80f, 0.22f),
+        DemandZone("heliopolis", "مصر الجديدة", 2.5, 18, 5, DemandPlatform.DIDI, 0.78f, 0.48f),
+        DemandZone("mohandessin", "المهندسين", 2.2, 11, 3, DemandPlatform.BOTH, 0.30f, 0.40f),
+        DemandZone("zamalek", "الزمالك", 1.9, 7, 2, DemandPlatform.BOTH, 0.40f, 0.62f),
+        DemandZone("maadi", "المعادي", 1.8, 7, 2, DemandPlatform.BOTH, 0.66f, 0.72f),
     )
+
+    /** The map draws a district by its id, never by its position in a filtered list. */
+    fun zone(id: String): DemandZone? = zones.firstOrNull { it.id == id }
+
+    /** The wave headline names the district it is actually showing. */
+    fun waveTitleArabic(zone: DemandZone): String = "الموجة في ${zone.name}"
 
     val totalCars: Int = zones.sumOf { it.cars }
 
@@ -82,6 +91,21 @@ object NetCalculator {
     const val DEFAULT_DISTANCE_KM = 18.0
     const val DEFAULT_SURGE = 2.2
     const val DEFAULT_BASE_FARE_EGP = 151.0
+
+    /**
+     * Uber shows the captain his payout after the platform fee; DiDi, Wasalny and
+     * Flex show the gross fare and take their cut. The calculator follows the same
+     * rule as the verdict engine so the two never disagree.
+     */
+    fun commissionPercentFor(platform: DemandPlatform): Double = when (platform) {
+        DemandPlatform.UBER -> 0.0
+        DemandPlatform.DIDI, DemandPlatform.BOTH -> DEFAULT_COMMISSION_PERCENT
+    }
+
+    fun basisArabic(platform: DemandPlatform): String = when (platform) {
+        DemandPlatform.UBER -> "أوبر: السعر المعروض صافي بعد رسوم الخدمة — مفيش خصم تاني."
+        DemandPlatform.DIDI, DemandPlatform.BOTH -> "ديدي/واصلني/فليكس: السعر إجمالي — بنخصم العمولة."
+    }
 
     fun breakdown(
         distanceKm: Double = DEFAULT_DISTANCE_KM,
@@ -168,6 +192,24 @@ data class DayGoalDemo(
     val progress: Double
         get() = if (targetEgp <= 0.0) 0.0 else (netSoFarEgp / targetEgp).coerceIn(0.0, 1.0)
 }
+
+/**
+ * The expected-net card's figures, reconciled on the card itself: gross minus fuel
+ * minus the platform cut equals the net it shows. A card whose numbers do not add
+ * up is the same lie as an invented number.
+ */
+data class ExpectedNetDemo(
+    val grossEgp: Double = 521.0,
+    val fuelEgp: Double = 243.0,
+    val commissionPercent: Double = NetCalculator.DEFAULT_COMMISSION_PERCENT,
+    val demo: Boolean = true,
+) {
+    val commissionEgp: Double get() = grossEgp * commissionPercent / 100.0
+    val netEgp: Double get() = grossEgp - fuelEgp - commissionEgp
+}
+
+/** The badge text: a label with its separator, or just the word when there is no label. */
+fun demoBadge(label: String): String = if (label.isBlank()) "توضيحي" else "$label · توضيحي"
 
 data class DrivingHoursDemo(
     val hoursToday: Double = 3.4,
