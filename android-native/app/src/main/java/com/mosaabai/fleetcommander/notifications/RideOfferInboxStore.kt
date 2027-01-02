@@ -4,9 +4,7 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.AtomicFile
-import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
-import java.io.DataInputStream
 import java.io.DataOutputStream
 import java.io.File
 import java.io.FileNotFoundException
@@ -31,9 +29,18 @@ class RideOfferInboxStore(context: Context) {
         } catch (_: FileNotFoundException) {
             return@withLock emptyList()
         }
-        val plain = decrypt(envelope)
+        val plain = try {
+            decrypt(envelope)
+        } catch (_: IOException) {
+            // An inbox written by an older format is discarded; parsed offers are transient.
+            envelope.fill(0)
+            return@withLock emptyList()
+        }
         try {
-            decode(plain)
+            RideOfferInboxCodec.decode(plain)
+        } catch (_: IOException) {
+            // Same rule for a payload the current codec cannot read.
+            emptyList()
         } finally {
             plain.fill(0)
             envelope.fill(0)
@@ -75,67 +82,7 @@ class RideOfferInboxStore(context: Context) {
     }
 
     private fun encode(events: List<RideOfferEvent>): ByteArray =
-        ByteArrayOutputStream().use { bytes ->
-            DataOutputStream(bytes).use { data ->
-                data.writeInt(events.size)
-                events.forEach { event ->
-                    data.writeUTF(event.id)
-                    data.writeUTF(event.provider.name)
-                    data.writeUTF(event.sourcePackage)
-                    data.writeLong(event.receivedAtEpochMillis)
-                    data.writeBoolean(event.fareAmount != null)
-                    event.fareAmount?.let(data::writeDouble)
-                    writeNullable(data, event.currency)
-                    data.writeBoolean(event.distanceKm != null)
-                    event.distanceKm?.let(data::writeDouble)
-                    data.writeUTF(event.distanceMeaning.name)
-                    writeNullable(data, event.pickup)
-                    writeNullable(data, event.destination)
-                    data.writeUTF(event.parseStatus.name)
-                }
-            }
-            bytes.toByteArray()
-        }
-
-    private fun decode(plain: ByteArray): List<RideOfferEvent> =
-        DataInputStream(ByteArrayInputStream(plain)).use { data ->
-            val count = data.readInt()
-            if (count !in 0..MAX_EVENTS) throw IOException("Ride-offer inbox has an invalid record count")
-            buildList(count) {
-                repeat(count) {
-                    val id = data.readUTF()
-                    val provider = enumValue<RideProvider>(data.readUTF())
-                    val sourcePackage = data.readUTF()
-                    val receivedAt = data.readLong()
-                    val fare = if (data.readBoolean()) data.readDouble() else null
-                    val currency = readNullable(data)
-                    val distance = if (data.readBoolean()) data.readDouble() else null
-                    val distanceMeaning = enumValue<RideDistanceMeaning>(data.readUTF())
-                    val pickup = readNullable(data)
-                    val destination = readNullable(data)
-                    val parseStatus = enumValue<RideOfferParseStatus>(data.readUTF())
-                    if (sourcePackage != provider.packageName) {
-                        throw IOException("Ride-offer inbox provider/package mismatch")
-                    }
-                    add(
-                        RideOfferEvent(
-                            id = id,
-                            provider = provider,
-                            sourcePackage = sourcePackage,
-                            receivedAtEpochMillis = receivedAt,
-                            fareAmount = fare,
-                            currency = currency,
-                            distanceKm = distance,
-                            distanceMeaning = distanceMeaning,
-                            pickup = pickup,
-                            destination = destination,
-                            parseStatus = parseStatus,
-                        ),
-                    )
-                }
-                if (data.available() != 0) throw IOException("Ride-offer inbox contains trailing data")
-            }
-        }
+        RideOfferInboxCodec.encode(events)
 
     private fun encrypt(plain: ByteArray): ByteArray {
         val nonce = ByteArray(NONCE_BYTES).also(java.security.SecureRandom()::nextBytes)
@@ -212,21 +159,6 @@ class RideOfferInboxStore(context: Context) {
         return bytes.toByteArray()
     }
 
-    private fun writeNullable(data: DataOutputStream, value: String?) {
-        data.writeBoolean(value != null)
-        if (value != null) data.writeUTF(value.take(MAX_FIELD_CHARS))
-    }
-
-    private fun readNullable(data: DataInputStream): String? =
-        if (data.readBoolean()) data.readUTF().take(MAX_FIELD_CHARS) else null
-
-    private inline fun <reified T : Enum<T>> enumValue(value: String): T =
-        try {
-            enumValueOf<T>(value)
-        } catch (error: IllegalArgumentException) {
-            throw IOException("Ride-offer inbox contains an unknown value", error)
-        }
-
     companion object {
         private const val FILE_NAME = "fleet-commander-ride-offers-v1.enc"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
@@ -234,8 +166,7 @@ class RideOfferInboxStore(context: Context) {
         private const val NONCE_BYTES = 12
         private const val TAG_BITS = 128
         private const val MAX_EVENTS = 30
-        private const val MAX_FIELD_CHARS = 100
         private const val MAX_FILE_BYTES = 64 * 1024
-        private val HEADER = byteArrayOf(0x46, 0x43, 0x52, 0x49, 0x01) // FCRI v1
+        private val HEADER = byteArrayOf(0x46, 0x43, 0x52, 0x49, 0x02) // FCRI v2
     }
 }
