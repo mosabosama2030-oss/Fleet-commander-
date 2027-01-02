@@ -22,6 +22,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.LayoutDirection
@@ -34,13 +36,18 @@ import com.mosaabai.fleetcommander.notifications.RideOfferEvent
 import com.mosaabai.fleetcommander.notifications.RideOfferEventBus
 import com.mosaabai.fleetcommander.notifications.RideOfferParseStatus
 import com.mosaabai.fleetcommander.notifications.RideProvider
+import com.mosaabai.fleetcommander.operations.DriverOperationsState
 import com.mosaabai.fleetcommander.operations.DriverOperationsStore
+import com.mosaabai.fleetcommander.operations.VehicleOperatingProfile
+import com.mosaabai.fleetcommander.operations.VehicleRentalMode
 import org.junit.After
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.annotation.GraphicsMode
 import java.io.File
 import java.io.FileOutputStream
@@ -196,13 +203,13 @@ class ScreenshotCaptureTest {
     }
 
     /** A live Uber offer plus the empty-search phase, so the decision card really evaluates one. */
-    private fun publishLiveSampleOffer() {
+    private fun publishLiveSampleOffer(includeGpsFix: Boolean = true) {
         RideOfferEventBus.initializeLatestTimestamp(null)
         val now = System.currentTimeMillis()
         DrivingTelemetryEventBus.publish(
             DrivingTelemetrySnapshot(
                 phase = DrivingPhase.SEARCHING_EMPTY,
-                lastFixEpochMillis = now,
+                lastFixEpochMillis = if (includeGpsFix) now else null,
                 updatedAtEpochMillis = now,
             )
         )
@@ -222,6 +229,11 @@ class ScreenshotCaptureTest {
             )
         )
         println("FC-SCREENSHOT-SETUP live offer published=$published")
+    }
+
+    private fun fillField(label: String, value: String) {
+        composeRule.onNodeWithText(label).performScrollTo().performTextInput(value)
+        settle(2)
     }
 
     @Test
@@ -256,6 +268,34 @@ class ScreenshotCaptureTest {
             settle(6)
         }
         capture("04b-command-room-bottom-dark.png")
+    }
+
+    /**
+     * Same offers tab, but with a complete vehicle profile (rental, CNG cost, shift targets) and
+     * every manual input the engine asks for, so the card shows a real accept/skip decision.
+     */
+    @Test
+    @Config(shadows = [ShadowDriverOperationsStoreWithProfile::class])
+    fun verdictWithDataDark() {
+        publishLiveSampleOffer(includeGpsFix = false)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent { FleetCommanderApp() }
+        settle(8)
+        composeRule.onNodeWithText("الرحلات").performClick()
+        settle(20)
+        composeRule.onNodeWithText("إعداد بيانات التقييم").performScrollTo().performClick()
+        settle(10)
+        composeRule.onNodeWithText("صافي السائق بعد العمولة").performScrollTo().performClick()
+        settle(4)
+        fillField("سعر بديل (ج.م)", "84")
+        fillField("الوصول كم", "2.5")
+        fillField("الرحلة كم", "12.4")
+        fillField("الرجوع الفارغ كم", "6")
+        fillField("زمن الرجوع دقيقة", "15")
+        fillField("زمن الرحلة بالراكب دقيقة", "25")
+        fillField("تكاليف أخرى (ج.م؛ اكتب 0 إن لم توجد)", "0")
+        settle(24)
+        capture("05-verdict-with-data-dark.png")
     }
 
     @Test
@@ -298,4 +338,28 @@ class ScreenshotCaptureTest {
         settle(24)
         capture("03-decision-card-dark.png")
     }
+}
+
+/**
+ * Test-only stand-in for the encrypted store. The JVM has no Android Keystore, so the profile is
+ * served from memory instead of the encrypted file. No application code is involved.
+ */
+@Implements(DriverOperationsStore::class)
+class ShadowDriverOperationsStoreWithProfile {
+    @Implementation
+    fun load(): DriverOperationsState = DriverOperationsState(
+        vehicleProfile = VehicleOperatingProfile(
+            // CNG: 11 km per m3, 15.50 EGP per m3 -> 9.09 m3/100km and 1.41 EGP/km
+            fuelConsumptionLitersPer100Km = 9.09,
+            fuelPriceEgpPerLiter = 15.50,
+            maintenanceCostEgpPerKm = 0.0,
+            minimumNetPerHourEgp = 125.0,
+            minimumNetPerKmEgp = 5.0,
+            updatedAtEpochMillis = 1_700_000_000_000L,
+            blendedFuelCostEgpPerKm = 1.41,
+            rentalPerShiftEgp = 500.0,
+            rentalMode = VehicleRentalMode.PER_SHIFT,
+            shiftCoverageMinutes = 480.0,
+        ),
+    )
 }
