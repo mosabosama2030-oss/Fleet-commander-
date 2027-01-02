@@ -103,7 +103,13 @@ object LiveOfferVerdictEngine {
 
     fun evaluate(offer: RideOfferEvent, context: LiveVerdictContext): LiveOfferVerdict {
         val fare = offer.fareAmount
-        if (fare == null) return missing(listOf("fareEgp"), "الشاشة مش بتعرض سعر")
+        if (fare == null) {
+            return missing(
+                fields = listOf("fareEgp"),
+                reason = "السعر مش ظاهر على الشاشة — استنى لحظة لحد ما يظهر، أو افتح تفاصيل العرض في التطبيق.",
+                headlineOverride = "مفيش حكم",
+            )
+        }
 
         val missingLegs = buildList {
             if (offer.pickupDistanceKm == null) add("pickupDistanceKm")
@@ -344,9 +350,13 @@ object LiveOfferVerdictEngine {
         }
     }
 
-    private fun missing(fields: List<String>, reason: String) = LiveOfferVerdict(
+    private fun missing(
+        fields: List<String>,
+        reason: String,
+        headlineOverride: String? = null,
+    ) = LiveOfferVerdict(
         action = LiveVerdictAction.NEEDS_DATA,
-        headlineArabic = headline(LiveVerdictAction.NEEDS_DATA),
+        headlineArabic = headlineOverride ?: headline(LiveVerdictAction.NEEDS_DATA),
         reasonArabic = reason,
         missingInputs = fields.distinct(),
     )
