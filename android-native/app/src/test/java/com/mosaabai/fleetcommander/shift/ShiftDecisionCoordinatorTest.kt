@@ -159,10 +159,10 @@ class ShiftDecisionCoordinatorTest {
     }
 
     @Test
-    fun missingPickupApproachDurationBlocksRentalAdjustedDecision() {
+    fun missingPickupApproachDurationAndDistanceBlocksDecision() {
         val result = coordinator.evaluate(
             notification(),
-            operations(pickupDuration = sourced(null)),
+            operations(pickup = sourced(null), pickupDuration = sourced(null)),
         )
         assertEquals(ShiftRecommendation.NEEDS_DATA, result.recommendation)
         assertTrue(result.missingFields.contains("pickupApproachDurationMinutes"))
