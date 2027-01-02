@@ -54,7 +54,9 @@ import java.security.MessageDigest
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-@Config(sdk = [36], qualifiers = "w411dp-h891dp-420dpi")
+// API 36 sandboxes need Java 21; this workflow builds on Java 17, so the screenshots run on API 35.
+// Nothing in the captured screens depends on an API 36 behaviour.
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-420dpi")
 class ScreenshotCaptureTest {
 
     @get:Rule
