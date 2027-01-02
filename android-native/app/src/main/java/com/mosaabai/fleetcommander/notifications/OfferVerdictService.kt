@@ -12,6 +12,7 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import com.mosaabai.fleetcommander.MainActivity
+import com.mosaabai.fleetcommander.diagnostics.OfferReaderErrorLog
 import com.mosaabai.fleetcommander.shift.LiveOfferVerdictEngine
 import com.mosaabai.fleetcommander.shift.LiveVerdictContext
 import com.mosaabai.fleetcommander.shift.OfferVerdictCard

@@ -10,6 +10,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import java.security.MessageDigest
 import java.util.ArrayDeque
+import com.mosaabai.fleetcommander.diagnostics.OfferReaderErrorLog
 
 /**
  * Explicitly enabled Android accessibility source.
