@@ -68,7 +68,8 @@ class ScreenshotCaptureTest {
 
     @After
     fun writeReportFile() {
-        File(outputDir(), "REPORT.txt").writeText(reportLines.toString())
+        // Each test gets its own instance, so append: one REPORT.txt for the whole class.
+        File(outputDir(), "REPORT.txt").appendText(reportLines.toString())
     }
 
     private fun outputDir(): File =
