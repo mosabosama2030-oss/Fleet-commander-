@@ -331,7 +331,7 @@ fun LiveDrivingPanel(
         observedEmptySearchDistanceKm = telemetry.emptySearchDistanceKm,
         fuelConsumptionLitersPer100Km = profile?.fuelConsumptionLitersPer100Km,
         fuelPriceEgpPerLiter = profile?.fuelPriceEgpPerLiter,
-        maintenanceCostEgpPerKm = profile?.maintenanceCostEgpPerKm,
+        maintenanceCostEgpPerKm = profile?.maintenanceCostEgpPerKm ?: 0.0,
         unobservedGapCount = telemetry.unobservedGapCount,
     )
     val vehicleCosts = if (

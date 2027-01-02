@@ -107,6 +107,13 @@ fun VehicleOperatingProfilePanel(store: DriverOperationsStore, onProfileSaved: (
                 OperationsField("هدف صافي الساعة", minimumPerHour, Modifier.weight(1f)) { minimumPerHour = it }
             }
             OperationsField("هدف صافي الكيلومتر (جنيه)", minimumPerKm) { minimumPerKm = it }
+            if (maintenancePerKm.isBlank()) {
+                Text(
+                    "الصيانة: ٠ — مش محسوبة، عدّلها لو عايز.",
+                    color = OperationsWarning,
+                    fontSize = 10.sp,
+                )
+            }
             Button(
                 enabled = loaded,
                 onClick = {
