@@ -185,4 +185,21 @@ class LiveOfferVerdictEngineTest {
         assertEquals(LiveVerdictAction.NEEDS_DATA, verdict.action)
         assertTrue(verdict.missingInputs.contains("fuelCostEgpPerKm"))
     }
+
+    @Test
+    fun anOfferWithoutAPriceSaysThereIsNoVerdictInsteadOfNothing() {
+        val offer = uber(
+            """
+            4 د (1.2 كم)
+            11 د (5.4 كم)
+            قبول
+            """.trimIndent(),
+        )
+        assertNull(offer?.fareAmount)
+        val verdict = LiveOfferVerdictEngine.evaluate(requireNotNull(offer), context)
+        assertEquals(LiveVerdictAction.NEEDS_DATA, verdict.action)
+        assertEquals("مفيش حكم", verdict.headlineArabic)
+        assertTrue(verdict.reasonArabic.contains("السعر مش ظاهر"))
+        assertEquals(listOf("fareEgp"), verdict.missingInputs)
+    }
 }
